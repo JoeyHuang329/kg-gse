@@ -22,11 +22,32 @@
   條文文字中「如附表」「依附表」的出現（`REFERS_APPENDIX` 旗標）用來檢查 manifest 有沒有漏連。
 - 生成端的證據卡：附表以 markdown 表格附在條文後面（超過 1,500 字截斷並標註）。
 
-## 3. 版本登錄與綁定（`kggse.versions`，已測）
-- 由 manifest 建 `VersionRegistry`；`effective_from` 優先用「施行日」，否則用修正日並打 `EFFECTIVE_DATE_ASSUMED`。
-- 案件綁定：`version_at(law, event_date)`（行為時）。找不到 → `coverage_gaps` 報告「缺哪部法規哪段期間的版本」，
-  寫進 `PROGRESS.md` 的待辦，請使用者補下載；**不要用其他版本代替**。
-- 研究限制（寫進報告）：行為時 vs 裁處時（行政罰法第 5 條從新從輕）不建模；個別條文另定施行日只在 manifest 有填時處理。
+## 3. 版本登錄與綁定（`kggse.versions`、`kggse.enactment`、`stages/build_registry`，已測）
+- `VersionRegistry`：`version_at(law, date)`（行為時）、`interval`、`missing_versions(history)`、`in_scope`、`mark_not_yet_effective(as_of)`、`to_json/load`。
+  `stages/build_registry` 讀版本 JSON → `data/interim/versions/registry.json`（每版：effective_from＋來源、旗標、區間、條文層級施行日 `enact`）。
+- **effective_from 優先序**（`resolve_effective_from`；parse_laws 與 build_registry 共用）：
+  `manifest.effective_from` > `configs/version_overrides.yaml`（人工裁決，以來源檔名為鍵；DECISIONS R4-10；manifest 唯讀且尚空時用）
+  > `manifest.amended_on`（旗標 EFFECTIVE_DATE_ASSUMED）> PDF 表頭施行日期 > PDF 表頭修正（發布）日期（EFFECTIVE_DATE_ASSUMED）。
+  職安法三版目前由 overrides 決定：102 年版 2013-07-03（旗標 EFFECTIVE_FROM_PROMULGATION）、108 年版 2019-06-15、114 年版 2026-07-01；`promulgated_on` 另存。
+  manifest／overrides 改動後要 `parse_laws --force`（版本 ID 會變；build_registry 會比對並警告）。
+- **manifest「沿革」註解列**（缺版本檢查的依據；R4-9）：
+  ```
+  # 沿革,<法規名>,<YYYY-MM-DD 修正>,<YYYY-MM-DD 公布>,<YYYY-MM-DD 施行>[,<備註>]
+  ```
+  一次修正一列、位置不拘；公布日、施行日可空（空施行日＝以修正日當施行日比對）。舊格式 `# 沿革,<法規名>,<日期;日期;…>` 也接受。
+  範本：`data/interim/versions/enactment_history_template.csv`（每部法規已有的版本逐列列出＋空白列給沿革中 2014-07-03 之後的其他修正；
+  職安法由 PDF 內建沿革預填；`text_enact_date_hint` 欄＝施行條推得的日期供填寫參考）。填好把 `# 沿革` 列貼進 manifest，重跑 build_registry。
+  **沒有沿革的法規只報「沿革未提供」（missing_versions.md），不推論缺不缺版本。**
+  範圍：施行日 ≥ 2014-07-03 的修正，加上 2014-07-03 當天仍有效的那一筆。
+- 案件綁定：`version_at(law, event_date)`（行為時）。找不到 → `coverage_gaps` 報告，寫進 `PROGRESS.md` 的待辦；**不要用其他版本代替**。
+- **NOT_YET_EFFECTIVE（R4-11）**：`as_of`（`configs/data.yaml`，預設 2026-11-29，不寫死在邏輯裡）。版本層級＝施行日 > as_of。
+  條文層級＝`kggse.enactment.parse_enactment`：從施行條（最後幾條中含「自…施行」者）抽出個別條文施行日——
+  只取「修正日 == 本版本修正日」的子句（帶修正日的子句存在但沒有本版的 → 視為沒有另定；沒有任何帶修正日的子句才用 generic 子句，且只收絕對日期）；
+  「第 N 條（之 M）」「第 N 條至第 M 條」「發布後 N 年／月／日」（以子句修正日起算）；條號後接項／款／附表／編號者標 `partial`。
+  抽不出或模糊的（另定施行日期、發布後 N 期間但沒有修正日基準、條號不在本版）寫進 `enactment_report.md` 的待確認節，**不猜**。
+  每條存 `effective_from`；晚於 as_of 的條在圖譜節點打 NOT_YET_EFFECTIVE（partial 者另打 EFFECTIVE_PARTIAL_SCOPE）。
+  施行條推得的基準日與 effective_from 不同（假設日期造成）→ 列在 enactment_report.md 第 4 節，不自動改。
+- 研究限制（寫進報告）：行為時 vs 裁處時（行政罰法第 5 條從新從輕）不建模；EFFECTIVE_DATE_ASSUMED 的版本（多數）日期可能與實際施行日差幾天。
 
 ## 4. 版本對齊（`kggse.version_align`，已測）
 - 相鄰版本兩兩對齊：字元 2–3 gram TF-IDF 餘弦＋同條號加分 → 匈牙利一對一 → SPLIT/MERGE 偵測 → 型別
@@ -39,20 +60,43 @@
   把「改名前最後一版」與「改名後第一版」當成相鄰版本對齊——**全部條號對照由此產生**（B8：先做全部）。
   改名清單從 manifest 的 `renamed_from` 欄與 PDF 表頭名稱建立，不要寫死。
 - 驗收：對每部法規輸出對齊摘要（各型別數量）；人工確認清單長度。
+- `stages/align_versions`：範圍＝`VersionRegistry.in_scope`；輸出 `alignment/<法規>__<舊>__<新>.csv`、`concepts.json`（版本→條→concept_id）、`pairs.json`、
+  `alignment_summary.md`、`alignment_review.md`（給隊友：中文、新舊條文並排、勾選欄；法規依 `law_classes.yaml` 類別排序，procedure 最後；
+  只列 RENUMBERED／SPLIT／MERGE／有配對且 score<0.5；DELETED／ADDED 只計數）。`align_versions` 的 SPLIT／MERGE 列另填 `also`（同一舊／新條的另一端）。
+  alignment_review.md 最後一節是母法款別（職安法第 6 條第 1 項）的款層級對齊。**程式不自動修正任何對齊。**
 
 ## 5. 別名表（`aliases.json`）
 - 來源順序：(1) manifest 的所有 law_name（含舊名）→ 正規名；(2) 案例語料挖掘：「…(法|規則|標準|辦法|細則)第\d+條」
   但不在表中的字串 → 候選清單給使用者判斷（簡稱／錯字／新法規）；(3) 已知簡稱（職安法、設施規則、營造標準…）。
-- 旗標：ABBREV、OLD_NAME、TYPO_*、RENUMBER_CHECK。`citations.py` 目前內建的 ALIASES 只是示範，
+- 旗標：ABBREV、OLD_NAME、TRUNCATED_FILENAME、TYPO_*、RENUMBER_CHECK。
+- **實作（已完成）**：`kggse.aliases.build_aliases`（來源：registry 正規名、PDF 表頭名、檔名名、`law_classes.yaml` 的 `aliases`（截斷檔名）與 `old_names`（R4-8 舊名）、citations 內建表）
+  → `data/interim/laws/aliases.json`（`{別名: {canonical, flags, sources}}`），由 `stages/build_registry` 產生。
+  `citations.use_aliases()` 啟動時優先載入該檔（不存在或壞掉 → `BUILTIN_ALIASES` 內建表，保留作測試 fixture）並重建最長匹配的正規表示式。
+- R4-8：船舶清艙解體勞工安全規則（PDF 表頭）＝船舶清艙解體職業安全規則（檔名）：同一部法規；`law_classes.yaml` 的 `old_names`；版本 JSON 的 `law_name_at_version` 保留表頭原名，旗標 OLD_NAME_AT_VERSION。`citations.py` 目前內建的 ALIASES 只是示範，
   P2 要改成從 `data/interim/laws/aliases.json` 載入（保留內建表作為測試 fixture）。
 - **最長匹配優先**（避免「職業安全衛生法施行細則」被吃成「職業安全衛生法」）——已在 `_REF_RE` 實作，只要名單完整。
 
-## 6. 法規圖譜
-- 節點：法規版本、條、項、款、目、附表（見 01）。邊：HAS_PART、DELEGATED_BY（子法第 1 條「依…第 X 條…訂定」）、
-  REFERS_TO（條文中的「第 X 條」「前項」）、NEXT_VERSION、SAME_CONCEPT、HAS_APPENDIX；
-  CO_CITED、BASIS_OF 只能用 train 統計（洩漏測試會檢查）。
-- 驗收：每類邊的數量；隨機 20 條 DELEGATED_BY／REFERS_TO 人工抽查正確率寫進資料卡。
-
+## 6. 法規圖譜（`kggse.kg_builder`、`stages/build_kg`，已測）
+- 輸出 `data/interim/kg/legal_nodes.jsonl`（type：Law、LawVersion、Article、Paragraph、Subparagraph、Item、Concept、BasisCategory、Term、NumericConstraint、
+  Formula、Variable、Appendix、AppendixRow、Exception、Table）、`legal_edges.jsonl`、`legal_unresolved.jsonl`、`kg_stats.md`。
+- 邊：HAS_PART、NEXT_VERSION（版本→版本；條→條，只連 SAME／MODIFIED／RENUMBERED）、SAME_CONCEPT（條→Concept）、DELEGATED_BY、REFERS_TO、CITES_APPENDIX、
+  DEFINES、USES_TERM、USES_TERM_CANDIDATE、HAS_THRESHOLD、HAS_FORMULA、VARIABLE_OF、LOOKUP_IN、HAS_EXCEPTION、HAS_TABLE。
+  **不建** BASIS_CATEGORY、CO_CITED、BASIS_OF（只能用 train 統計，P5 之後；洩漏測試會檢查）。
+- 約定：
+  - **BasisCategory**（職安法第 6 條第 1 項各款）與條文切分的「款」是同一個 ID（`<版本 ID>/a6/p1/s<k>`）：只輸出一個節點（type=BasisCategory、level=subparagraph）；
+    款次與文字取自 PDF（`kggse.basis_category`；`basis_category_at(event_date)` 回傳當時有效的款別清單；早於最早版本回傳 []）。
+  - **REFERS_TO**：src＝條（`src_paragraph` 記項）；dst＝目標條或項（`dst_article`）。internal／relative 解析到同版本；external 解析到目標法規「來源版本 effective_from 當時有效」的版本。
+    「本法第 X 條及第 Y 條」的第二個條號沿用前一個的法規（`carried`）。解析不到 → `legal_unresolved.jsonl`（原因碼：EXTERNAL_LAW_NOT_IN_CORPUS、NO_TARGET_VERSION_AT_DATE、
+    TARGET_ARTICLE_MISSING、NO_PREVIOUS_PARAGRAPH、NO_PREVIOUS_ARTICLE、NO_DELEGATION_SENTENCE），**不連邊**。
+  - **DELEGATED_BY**：子法第 1 條含「…訂定」的句子中、指向（母）法的 external 參照 → 母法對應版本的條。
+  - **用詞（R4-13）**：Term 屬於定義它的那一版；USES_TERM 只在同版本；跨法規同詞只建 USES_TERM_CANDIDATE（不進 `text_with_context`）；本版沒有定義條、別版有 → 不跨版本，LawVersion 打 DEFINITIONS_IN_OTHER_VERSION_ONLY。
+  - **附表**：附表檔無版本 → 綁最新版本（R4-3）；舊版本引用時 CITES_APPENDIX／LOOKUP_IN 邊標 APPENDIX_VERSION_ASSUMED；條文引用但沒有檔 → 建 Appendix 節點標 APPENDIX_FILE_MISSING（R4-12，不補下載）。
+    list／threshold 類附表的資料列 → AppendixRow（threshold 以欄名中的單位 ppm、mg/m3 等取數值，best-effort）。
+  - **校正（R4-14）**：`configs/text_corrections.yaml`（版本 ID 可用萬用字元、條 key、原字串→校正字串、理由）；節點 `text`＝PDF 原文，`text_norm`＝校正版（含項／款／目與表格），有差異才打 SOURCE_CORRECTED；`kggse.text_corrections`，build_kg 套用、可重建。
+  - **NOT_YET_EFFECTIVE（R4-11）**：Article 節點存 `effective_from`（條文層級施行日）與來源；未到者打旗標（見 §3）。
+  - **text_with_context**（上限 `configs/data.yaml` 的 `kg.context_max_chars`）：法規名｜章節｜第 N 條：條文（校正版、表格以〔表格〕代替）＋【用詞定義】（同版本）＋【表格】欄名／列數／前幾列；超過上限打 CONTEXT_TRUNCATED。
+  - 公式：只對「有偵測到算式行」的條建 Formula；排版不可信（LAYOUT_NOTICE／框線字元畫的根號分數）打 LAYOUT_UNRELIABLE。
+- 驗收：每類邊的數量與 unresolved（kg_stats.md）；抽查清單 `spot_refers_to_20.md`、`spot_defines_20.md`、`spot_formula_5.md`（`stages/spot_checks`，種子 20261129）人工勾選後，正確率寫進資料卡。
 
 ## 7. 第四輪：圖譜細節節點（`kggse.law_kg`，已測，並在真實的升降機標準上實測）
 | 函式 | 產生 | 邊 |
@@ -68,3 +112,8 @@
 - 法規分類：`configs/law_classes.yaml`（parent / obligation / structure / management / procedure；⚠ 草稿）。procedure 不進候選全集。
 - 母法款別：從事故日有效的職安法版本抽出第 6 條第 1 項各款，建 BasisCategory 節點；**款次與文字以 PDF 為準，不用記憶**。
 - 事件期間：只處理 2014-07-03 之後的事故 → 改名前的法規不在範圍；§4 的 2014 改名對齊降為「報告中仍出現舊名時才處理」。
+- 公式變數說明（`extract_formulas`）：說明以「：」結尾者（「Ｆ：取下列之任一較小值者：」），後面的 1. 2. 子項與其折行續行併入（遇到下一個變數定義或項號停止）；
+  算式行尾端的「，式中…」不算算式；三行分數合併後，原始半行不再重複輸出。
+- 參照（`extract_refs`）：每筆帶 `raw`（匹配到的字串）與 `at`（位置）；「…第 X 條及第 Y 條」承接前一個條號參照的法規前綴（`carried`）。
+  已知限制：只有項、沒有條的接續（「第十八條第二項及第三項」的第三項）不另建參照。
+

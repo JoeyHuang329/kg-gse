@@ -44,7 +44,7 @@ data/
 
 `manifest_os_docs.csv`：file（相對 os_docs 的路徑）, publisher, doc_kind（`frame`/`penalty`/`compilation`/`single`）, year_roc, title, source_url, downloaded_on, sha256, notes（處分紀錄寫查詢條件）
 
-`manifest_laws.csv` 另可有註解列 `# 沿革,<法規>,<YYYY-MM-DD;…>`：inventory 據此檢查缺版本。附表另有 `appendix_kind` 欄（inventory 自動建議）。
+`manifest_laws.csv` 另可有註解列 `# 沿革,<法規名>,<YYYY-MM-DD 修正>,<YYYY-MM-DD 公布>,<YYYY-MM-DD 施行>[,<備註>]`（一次修正一列；舊格式 `# 沿革,<法規>,<日期;日期>` 也接受）：build_registry 據此檢查缺版本（見 02 §3）；人工裁決的日期放 `configs/version_overrides.yaml`。附表另有 `appendix_kind` 欄（inventory 自動建議）。
 
 ## ID
 - 版本 ID：`<正規法規名>@<effective_from>`；正規法規名＝**現行名稱**（舊名經 aliases 對到現行名），例如

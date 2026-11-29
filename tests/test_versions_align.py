@@ -31,3 +31,12 @@ def test_concept_ids_follow_renumbering():
     rows = align_versions(OLD, NEW)
     m = concept_ids([rows], list(OLD), "職安法")
     assert m[1]["a6"] == m[0]["a5"] and m[1]["a6-1"] not in m[0].values()
+
+
+def test_split_merge_also_field():
+    old = {"a1": "雇主應設置護欄及安全網，並定期檢查護欄及安全網之狀況，保存紀錄三年。"}
+    new = {"a1": "雇主應設置護欄及安全網，並定期檢查護欄及安全網之狀況。",
+           "a2": "雇主應定期檢查護欄及安全網之狀況，並保存紀錄三年。"}
+    rows = align_versions(old, new, tau=0.35, split_tau=0.3)
+    sp = [r for r in rows if r.kind == "SPLIT"]
+    assert sp and sp[0].old_key == "a1" and sp[0].also == "a1" and sp[0].new_key == "a2"

@@ -18,3 +18,9 @@ law_classes: configs/law_classes.yaml
 exclude_law_classes_from_candidates: [procedure]
 linking: {tau: 0.40, margin: 0.08, w_num: 0.25, w_mis: 0.10, w_law: 0.10, w_law_x: 0.15, w_b: 0.08}
 join: {max_lag_days: 1100, name_tau: 90}
+# --- 第四輪：版本登錄／圖譜（stages/build_registry、align_versions、build_kg）
+as_of: "2026-11-29"                      # R4-11：未到施行日的版本／條文標 NOT_YET_EFFECTIVE（參數，不寫死在邏輯裡）
+version_overrides: configs/version_overrides.yaml      # R4-10 人工裁決（manifest 沒填時的 effective_from）
+text_corrections: configs/text_corrections.yaml        # R4-14 來源 PDF 錯字校正表
+kg: {context_max_chars: 1800, table_summary_rows: 3, table_summary_chars: 400}   # text_with_context 長度上限
+alignment: {scope_start: "2014-07-03", review_score_below: 0.5}

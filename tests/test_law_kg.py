@@ -104,3 +104,48 @@ def test_parent_name_excludes_banfa_and_ben_fa_shixing_xize():
 def test_resolve_parent_law_yixia_cheng():
     from kggse.law_kg import resolve_parent_law
     assert resolve_parent_law("危險性機械及設備安全檢查規則", "本規則依職業安全衛生法（以下稱本法）第十六條第四項規定訂定之。", KNOWN) == ("職業安全衛生法", "ABBREV_CLAUSE")
+
+
+def test_variable_definition_keeps_numbered_subitems():
+    """吊籠標準 §9：「Ｆ：取下列之任一較小值者：」後面的 1. 2. 子項要併入變數說明（原本只抓到第一行）。"""
+    t = ("吊籠工作台底板使用鋁合金材料之容許彎曲應力值，應依下式計算：\nσba＝Ｆ／1.7，式中之σba 及Ｆ分別表示下列之值：\n"
+         "σba：容許彎曲應力。\nＦ：取下列之任一較小值者：\n    1.降伏強度。\n    2.抗拉強度除以 1.2。")
+    f = extract_formulas(t)[0]
+    assert f.variables["σba"] == "容許彎曲應力"
+    assert f.variables["F"].startswith("取下列之任一較小值者")
+    assert "降伏強度" in f.variables["F"] and "抗拉強度除以1.2" in f.variables["F"].replace(" ", "")
+
+
+def test_refs_carry_law_over_je_connector():
+    """「本法第二十九條第一項第三款及第三十條第一項第五款」：第二個條號沿用前一個的法規（原本被當成 internal，會連到同版本的別條）。"""
+    parent = "職業安全衛生法"
+    t = "本標準依本法第二十九條第二項及第三十條第四項規定訂定之；依職業安全衛生設施規則第三條、第五條辦理；本標準第七條及第八條。"
+    r = extract_refs(t, self_law="某標準", parent_law=parent, known_laws=KNOWN)
+    by = {x["article"]: x for x in r}
+    assert by[29]["kind"] == "external" and by[30]["kind"] == "external" and by[30]["target_law"] == parent and by[30].get("carried")
+    assert by[5]["kind"] == "external" and by[5]["target_law"] == "職業安全衛生設施規則"
+    assert by[7]["kind"] == "internal" and by[8]["kind"] == "internal"
+    # 前項、前條之後的「及第N條」不承接（前一個條號參照不緊鄰）
+    r2 = extract_refs("依本法第六條規定，前項及第五條所定", self_law="某標準", parent_law=parent, known_laws=KNOWN)
+    assert [x["kind"] for x in r2 if "article" in x] == ["external", "internal"]
+
+
+def test_stacked_fraction_drops_raw_half_line():
+    t = "應依下式計算：\n20≦λ≦200 時，σk ＝─σca\n                      ω\n式中之σk、ω 分別代表下列之值：\nω：挫曲係數如附表規定。"
+    t = t.replace("：\n20", "：\n                      1\n20")
+    fs = extract_formulas(t)
+    assert not any(f.expr.strip().endswith("─σca") for f in fs)
+    assert any("STACKED_FRACTION" in f.expr for f in fs)
+
+
+def test_variable_definition_wrapped_subitems_and_stop_at_next_paragraph():
+    """吊籠 §5：子項有折行（「1.…，」＋「以下均同。」＋「2.…」）；§9：子項之後是下一項（`2   …`）不可併入。"""
+    t5 = ("應依下列各式計算：\nσta＝F/1.7\n式中之 F、σta 分別表示下列之值：\nF ：取下列任一較小值者：\n"
+          "    1.降伏強度或降伏點。單位：牛頓／平方公厘（公斤／平方公分），\n    以下均同。\n    2.抗拉強度除以 1.2。\nσta：容許抗拉應力。")
+    f = extract_formulas(t5)[0]
+    assert f.expr == "σta=F/1.7" and f.variables["σta"] == "容許抗拉應力"
+    assert "以下均同" in f.variables["F"] and "抗拉強度除以1.2" in f.variables["F"]
+    t9 = "σba＝Ｆ／1.7，式中之σba 及Ｆ分別表示下列之值：\nσba：容許彎曲應力。\nＦ：取下列之任一較小值者：\n    1.降伏強度。\n    2.抗拉強度除以 1.2。\n2   工作台底板使用木材時，其纖維方向之應力值，應為下表規定之值以下："
+    f9 = extract_formulas(t9)[0]
+    assert f9.expr == "σba=F/1.7"                                  # 算式行尾端的「式中…」不算算式
+    assert f9.variables["F"].endswith("抗拉強度除以1.2。") and "工作台" not in f9.variables["F"]

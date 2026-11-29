@@ -78,6 +78,13 @@ def align_versions(old: dict[str, str], new: dict[str, str], tau: float = 0.35,
             used_o.add(i)
     rows += [AlignRow(ok[i], None, "DELETED", 0.0) for i in sorted(set(range(len(ok))) - used_o)]
     rows += [AlignRow(None, nk[j], "ADDED", 0.0) for j in sorted(set(range(len(nk))) - used_n)]
+    # SPLIT/MERGE 的 also：同一舊條（或新條）在一對一指派中的另一端，方便人工確認時並排看
+    main = [r for r in rows if r.kind in ("SAME", "MODIFIED", "RENUMBERED")]
+    for r in rows:
+        if r.kind == "SPLIT":
+            r.also = next((m.new_key for m in main if m.old_key == r.old_key), "") or ""
+        elif r.kind == "MERGE":
+            r.also = next((m.old_key for m in main if m.new_key == r.new_key), "") or ""
     return rows
 
 

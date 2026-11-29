@@ -61,9 +61,19 @@ def load_aliases(cfg: dict) -> dict[str, str]:
     return (yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("aliases", {}) if p.exists() else {}
 
 
-def resolve_law_name(file_name: str, header_name: str | None, aliases: dict[str, str]) -> tuple[str, list[str]]:
-    """回傳 (正規法規名, 旗標)。規則見模組說明。"""
+def load_old_names(cfg: dict) -> dict[str, str]:
+    """舊名（PDF 表頭名稱）→ 現名。來源：configs/law_classes.yaml 的 old_names（DECISIONS R4-8）。"""
+    import yaml
+    p = ROOT / cfg.get("law_classes", "configs/law_classes.yaml")
+    return (yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("old_names", {}) if p.exists() else {}
+
+
+def resolve_law_name(file_name: str, header_name: str | None, aliases: dict[str, str],
+                     old_names: dict[str, str] | None = None) -> tuple[str, list[str]]:
+    """回傳 (正規法規名, 旗標)。規則見模組說明。old_names：表頭是已裁決的舊名 → 用現名並打 OLD_NAME_AT_VERSION。"""
     flags: list[str] = []
+    if old_names and header_name in old_names and old_names[header_name] in (file_name, aliases.get(file_name)):
+        return old_names[header_name], ["OLD_NAME_AT_VERSION"]
     if file_name in aliases:
         flags.append("NAME_TRUNCATED_FILENAME")
         return aliases[file_name], flags
@@ -128,8 +138,10 @@ def numbering_analysis(arts: list[dict], raw_text_by_no: dict[int, str] | None =
             "n_deleted": sum(1 for a in arts if a["deleted"]), "last_article": prev}
 
 
-def build_version(path: Path, raw_dir: Path, manifest: dict, aliases: dict, known_laws=None) -> dict:
+def build_version(path: Path, raw_dir: Path, manifest: dict, aliases: dict, known_laws=None,
+                  overrides: dict | None = None, old_names: dict | None = None) -> dict:
     from ..law_pdf import parse_law_pdf, check_version, sha256_file
+    from ..versions import resolve_effective_from
     from ..law_kg import (extract_numbers, extract_definitions, extract_formulas, extract_refs, extract_exceptions,
                           resolve_parent_law)
     rel = path.relative_to(raw_dir).as_posix()
@@ -141,7 +153,7 @@ def build_version(path: Path, raw_dir: Path, manifest: dict, aliases: dict, know
     mrow = manifest.get(rel, {})
     hdr = lv.header
     flags: list[str] = []
-    canon, nflags = resolve_law_name(file_law, lv.law, aliases)
+    canon, nflags = resolve_law_name(file_law, lv.law, aliases, old_names)
     if mrow.get("law_name"):
         flags.append("LAW_NAME_FROM_MANIFEST")
     flags += nflags
@@ -149,23 +161,16 @@ def build_version(path: Path, raw_dir: Path, manifest: dict, aliases: dict, know
     if "修正日期" not in hdr:
         flags.append("HEADER_HAS_ONLY_PUBLISH_DATE")
     pub_iso, eff_hdr = _iso(hdr.get("公布日期")), _iso(hdr.get("施行日期"))
-    if mrow.get("effective_from"):
-        eff, eff_src = mrow["effective_from"], "manifest.effective_from"
-    elif mrow.get("amended_on"):
-        eff, eff_src = mrow["amended_on"], "manifest.amended_on"
-        flags.append("EFFECTIVE_DATE_ASSUMED")
-    elif eff_hdr:
-        eff, eff_src = eff_hdr, "pdf_header.施行日期"
-        flags += ["MANIFEST_MISSING", "EFFECTIVE_FROM_PDF_HEADER"]
-    else:
-        eff, eff_src = amended_iso, "pdf_header.修正日期"
-        flags += ["MANIFEST_MISSING", "EFFECTIVE_DATE_ASSUMED"]
+    ov = (overrides or {}).get(rel)
+    eff, eff_src, eflags = resolve_effective_from(mrow, ov, eff_hdr, amended_iso)
+    flags += eflags
+    if ov:
+        pub_iso = ov.get("promulgated_on") or pub_iso
     if not mrow:
         flags.append("MANIFEST_MISSING")
     if m1 and amended_iso and int(m1.group("roc")) != int(amended_iso[:4]) - 1911:
         flags.append("FILENAME_YEAR_MISMATCH")
-    if m1 and not m1.group("amend"):
-        flags.append("FILENAME_NO_修正")
+    # 檔名缺「修正」（機械類產品型式驗證實施及監督管理辦法_103年.pdf）：DECISIONS R4-3 視為修正版，不再旗標、不再回報
     if "尚未生效" in hdr.get("生效狀態", ""):
         flags.append("PARTLY_NOT_YET_EFFECTIVE")
     vid = f"{canon}@{eff}"
@@ -198,6 +203,7 @@ def build_version(path: Path, raw_dir: Path, manifest: dict, aliases: dict, know
         })
     return {
         "version_id": vid, "law": canon, "law_name_at_version": lv.law, "law_name_in_filename": file_law,
+        "override": ({k: ov[k] for k in ("decision", "note") if k in ov} if ov else None),
         "amended_on": amended_iso, "promulgated_on": pub_iso, "effective_from": eff, "effective_from_source": eff_src,
         "flags": sorted(set(flags)), "header": hdr, "layout": lv.layout,
         "parent_law": parent, "parent_law_basis": parent_basis,
@@ -210,7 +216,7 @@ def build_version(path: Path, raw_dir: Path, manifest: dict, aliases: dict, know
 def _version_worker(args) -> dict:
     path, raw_dir, manifest, aliases, out_dir = (Path(args[0]), Path(args[1]), args[2], args[3], Path(args[4]))
     try:
-        d = build_version(path, raw_dir, manifest, aliases, args[5])
+        d = build_version(path, raw_dir, manifest, aliases, args[5], args[6], args[7])
     except Exception as e:  # noqa: BLE001
         return {"file": path.name, "error": f"{type(e).__name__}: {e}"}
     out = out_dir / f"{d['version_id']}.json"
@@ -280,6 +286,9 @@ def run(cfg: dict, force: bool = False, only: str | None = None, workers: int = 
     P["app"].mkdir(parents=True, exist_ok=True)
     manifest = read_manifest(P["raw"] / "manifest_laws.csv")
     aliases = load_aliases(cfg)
+    from ..versions import load_overrides
+    overrides = load_overrides(ROOT / cfg.get("version_overrides", "configs/version_overrides.yaml"))
+    old_names = load_old_names(cfg)
     files = sorted(p for p in P["raw"].iterdir() if p.suffix.lower() == ".pdf")
     law_files = [p for p in files if (LAW_YEAR_RE.match(p.name) or LAW_DATE_RE.match(p.name)) and not APPX_RE.match(p.name)]
     app_files = [p for p in files if APPX_RE.match(p.name)]
@@ -301,11 +310,11 @@ def run(cfg: dict, force: bool = False, only: str | None = None, workers: int = 
             continue
         todo.append(p)
     known_laws = sorted({(LAW_YEAR_RE.match(p.name) or LAW_DATE_RE.match(p.name)).group("law") for p in law_files}
-                        | set(aliases.values()) | {r.get("law") for r in index.values() if r.get("law")})
+                        | set(aliases.values()) | set(old_names.values()) | {r.get("law") for r in index.values() if r.get("law")})
     print(f"[versions] {len(todo)} to parse / {len(law_files)}", flush=True)
     if todo:
         with ProcessPoolExecutor(workers) as ex, index_p.open("a", encoding="utf-8") as fo:
-            for r in ex.map(_version_worker, [(str(p), str(P["raw"]), manifest, aliases, str(P["laws"]), known_laws) for p in todo]):
+            for r in ex.map(_version_worker, [(str(p), str(P["raw"]), manifest, aliases, str(P["laws"]), known_laws, overrides, old_names) for p in todo]):
                 if "error" in r:
                     stats["errors"].append(r)
                     print("  ERROR", r, flush=True)

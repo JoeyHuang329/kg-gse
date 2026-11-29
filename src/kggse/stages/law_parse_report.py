@@ -305,20 +305,17 @@ def _confirm_items(vs: list[dict], aps: list[dict]) -> list[str]:
     for a, b in ren:
         items.append(f"檔名「{a}」與 PDF 表頭「{b}」不同。是否視為同一部法規的不同名稱？（程式暫以檔名為正規名；"
                      "若是改名，改名前後條號是否等價需另行判斷，目前**沒有**做任何對照。）")
-    items.append("manifest_laws.csv 目前沒有任何資料列：所有 effective_from 暫用 PDF 表頭日期（EFFECTIVE_DATE_ASSUMED），"
-                 "版本 ID 為暫定。請補齊 manifest 後以 `--force` 重跑。建議見 manifest_fixes.md。")
-    for v in vs:
-        if v["layout"] == "SINGLE":
-            items.append(f"{v['version_id']}：修正 {v['amended_on']}、公布 {v['promulgated_on']}、"
-                         f"表頭施行日 {v['header'].get('施行日期') or '（PDF 沒寫）'}；effective_from 來源＝{v['effective_from_source']}。"
-                         "生效日請確認（見 manifest_fixes.md）。")
+    old = sorted({(v["law_name_at_version"], v["law"]) for v in vs if "OLD_NAME_AT_VERSION" in v["flags"]})
+    for a, b in old:
+        items.append(f"〔已裁決 R4-8〕PDF 表頭舊名「{a}」＝現名「{b}」（同一部法規，修法改名）；舊名登錄為 OLD_NAME 別名。"
+                     "改名前後的**條號是否等價**仍是法律判斷：由 align_versions 對齊（有改名的相鄰版本）提供候選，需人工確認。")
+    items.append("〔已裁決 R4-9／R4-10〕manifest_laws.csv 沒有資料列：effective_from 以 PDF 表頭日期往下做（EFFECTIVE_DATE_ASSUMED）；"
+                 "職安法三版用 configs/version_overrides.yaml 的裁決日期。沿革範本見 data/interim/versions/enactment_history_template.csv，"
+                 "填好後重跑 build_registry（缺版本檢查才會有結果）。")
     ne = [v["version_id"] for v in vs if "PARTLY_NOT_YET_EFFECTIVE" in v["flags"]]
     if ne:
-        items.append(f"{len(ne)} 個版本的表頭註記「部分或全部條文尚未生效」（{'、'.join(ne[:4])}…）。"
-                     "這些版本是否納入、哪些條文何時生效，需要使用者決定；程式沒有處理條文層級的施行日。")
-    for v in vs:
-        if "FILENAME_NO_修正" in v["flags"]:
-            items.append(f"檔名缺「修正」：`{v['source_file']}`（表頭為發布日期，應是首次發布版）——manifest notes 請註明。")
+        items.append(f"〔已裁決 R4-11〕{len(ne)} 個版本的表頭註記「部分或全部條文尚未生效」：納入；"
+                     "條文層級施行日由 build_registry 從施行條抽出，見 data/interim/versions/enactment_report.md（抽不出者列在該報告）。")
     nop = [v["source_file"] for v in vs if "HEADER_HAS_ONLY_PUBLISH_DATE" in v["flags"]]
     if nop:
         items.append(f"{len(nop)} 個檔案表頭只有「發布日期」（新訂法規的首版），程式以發布日期當 amended_on。")
@@ -326,8 +323,8 @@ def _confirm_items(vs: list[dict], aps: list[dict]) -> list[str]:
     if amb:
         items.append("子法第 1 條點名多部法律、沒有「（以下簡稱本法）」，「本法」暫取第一部（是否正確屬法律解讀，請確認）："
                      + "；".join(f"{a}→{b}（{c}）" for a, b, c in amb))
-    items.append("附表檔名沒有版本年份 → 一律綁定該法規最新版本（APPENDIX_VERSION_ASSUMED）；舊版附表內容若不同，需另外下載。")
-    items.append("危險性機械及設備安全檢查規則等法規的條文引用許多附表（表單類）但沒有附表檔（見第 7 節），是否需要補下載？")
+    items.append("〔已裁決 R4-3〕附表確認是最新版，一律綁定該法規最新版本（APPENDIX_VERSION_ASSUMED）；舊版附表內容若不同屬研究限制。")
+    items.append("〔已裁決 R4-12〕條文引用但沒有檔案的附表（多為申請表單類，見第 7 節）不補下載；build_kg 建 Appendix 節點並標 APPENDIX_FILE_MISSING。")
     return [f"{i}. {t}" for i, t in enumerate(items, 1)]
 
 
@@ -342,9 +339,10 @@ def write_manifest_fixes(P: dict, vs: list[dict]) -> Path:
                          "請確認 effective_from（表頭施行日／公布日／行政院定施行日）"])
     L += ["## 職業安全衛生法（單一法規列印版，沿革完整）", "",
           _md_table(["檔案", "修正日 amended_on", "公布日", "表頭施行日", "建議"], rows), "",
+          "- **已裁決（DECISIONS R4-10）**：102 年版 effective_from＝2013-07-03（PDF 無施行日，暫用公布日，旗標 EFFECTIVE_FROM_PROMULGATION）、"
+          "108 年版 2019-06-15、114 年版 2026-07-01；放在 configs/version_overrides.yaml（manifest 唯讀且尚空）。manifest 填好後可刪除 override。",
           "- `職業安全衛生法_102年修正.pdf`：修正日 2013-06-18、公布 2013-07-03；本法施行日期由行政院定之（PDF 沒有寫施行日）。"
-          "docs 與 configs/data.yaml 以 2014-07-03 為職安法施行日（event_window.start）。**請確認這一版的 effective_from 是否填 2014-07-03**"
-          "（事故日 ≥ 2014-07-03 時 version_at 結果相同，只有版本 ID 的日期不同；event_window 之前的事故不在範圍）。", ""]
+          "R4-10 裁決暫用公布日 2013-07-03（旗標 EFFECTIVE_FROM_PROMULGATION）；事件期間從 2014-07-03 起，無實質影響。", ""]
     ne = [[v["source_file"], v["header"].get("生效狀態", "")] for v in vs if "PARTLY_NOT_YET_EFFECTIVE" in v["flags"]]
     L += ["## 表頭註記『部分或全部條文尚未生效』", "", _md_table(["檔案", "生效狀態"], ne) if ne else "無", "",
           "建議在 manifest 的 effective_from 填實際施行日，notes 寫明哪些條文另定施行日。", ""]

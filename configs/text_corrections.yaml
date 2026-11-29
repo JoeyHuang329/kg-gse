@@ -1,0 +1,19 @@
+# 來源 PDF 本身的錯字／缺漏校正表（DECISIONS R4-14）。
+# 原則：版本 JSON 與節點 `text` 保留 PDF 原文；校正版存在節點 `text_norm`，並打 SOURCE_CORRECTED 旗標。
+# 套用時機：stages/build_kg（可重建；刪掉本檔重跑 build_kg 就回到原文）。
+# 欄位：
+#   version_id  版本 ID，可用 fnmatch 萬用字元（例：勞工作業場所容許暴露標準@*）
+#   article     條 key（a9、a12-1）
+#   from / to   原字串 → 校正字串（對條文文字與其表格儲存格做逐字串取代）
+#   reason      理由（寫給人看）
+corrections:
+  - version_id: "吊籠安全檢查構造標準@2019-11-11"
+    article: a9
+    from: "材枓"
+    to: "材料"
+    reason: "PDF 錯字：「枓」（斗的異體，柱頭方木）應為「料」。decision R4-14"
+  - version_id: "勞工作業場所容許暴露標準@*"
+    article: a3
+    from: "mg/m、"
+    to: "mg/m³、"
+    reason: "PDF 文字層沒有上標（原文應為 mg/m³）；表格中的單位欄。decision R4-14。版本萬用字元：只有內文真的有此字串的版本才會被套用。"

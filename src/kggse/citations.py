@@ -3,10 +3,11 @@
 輸出：CitationRef 清單，每筆含正規化法規名、條/之/項/款/目、角色與旗標。"""
 from __future__ import annotations
 import re, unicodedata
+from pathlib import Path
 from dataclasses import dataclass, field, asdict
 
 # ---- 1. 法規名稱別名表（實作時改由全國法規資料庫的沿革欄位 + 語料挖掘自動擴充） ----
-ALIASES: dict[str, tuple[str, list[str]]] = {
+BUILTIN_ALIASES: dict[str, tuple[str, list[str]]] = {   # 內建表：測試 fixture／aliases.json 不存在時的後備
     # 別名: (正規名稱, 旗標)
     "職業安全衛生法": ("職業安全衛生法", []),
     "職安法": ("職業安全衛生法", ["ABBREV"]),
@@ -32,7 +33,26 @@ MGMT_ARTS_IN_PARENT = {20, 21, 23, 32, 34}                 # 職安法中的管�
 PENALTY_ARTS_IN_PARENT = set(range(40, 50))
 OUT_OF_SCOPE_LAWS = {"勞動基準法"}
 
-_LAW_PAT = "|".join(sorted(map(re.escape, ALIASES), key=len, reverse=True))
+ALIASES: dict[str, tuple[str, list[str]]] = dict(BUILTIN_ALIASES)
+ALIASES_PATH = Path(__file__).resolve().parents[2] / "data" / "interim" / "laws" / "aliases.json"
+_LAW_PAT = ""
+_REF_RE = None  # type: ignore[assignment]
+
+
+def use_aliases(table: dict[str, tuple[str, list[str]]] | None = None, path: Path | str | None = None) -> int:
+    """切換別名表並重建「最長匹配」的正規表示式。table 給定 → 用它；否則從 path（預設 aliases.json）載入，
+    檔不存在／壞掉 → 內建表。回傳別名數。"""
+    global ALIASES, _LAW_PAT, _REF_RE
+    if table is None:
+        from .aliases import load_aliases_file
+        table = load_aliases_file(Path(path) if path else ALIASES_PATH)
+    ALIASES = dict(table) if table else dict(BUILTIN_ALIASES)
+    _LAW_PAT = "|".join(sorted(map(re.escape, ALIASES), key=len, reverse=True))
+    _REF_RE = re.compile(
+        rf"(?P<law>{_LAW_PAT})?第(?P<art>\d+)條(?:之(?P<sub>\d+))?"
+        r"(?:第(?P<para>[\d、,.及]+)項)?(?:第(?P<kuan>[\d、,.及]+)款)?(?:第(?P<mu>\d+)目)?"
+    )
+    return len(ALIASES)
 _CN = {"零": 0, "〇": 0, "一": 1, "二": 2, "兩": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
 
 def cn2int(s: str) -> int:
@@ -74,10 +94,7 @@ class CitationRef:
         if self.item: parts.append(f"i{self.item}")
         return "/".join(parts)
 
-_REF_RE = re.compile(
-    rf"(?P<law>{_LAW_PAT})?第(?P<art>\d+)條(?:之(?P<sub>\d+))?"
-    r"(?:第(?P<para>[\d、,.及]+)項)?(?:第(?P<kuan>[\d、,.及]+)款)?(?:第(?P<mu>\d+)目)?"
-)
+use_aliases()
 
 def _expand(lst: str | None) -> list[int | None]:
     if not lst:

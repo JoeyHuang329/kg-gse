@@ -1,0 +1,23 @@
+# 版本日期的人工裁決（DECISIONS R4-10）。
+# 為什麼放這裡：data/raw/laws/manifest_laws.csv 由使用者維護、程式不能改，而且目前沒有資料列；
+# 這裡放「已由使用者裁決、但還沒填進 manifest」的日期。
+# effective_from 優先序（kggse.versions.resolve_effective_from）：
+#   manifest.effective_from > 本檔 > manifest.amended_on（打 EFFECTIVE_DATE_ASSUMED）> PDF 表頭施行日期 > PDF 表頭修正日期（打 EFFECTIVE_DATE_ASSUMED）
+# 以來源檔名（data/raw/laws 下的檔名）為鍵。manifest 填好之後，這裡對應的項目可以刪除。
+overrides:
+  - file: 職業安全衛生法_102年修正.pdf
+    effective_from: "2013-07-03"
+    promulgated_on: "2013-07-03"
+    flags: [EFFECTIVE_FROM_PROMULGATION]
+    decision: R4-10
+    note: PDF 沒有施行日（本法施行日期由行政院定之）；暫用公布日。事件期間從 2014-07-03 起，無實質影響。
+  - file: 職業安全衛生法_108年修正.pdf
+    effective_from: "2019-06-15"
+    promulgated_on: "2019-05-15"
+    decision: R4-10
+    note: PDF 表頭施行日期。
+  - file: 職業安全衛生法_114年修正.pdf
+    effective_from: "2026-07-01"
+    promulgated_on: "2025-12-19"
+    decision: R4-10
+    note: PDF 表頭施行日期（民國 115 年 7 月 1 日）。

@@ -95,7 +95,28 @@ def extract_definitions(article_text: str) -> list[tuple[str, str]]:
 
 FORMULA_LINE_RE = re.compile(r"^[^\n。]{0,60}[=＝≦≧＜＞<>][^\n]{0,120}$", re.M)
 VAR_BLOCK_RE = re.compile(r"(?:式中|其中)[，,：:]?")
+_SUBITEM_MARK = re.compile(r"\s*(?:\d+[.、．]|[（(][一二三四五六七八九十\d]+[)）]|[一二三四五六七八九十]+、)")
 VAR_DEF_RE = re.compile(r"(?P<sym>[A-Za-zα-ωΑ-Ωσλωηνρτ][A-Za-z0-9α-ω_′'ｉ０-９]{0,6})\s*[：:]\s*(?P<desc>[^\n。；;]+)")
+
+
+def _subitems_after(rest: str, pos: int) -> str:
+    """變數說明以「：」結尾時，把接在後面的子項行（1. 2.／（一）／一、）及其折行續行併入；遇到下一個變數定義、
+    項號（`2   …`）或句號結束後的非子項行就停止。"""
+    got: list[str] = []
+    prev_end = False
+    for line in rest[pos:].split("\n")[1:]:
+        st = line.strip()
+        if not st:
+            continue
+        if _SUBITEM_MARK.match(line):
+            got.append(re.sub(r"\s+", "", st))
+            prev_end = st.endswith(("。", ";", "；"))
+        elif got and not prev_end and not VAR_DEF_RE.match(st) and not re.match(r"\d+\s{2,}", line):
+            got.append(re.sub(r"\s+", "", st))
+            prev_end = st.endswith(("。", ";", "；"))
+        else:
+            break
+    return "".join(got)
 
 
 @dataclass
@@ -107,20 +128,26 @@ class Formula:
 
 def extract_formulas(article_text: str) -> list[Formula]:
     t = unicodedata.normalize("NFKC", article_text)
-    exprs = [m.group(0).strip() for m in FORMULA_LINE_RE.finditer(t) if re.search(r"[A-Za-zα-ωσλωτ]", m.group(0))]
+    exprs = [re.sub(r"[,，]?\s*(?:式中|其中)[^\n]*$", "", m.group(0).strip()) for m in FORMULA_LINE_RE.finditer(t)
+             if re.search(r"[A-Za-zα-ωσλωτ]", m.group(0))]
+    exprs = [e for e in exprs if e]
     # 分數被排成三行（分子／─／分母）：把「─」所在行與上下行合併成 (分子)/(分母)，並標 STACKED_FRACTION
     lines = t.split("\n")
     for i, l in enumerate(lines):
         if "─" in l and 0 < i < len(lines) - 1 and re.search(r"[=＝]", l):
             num, den = lines[i - 1].strip(), lines[i + 1].strip()
+            exprs = [e for e in exprs if e != l.strip()]          # 原始半行（帶「─」）已被合併版取代
             exprs.append(re.sub(r"─+", f"({num})/({den})", l.strip(), count=1) + "  [STACKED_FRACTION]")
     if not exprs and not VAR_BLOCK_RE.search(t):
         return []
     vars_, lookups = {}, {}
     m = VAR_BLOCK_RE.search(t)
     if m:
-        for vm in VAR_DEF_RE.finditer(t[m.end():]):
+        rest = t[m.end():]
+        for vm in VAR_DEF_RE.finditer(rest):
             sym, desc = vm.group("sym"), vm.group("desc").strip()
+            if desc.endswith(":"):      # 「Ｆ：取下列之任一較小值者：」後面的 1. 2. 子項併入說明（吊籠標準 §9、§5）
+                desc += _subitems_after(rest, vm.end())
             vars_[sym] = desc
             am = re.search(r"附表[一二三四五六七八九十]*", desc)
             if am:
@@ -134,6 +161,7 @@ REF_RE = re.compile(r"(?P<ref>第\s*(?P<a>[0-9一二三四五六七八九十百]
 EXTERNAL_LAW_BEFORE = re.compile(r"(法|規則|標準|辦法|細則|準則)$")
 
 
+_CARRY_GAP = re.compile(r"\s*(?:第\s*[0-9一二三四五六七八九十百]+\s*[款目]\s*)*[、，,及與或暨]{1,2}\s*")
 _SELF_PREFIX_RE = re.compile(r"本(?:規則|標準|辦法|準則|細則|規程|條例)$")
 _TARGET_LEFT_STOP = re.compile(r"[，,。；;：:、（）()「」\s]|依據|依|按|準用|並|應|得|與|或|之|於|據|指|除|(?<=[項條款])及")
 _NAME_END_RE = re.compile(r"(?:法|規則|標準|辦法|細則|準則|條例)$")
@@ -171,20 +199,25 @@ def extract_refs(article_text: str, self_law: str | None = None, parent_law: str
     self_law／parent_law／known_laws 都不給時維持舊行為（名稱以法／規則／標準… 結尾就當 external），但「本規則」等自稱仍是 internal。"""
     out = []
     t = article_text
+    prev = None          # 上一個條號參照（kind／via／target_law／target_text）與其結束位置，供「…第 X 條及第 Y 條」承接前綴
     for m in REF_RE.finditer(t):
         ref = m.group("ref")
         if ref.startswith("附表") or ref.startswith("附圖"):
-            out.append({"kind": "appendix", "target": ref})
+            out.append({"kind": "appendix", "target": ref, "raw": ref, "at": m.start()})
             continue
         if not ref.startswith("第"):
-            out.append({"kind": "relative", "target": ref})
+            out.append({"kind": "relative", "target": ref, "raw": ref, "at": m.start()})
             continue
         bs = _STRIP_TAIL.sub("", t[max(0, m.start() - 60):m.start()])
+        carried = prev is not None and prev["end"] <= m.start() and _CARRY_GAP.fullmatch(t[prev["end"]:m.start()]) is not None
         a = int(m.group("a")) if m.group("a").isdigit() else cn2int(m.group("a"))
         sub = m.group("s"); par = m.group("p")
         d = {"article": a, "sub": (int(sub) if sub and sub.isdigit() else (cn2int(sub) if sub else None)),
              "paragraph": (int(par) if par and par.isdigit() else (cn2int(par) if par else None))}
-        if bs.endswith("本法"):
+        if carried:       # 「本法第二十九條第一項第三款及第三十條…」：第二個條號沿用前一個的法規（不是 internal）
+            d.update({k: v for k, v in prev["d"].items() if k in ("kind", "via", "target_law", "target_text")})
+            d["carried"] = True
+        elif bs.endswith("本法"):
             if parent_law and parent_law == self_law:
                 d.update(kind="internal", via="本法")
             else:
@@ -210,7 +243,10 @@ def extract_refs(article_text: str, self_law: str | None = None, parent_law: str
                 d.update(kind="external", target_law=name)
             else:
                 d.update(kind="external", target_law=None, target_text=name)
+        d["raw"] = ref
+        d["at"] = m.start()
         out.append(d)
+        prev = {"d": d, "end": m.end()}
     return out
 
 
