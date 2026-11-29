@@ -119,49 +119,109 @@ def _subitems_after(rest: str, pos: int) -> str:
     return "".join(got)
 
 
+def _wrapped_after(text: str, pos: int) -> str:
+    """變數說明在折行處被截斷（該行沒有句號就換行；移動式起重機 §13 的 Am、An）：把續行併入，直到句號或下一個變數定義／項號／空行。"""
+    got: list[str] = []
+    for line in text[pos:].split("\n")[1:]:
+        st = line.strip()
+        if not st or VAR_DEF_RE.match(st) or re.match(r"\d+\s{2,}", line) or _SUBITEM_MARK.match(line) or FORMULA_LINE_RE.match(st):
+            break
+        got.append(re.sub(r"\s+", "", st))
+        if st.endswith(("。", ";", "；")):
+            break
+    return "".join(got).rstrip("。；;")
+
+
 @dataclass
 class Formula:
     expr: str
-    variables: dict          # 符號 → 說明
+    variables: dict          # 符號 → 說明（只含這個算式自己出現的符號）
     lookups: dict            # 符號 → "附表…"（說明中提到附表者）
 
 
+def symbols_in(expr: str, syms) -> set[str]:
+    """算式字串中出現哪些變數符號（最長符號優先；允許緊鄰相乘如 qCA）。"""
+    ordered = sorted(syms, key=len, reverse=True)
+    found: set[str] = set()
+    i = 0
+    while i < len(expr):
+        for s in ordered:
+            if expr.startswith(s, i):
+                found.add(s)
+                i += len(s)
+                break
+        else:
+            i += 1
+    return found
+
+
+def _block_defs(t: str, start: int, end: int) -> dict:
+    out = {}
+    cut = t[:end]
+    for vm in VAR_DEF_RE.finditer(cut, start):
+        sym, desc = vm.group("sym"), vm.group("desc").strip()
+        if desc.endswith(":"):      # 「Ｆ：取下列之任一較小值者：」後面的 1. 2. 子項併入說明（吊籠標準 §9、§5）
+            desc += _subitems_after(cut, vm.end())
+        elif vm.end() < len(cut) and cut[vm.end()] == "\n":      # 說明在折行處沒有句號就換行 → 併入續行
+            desc += _wrapped_after(cut, vm.end())
+        out[sym] = desc
+    return out
+
+
 def extract_formulas(article_text: str) -> list[Formula]:
+    """算式與變數。變數說明在「式」層級：每個算式只收它自己算式字串中出現的符號，說明取自它之後最近的「式中…」區塊
+    （區塊到下一個算式行為止）；同一條多個算式共用的變數會重複掛在各自的算式上。"""
     t = unicodedata.normalize("NFKC", article_text)
-    exprs = [re.sub(r"[,，]?\s*(?:式中|其中)[^\n]*$", "", m.group(0).strip()) for m in FORMULA_LINE_RE.finditer(t)
-             if re.search(r"[A-Za-zα-ωσλωτ]", m.group(0))]
-    exprs = [e for e in exprs if e]
-    # 分數被排成三行（分子／─／分母）：把「─」所在行與上下行合併成 (分子)/(分母)，並標 STACKED_FRACTION
     lines = t.split("\n")
+    offs, o = [], 0
+    for l in lines:
+        offs.append(o)
+        o += len(l) + 1
+    exprs: list[tuple[int, str]] = []
+    for m in FORMULA_LINE_RE.finditer(t):
+        if re.search(r"[A-Za-zα-ωσλωτ]", m.group(0)):
+            e = re.sub(r"[,，]?\s*(?:式中|其中)[^\n]*$", "", m.group(0).strip())
+            if e:
+                exprs.append((m.start(), e))
+    # 分數被排成三行（分子／─／分母）：把「─」所在行與上下行合併成 (分子)/(分母)，並標 STACKED_FRACTION
     for i, l in enumerate(lines):
         if "─" in l and 0 < i < len(lines) - 1 and re.search(r"[=＝]", l):
             num, den = lines[i - 1].strip(), lines[i + 1].strip()
-            exprs = [e for e in exprs if e != l.strip()]          # 原始半行（帶「─」）已被合併版取代
-            exprs.append(re.sub(r"─+", f"({num})/({den})", l.strip(), count=1) + "  [STACKED_FRACTION]")
-    if not exprs and not VAR_BLOCK_RE.search(t):
+            exprs = [(p, e) for p, e in exprs if e != l.strip()]          # 原始半行（帶「─」）已被合併版取代
+            exprs.append((offs[i], re.sub(r"─+", f"({num})/({den})", l.strip(), count=1) + "  [STACKED_FRACTION]"))
+    blocks = [m.end() for m in VAR_BLOCK_RE.finditer(t)]
+    if not exprs and not blocks:
         return []
-    vars_, lookups = {}, {}
-    m = VAR_BLOCK_RE.search(t)
-    if m:
-        rest = t[m.end():]
-        for vm in VAR_DEF_RE.finditer(rest):
-            sym, desc = vm.group("sym"), vm.group("desc").strip()
-            if desc.endswith(":"):      # 「Ｆ：取下列之任一較小值者：」後面的 1. 2. 子項併入說明（吊籠標準 §9、§5）
-                desc += _subitems_after(rest, vm.end())
-            vars_[sym] = desc
-            am = re.search(r"附表[一二三四五六七八九十]*", desc)
-            if am:
-                lookups[sym] = am.group(0)
-    if not exprs:
-        exprs = ["<未偵測到算式行>"]
-    return [Formula(expr=e, variables=vars_, lookups=lookups) for e in exprs]
+    if not exprs:                         # 沒有算式行：保留舊行為（佔位算式＋全部區塊的變數）
+        vars_ = {}
+        for b in blocks[:1]:
+            vars_.update(_block_defs(t, b, len(t)))
+        lookups = {s: am.group(0) for s, d in vars_.items() if (am := re.search(r"附表[一二三四五六七八九十]*", d))}
+        return [Formula(expr="<未偵測到算式行>", variables=vars_, lookups=lookups)]
+    exprs.sort(key=lambda x: x[0])
+    out = []
+    for pos, e in exprs:
+        nxt_blocks = [b for b in blocks if b > pos]
+        vars_, lookups = {}, {}
+        if nxt_blocks:
+            b = nxt_blocks[0]
+            end = min([p for p, _ in exprs if p > b] + [len(t)])
+            defs = _block_defs(t, b, end)
+            used = symbols_in(e, defs)
+            vars_ = {s: d for s, d in defs.items() if s in used}
+            for s, d in vars_.items():
+                am = re.search(r"附表[一二三四五六七八九十]*", d)
+                if am:
+                    lookups[s] = am.group(0)
+        out.append(Formula(expr=e, variables=vars_, lookups=lookups))
+    return out
 
 
 REF_RE = re.compile(r"(?P<ref>第\s*(?P<a>[0-9一二三四五六七八九十百]+)\s*條(?:之\s*(?P<s>[0-9一二三四五六七八九十]+))?(?:第\s*(?P<p>[0-9一二三四五六七八九十]+)\s*項)?|前條|前項|前二項|前三項|本條|附表[一二三四五六七八九十]*|附圖[一二三四五六七八九十]*)")
 EXTERNAL_LAW_BEFORE = re.compile(r"(法|規則|標準|辦法|細則|準則)$")
 
 
-_CARRY_GAP = re.compile(r"\s*(?:第\s*[0-9一二三四五六七八九十百]+\s*[款目]\s*)*[、，,及與或暨]{1,2}\s*")
+_CARRY_GAP = re.compile(r"\s*(?:第\s*[0-9一二三四五六七八九十百]+\s*[款目]\s*)*[、，,及與或暨至]{1,2}\s*")
 _SELF_PREFIX_RE = re.compile(r"本(?:規則|標準|辦法|準則|細則|規程|條例)$")
 _TARGET_LEFT_STOP = re.compile(r"[，,。；;：:、（）()「」\s]|依據|依|按|準用|並|應|得|與|或|之|於|據|指|除|(?<=[項條款])及")
 _NAME_END_RE = re.compile(r"(?:法|規則|標準|辦法|細則|準則|條例)$")
@@ -189,6 +249,19 @@ def _name_before(bs: str, known_laws=None) -> str | None:
     return name if len(name) >= 3 else None
 
 
+_NUMC = r"[0-9一二三四五六七八九十百]+"
+_PAR = rf"第\s*(?P<p>{_NUMC})\s*項"
+_KUAN = rf"第\s*(?P<k>{_NUMC})\s*款"
+_DETAIL_AT = re.compile(rf"\s*(?:{_PAR})?\s*(?:{_KUAN})?")                                  # 緊接在「前條／前項／本條」後的項、款
+_KUAN_AT = re.compile(rf"\s*{_KUAN}")                                                         # 緊接在「第 N 條（第 M 項）」後的款
+_CONN_DETAIL = re.compile(rf"\s*(?P<c>[、，,及與或暨至])\s*(?:{_PAR})?\s*(?:{_KUAN})?")        # 連接詞＋裸的項／款
+_RANGE_GAP = re.compile(r"\s*至\s*")
+
+
+def _n(x: str) -> int:
+    return int(x) if x.isdigit() else cn2int(x)
+
+
 def extract_refs(article_text: str, self_law: str | None = None, parent_law: str | None = None, known_laws=None) -> list[dict]:
     """參照。kind：
     - internal：無前綴「第 N 條」、或前綴為「本規則／本標準／本辦法／本準則／本細則」（via 記前綴）；
@@ -196,24 +269,42 @@ def extract_refs(article_text: str, self_law: str | None = None, parent_law: str
       「本法」＝母法（parent_law；子法中通常是職業安全衛生法，由 resolve_parent_law 從第 1 條判定）：
       parent_law == self_law（母法自己）→ internal；parent_law 未知 → external、target_law=None、via='本法'；
     - relative／appendix：前條、前項、附表…。
-    self_law／parent_law／known_laws 都不給時維持舊行為（名稱以法／規則／標準… 結尾就當 external），但「本規則」等自稱仍是 internal。"""
+    self_law／parent_law／known_laws 都不給時維持舊行為（名稱以法／規則／標準… 結尾就當 external），但「本規則」等自稱仍是 internal。
+
+    細項與範圍（每筆都帶 raw／at）：
+    - `kuan`：緊接條號（項）之後的「第 M 款」；relative 的「前項第二款」「前條第一項」「本條第二項」帶 paragraph／kuan。
+    - 承接：「第 X 條第 P 項及第 Q 項」「第 P 項第 K 款及第 L 款」→ 另產生 `detail=True` 的參照（沿用前一個條號的條與項）；
+      只在以「及、或、與、暨、、、，」連接、中間沒有別的條號時承接。
+    - 範圍：「第 X 條至第 Y 條」「第 X 條至前條」→ 起點參照帶 `range_to`（{article, sub}／"前條"），終點參照帶 `range_end=True`（建圖時不重複連）；
+      「第 P 項至第 Q 項」「第 K 款至第 L 款」→ `paragraph_to`／`kuan_to`。"""
     out = []
     t = article_text
-    prev = None          # 上一個條號參照（kind／via／target_law／target_text）與其結束位置，供「…第 X 條及第 Y 條」承接前綴
+    prev = None          # 上一個「條號」參照 {d, end（含細項尾巴的結束位置）}，供承接前綴與範圍
     for m in REF_RE.finditer(t):
         ref = m.group("ref")
         if ref.startswith("附表") or ref.startswith("附圖"):
             out.append({"kind": "appendix", "target": ref, "raw": ref, "at": m.start()})
             continue
         if not ref.startswith("第"):
-            out.append({"kind": "relative", "target": ref, "raw": ref, "at": m.start()})
+            d = {"kind": "relative", "target": ref}
+            end = m.end()
+            dm = _DETAIL_AT.match(t, end)
+            if dm and (dm.group("p") or dm.group("k")):
+                d.update(paragraph=_n(dm.group("p")) if dm.group("p") else None, kuan=_n(dm.group("k")) if dm.group("k") else None)
+                end = dm.end()
+            if prev is not None and ref == "前條" and _RANGE_GAP.fullmatch(t[prev["end"]:m.start()]):
+                prev["d"]["range_to"] = "前條"               # 「第 X 條至前條」
+                prev["d"]["raw"] = t[prev["d"]["at"]:end]
+                d["range_end"] = True
+            d["raw"], d["at"] = t[m.start():end], m.start()
+            out.append(d)
+            end = _tail_details(t, end, d, out)
             continue
         bs = _STRIP_TAIL.sub("", t[max(0, m.start() - 60):m.start()])
         carried = prev is not None and prev["end"] <= m.start() and _CARRY_GAP.fullmatch(t[prev["end"]:m.start()]) is not None
-        a = int(m.group("a")) if m.group("a").isdigit() else cn2int(m.group("a"))
+        a = _n(m.group("a"))
         sub = m.group("s"); par = m.group("p")
-        d = {"article": a, "sub": (int(sub) if sub and sub.isdigit() else (cn2int(sub) if sub else None)),
-             "paragraph": (int(par) if par and par.isdigit() else (cn2int(par) if par else None))}
+        d = {"article": a, "sub": (_n(sub) if sub else None), "paragraph": (_n(par) if par else None)}
         if carried:       # 「本法第二十九條第一項第三款及第三十條…」：第二個條號沿用前一個的法規（不是 internal）
             d.update({k: v for k, v in prev["d"].items() if k in ("kind", "via", "target_law", "target_text")})
             d["carried"] = True
@@ -243,11 +334,57 @@ def extract_refs(article_text: str, self_law: str | None = None, parent_law: str
                 d.update(kind="external", target_law=name)
             else:
                 d.update(kind="external", target_law=None, target_text=name)
-        d["raw"] = ref
+        end = m.end()
+        km = _KUAN_AT.match(t, end)
+        if km:
+            d["kuan"] = _n(km.group("k"))
+            end = km.end()
+        if prev is not None and _RANGE_GAP.fullmatch(t[prev["end"]:m.start()]) and "range_to" not in prev["d"]:
+            prev["d"]["range_to"] = {"article": a, "sub": d["sub"]}      # 「第 X 條至第 Y 條」
+            prev["d"]["raw"] = t[prev["d"]["at"]:end]
+            d["range_end"] = True
+        d["raw"] = t[m.start():end]
         d["at"] = m.start()
         out.append(d)
-        prev = {"d": d, "end": m.end()}
+        end = _tail_details(t, end, d, out)
+        prev = {"d": d, "end": end}
     return out
+
+
+def _tail_details(t: str, pos: int, base: dict, out: list[dict]) -> int:
+    """條號（或前條／前項）之後的「及第 Q 項」「、第 L 款」「至第 R 項」：產生承接參照或範圍。回傳消耗到的位置。"""
+    last = base
+    cur_p, cur_k = base.get("paragraph"), base.get("kuan")
+    while True:
+        cm = _CONN_DETAIL.match(t, pos)
+        if not cm or not (cm.group("p") or cm.group("k")):
+            return pos
+        p = _n(cm.group("p")) if cm.group("p") else None
+        k = _n(cm.group("k")) if cm.group("k") else None
+        if cm.group("c") == "至":
+            if p is not None and k is None and last.get("kuan") is None:
+                last["paragraph_to"] = p
+            elif p is None and k is not None:
+                last["kuan_to"] = k
+            else:                       # 「第一項第二款至第二項第三款」這類跨項範圍：不處理（不產生任何連結）
+                return pos
+            cur_p = p if p is not None else cur_p
+            cur_k = k if k is not None else cur_k
+            last["raw"] = t[last["at"]:cm.end()]
+            pos = cm.end()
+            continue
+        unit_start = cm.start("c") + 1
+        while unit_start < len(t) and t[unit_start] in " \t　":
+            unit_start += 1
+        d = {k2: v for k2, v in base.items() if k2 in ("kind", "via", "target_law", "target_text", "article", "sub", "target")}
+        d["paragraph"] = p if p is not None else cur_p
+        d["kuan"] = k
+        d["detail"] = True
+        d["raw"], d["at"] = t[unit_start:cm.end()], unit_start
+        out.append(d)
+        cur_p, cur_k = d["paragraph"], k
+        last = d
+        pos = cm.end()
 
 
 def resolve_parent_law(self_law: str, article1_text: str, known_laws=None) -> tuple[str | None, str]:

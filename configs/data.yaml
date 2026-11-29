@@ -22,5 +22,5 @@ join: {max_lag_days: 1100, name_tau: 90}
 as_of: "2026-11-29"                      # R4-11：未到施行日的版本／條文標 NOT_YET_EFFECTIVE（參數，不寫死在邏輯裡）
 version_overrides: configs/version_overrides.yaml      # R4-10 人工裁決（manifest 沒填時的 effective_from）
 text_corrections: configs/text_corrections.yaml        # R4-14 來源 PDF 錯字校正表
-kg: {context_max_chars: 1800, table_summary_rows: 3, table_summary_chars: 400}   # text_with_context 長度上限
+kg: {context_max_chars: 1800, table_summary_rows: 3, table_summary_chars: 400, range_max_articles: 60}   # range_max_articles：「第 X 條至第 Y 條」展開上限，超過標 RANGE_TOO_LONG（只連兩端）；context_max_chars＝text_with_context 長度上限
 alignment: {scope_start: "2014-07-03", review_score_below: 0.5}

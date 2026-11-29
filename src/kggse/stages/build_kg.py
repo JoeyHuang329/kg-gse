@@ -46,7 +46,8 @@ def build(cfg: dict):
                   load_corrections(corr_path), aliases, law_class_map(cfg), as_of=str(cfg.get("as_of", "2026-11-29")),
                   scope_start=str(cfg.get("alignment", {}).get("scope_start", "2014-07-03")),
                   context_max_chars=int(kgc.get("context_max_chars", 1800)),
-                  table_summary_rows=int(kgc.get("table_summary_rows", 3)), table_summary_chars=int(kgc.get("table_summary_chars", 400)))
+                  table_summary_rows=int(kgc.get("table_summary_rows", 3)), table_summary_chars=int(kgc.get("table_summary_chars", 400)),
+                  range_max_articles=int(kgc.get("range_max_articles", 60)))
     b.build()
     return b
 
@@ -84,6 +85,16 @@ def write_stats(path: Path, b, nodes: list[dict], edges: list[dict]) -> dict:
         tot_ok += ok; tot_bad += bad
         L.append(f"| {k} | {ok} | {bad} | {ok / (ok + bad):.1%} |" if ok + bad else f"| {k} | 0 | 0 | — |")
     L.append(f"| 合計 | {tot_ok} | {tot_bad} | {tot_ok / max(1, tot_ok + tot_bad):.1%} |")
+    via_first = Counter(e.get("via") for e in edges if e["rel"] == "REFERS_TO")
+    via_any = Counter(v for e in edges if e["rel"] == "REFERS_TO" for v in ([e.get("via")] + e.get("vias", [])[1:]))
+    un_mode = Counter(u.get("mode") for u in b.unresolved if u["rel"] == "REFERS_TO")
+    L += ["", "### REFERS_TO 依建邊機制（via）", "",
+          "direct＝明寫條號；carried＝承接前綴（「本法第 X 條及第 Y 條」）或承接條號的裸項／款（「第 X 條第 P 項及第 Q 項」）；RANGE＝範圍展開（第 X 條至第 Y 條、第 P 項至第 Q 項）；relative＝前條／前項／本條（含細項）。"
+          "同一對（src,dst）由多種機制產生時合成一條邊：`via` 記第一個、`vias` 記全部。", "",
+          "| via | 邊數（以 via 計） | 邊數（含 vias 中出現） | unresolved（次，依來源參照的機制） |", "|---|---|---|---|"]
+    for v in ("direct", "carried", "RANGE", "relative"):
+        L.append(f"| {v} | {via_first.get(v, 0)} | {via_any.get(v, 0)} | {un_mode.get(v, 0)} |")
+    L.append(f"| 合計 | {sum(via_first.values())} | | {sum(un_mode.values())} |")
     ext_bad = Counter(u["reason"] for u in b.unresolved if u["rel"] == "REFERS_TO" and u["ref_kind"] == "external")
     L += ["", f"external 未解析原因：{dict(ext_bad)}；其中語料外法規字串前 10 名："
           + str(Counter(u.get("target_text") for u in b.unresolved if u["rel"] == "REFERS_TO" and u.get("reason") == "EXTERNAL_LAW_NOT_IN_CORPUS").most_common(10)), ""]

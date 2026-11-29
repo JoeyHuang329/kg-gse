@@ -36,6 +36,9 @@ UNRESOLVED_REASONS = {
     "NO_PREVIOUS_PARAGRAPH": "「前項」之前沒有項",
     "NO_PREVIOUS_ARTICLE": "「前條」之前沒有條",
     "NO_DELEGATION_SENTENCE": "第 1 條沒有「…訂定」句",
+    "DETAIL_NOT_FOUND": "承接或指明的項／款在目標版本不存在（不亂連）",
+    "RANGE_TOO_LONG": "條／項／款範圍超過展開上限（range_max_articles）：只連兩端點",
+    "RANGE_INVALID": "範圍終點在起點之前",
     "OLD_NAME_RENUMBER_CHECK": "引用的是改名前的舊法名（別名旗標 RENUMBER_CHECK）：舊條號與現行條號是否等價是法律判斷，不自動連",
 }
 HEADER_UNITS = {"ppm": ("ppm", 1.0), "mg/m3": ("mass_conc", 1.0), "mg/m³": ("mass_conc", 1.0), "f/cc": ("fiber_conc", 1.0),
@@ -69,7 +72,8 @@ class KGBuilder:
                  concepts: dict[str, dict[str, str]] | None = None, align_pairs: list[dict] | None = None,
                  basis: dict | None = None, corrections: list[dict] | None = None, aliases: dict | None = None,
                  law_classes: dict[str, str] | None = None, as_of: str = "2026-11-29", scope_start: str = "2014-07-03",
-                 context_max_chars: int = 1800, table_summary_rows: int = 3, table_summary_chars: int = 400):
+                 context_max_chars: int = 1800, table_summary_rows: int = 3, table_summary_chars: int = 400,
+                 range_max_articles: int = 60):
         self.V = versions
         self.reg = registry
         self.app = appendices or []
@@ -80,6 +84,8 @@ class KGBuilder:
         self.law_classes = law_classes or {}
         self.as_of, self.scope_start = as_of, scope_start
         self.cap, self.tbl_rows, self.tbl_chars = context_max_chars, table_summary_rows, table_summary_chars
+        self.range_max = range_max_articles               # 「第 X 條至第 Y 條」展開上限；超過 → RANGE_TOO_LONG（只連兩端點，不展開）
+        self._kids: dict[str, list[int]] = defaultdict(list)    # 條／項節點 → 其下項／款的編號
         ents = (aliases or {}).get("entries", {})
         self.alias_to_canon = {a: e["canonical"] for a, e in ents.items() if not e["canonical"].startswith("<")}
         self.alias_flags = {a: set(e.get("flags", [])) for a, e in ents.items()}
@@ -113,6 +119,8 @@ class KGBuilder:
         if k in self.edges:
             e = self.edges[k]
             e["count"] = e.get("count", 1) + 1
+            if attrs.get("via") and attrs["via"] != e.get("via") and attrs["via"] not in e.get("vias", []):
+                e.setdefault("vias", [e.get("via")]).append(attrs["via"])      # 同一條邊由不同機制（direct／carried／RANGE／relative）產生
             if attrs.get("src_paragraph") and attrs["src_paragraph"] not in e.get("src_paragraphs", []):
                 e.setdefault("src_paragraphs", [e.get("src_paragraph")]).append(attrs["src_paragraph"])
             return
@@ -263,6 +271,8 @@ class KGBuilder:
             pids.add(nid)
         parent = aid if depth == 0 else f"{aid}/{p['id'].rsplit('/', 1)[0]}"
         self.add_edge(parent, nid, "HAS_PART")
+        if depth <= 1:
+            self._kids[parent].append(p["num"])
         for n in extract_numbers(tn):
             self.add_edge(nid, self._num_node(n), "HAS_THRESHOLD", raw=n.raw)
         for c in p.get("children", []):
@@ -291,7 +301,12 @@ class KGBuilder:
             self.add_node(fid, "Formula", law=law, version=vid, expr=expr, flags=fl)
             self.add_edge(aid, fid, "HAS_FORMULA")
             for sym, desc in f.variables.items():
+                # 變數節點：同一條中同符號、同說明共用一個節點；同符號但說明不同（例：移動式起重機 §13 的 A）→ 另開 `#2`
                 vnid = f"{aid}/var:{sym}"
+                n = 1
+                while vnid in self.nodes and self.nodes[vnid]["description"] != desc:
+                    n += 1
+                    vnid = f"{aid}/var:{sym}#{n}"
                 self.add_node(vnid, "Variable", law=law, version=vid, symbol=sym, description=desc)
                 self.add_edge(vnid, fid, "VARIABLE_OF")
                 if sym in f.lookups:
@@ -466,7 +481,7 @@ class KGBuilder:
             units = [(f"p{p['num']}", p["num"], re.sub(r"\s+", "", _full_text(p))) for p in paras] or [(None, None, re.sub(r"\s+", "", cor["text_flat_norm"]))]
             for pid, pnum, ptxt in units:
                 for r in extract_refs(ptxt, self_law=law, parent_law=d.get("parent_law"), known_laws=self.known):
-                    if r["kind"] == "appendix":
+                    if r["kind"] == "appendix" or r.get("range_end"):      # 範圍的終點已由起點展開
                         continue
                     r["ctx"] = ctx_snippet(ptxt, r["at"], r["raw"])
                     self._resolve_ref(vid, d, aid, a, ai, keys, pid, pnum, r)
@@ -479,20 +494,97 @@ class KGBuilder:
                 if aid2:
                     self.add_edge(aid, aid2, "CITES_APPENDIX", token=tok, **attrs)
 
+    # ---- 細項（項／款）與範圍
+    def _finest(self, tid: str, para: int | None, kuan: int | None, strict: bool = False):
+        """條 tid 之下「最細的存在節點」。回傳 (dst, extra)；strict（承接的裸項／款）且要求的結構不存在 → 回傳 None。
+        只寫款、沒寫項：條只有一項時用該項，否則停在條（不猜是哪一項）。"""
+        paras = sorted(self._kids.get(tid, []))
+        if para is None and kuan is not None and len(paras) == 1:
+            para = paras[0]
+        if para is None:
+            if kuan is not None:
+                return None if strict else (tid, {"kuan_missing": kuan})
+            return tid, {}
+        pn = f"{tid}/p{para}"
+        if pn not in self.nodes:
+            return None if strict else (tid, {"paragraph_missing": para})
+        if kuan is None:
+            return pn, {"dst_article": tid}
+        sn = f"{pn}/s{kuan}"
+        if sn in self.nodes:
+            return sn, {"dst_article": tid}
+        return None if strict else (pn, {"dst_article": tid, "kuan_missing": kuan})
+
+    def _detail_targets(self, tid: str, r: dict, strict: bool):
+        """(targets, rng, too_long)：targets＝[(dst, extra)]；項／款範圍（第 P 項至第 Q 項、第 K 款至第 L 款）依該版本實際存在的節點展開。"""
+        P, K, Pt, Kt = r.get("paragraph"), r.get("kuan"), r.get("paragraph_to"), r.get("kuan_to")
+        if P is not None and Pt is not None:
+            nums = [n for n in sorted(self._kids.get(tid, [])) if P <= n <= Pt]
+            if not nums and not strict:
+                return [(tid, {"paragraph_missing": P, "paragraph_to": Pt})], True, False
+            if len(nums) > self.range_max:
+                return [(f"{tid}/p{nums[0]}", {"dst_article": tid}), (f"{tid}/p{nums[-1]}", {"dst_article": tid})], True, True
+            return [(f"{tid}/p{n}", {"dst_article": tid}) for n in nums], True, False
+        if K is not None and Kt is not None:
+            paras = sorted(self._kids.get(tid, []))
+            pp = P if P is not None else (paras[0] if len(paras) == 1 else None)
+            pn = f"{tid}/p{pp}" if pp is not None else None
+            nums = [n for n in sorted(self._kids.get(pn, [])) if K <= n <= Kt] if pn else []
+            if not nums and not strict:      # 款範圍落不到任何存在的款（或條有多項、沒寫是哪一項）：停在存在的最細節點並標記，承接的款則 unresolved
+                return [(pn if pn and pn in self.nodes else tid, {"dst_article": tid, "kuan_missing": K, "kuan_to": Kt})], True, False
+            if len(nums) > self.range_max:
+                return [(f"{pn}/s{nums[0]}", {"dst_article": tid}), (f"{pn}/s{nums[-1]}", {"dst_article": tid})], True, True
+            return [(f"{pn}/s{n}", {"dst_article": tid}) for n in nums], True, False
+        f = self._finest(tid, P, K, strict)
+        return ([f] if f else []), False, False
+
+    def _range_keys(self, tvid: str, key: str, rt, end_override: str | None = None):
+        """條範圍起訖 key → (keys, reason)。依該版本條序，含「之一」條與已刪除條。"""
+        order = [a["key"] for a in self.V[tvid]["articles"]]
+        end = end_override or (f"a{rt['article']}" + (f"-{rt['sub']}" if rt.get("sub") else ""))
+        if key not in order or end not in order:
+            return None, "TARGET_ARTICLE_MISSING", (end if key in order else key)
+        i, j = order.index(key), order.index(end)
+        if j < i:
+            return None, "RANGE_INVALID", end
+        return order[i:j + 1], None, end
+
     def _resolve_ref(self, vid, d, aid, a, ai, keys, pid, pnum, r) -> None:
         kind = r["kind"]
-        base = dict(rel="REFERS_TO", src=aid, src_paragraph=pid, ref_kind=kind, via=r.get("via"), src_key=a["key"],
+        detail = bool(r.get("detail"))
+        mode = ("relative" if kind == "relative" else "RANGE" if (r.get("range_to") or r.get("paragraph_to") or r.get("kuan_to"))
+                else "carried" if (r.get("carried") or detail) else "direct")
+        base = dict(rel="REFERS_TO", src=aid, src_paragraph=pid, ref_kind=kind, prefix=r.get("via"), mode=mode, src_key=a["key"],
                     raw=r.get("raw"), ctx=r.get("ctx"))
+        ea = dict(raw=r.get("raw"), ctx=r.get("ctx"))
         if kind == "relative":
             tgt = r["target"]
+            P, K = r.get("paragraph"), r.get("kuan")
             if tgt == "本條":
-                self.stats["REFERS_TO"]["self_skipped"] += 1
+                if P is None and K is None:
+                    self.stats["REFERS_TO"]["self_skipped"] += 1
+                    return
+                tds, _, _ = self._detail_targets(aid, r, detail)
+                if not tds:
+                    self.add_unresolved(**base, reason="DETAIL_NOT_FOUND", target_text=r.get("raw"))
+                for dst, ex in tds:
+                    if dst == f"{aid}/{pid}":
+                        self.stats["REFERS_TO"]["self_skipped"] += 1
+                        continue
+                    self._link(aid, dst, pid, kind, "relative", tgt, **ea, **ex)
                 return
             if tgt == "前條":
                 if ai == 0:
                     self.add_unresolved(**base, reason="NO_PREVIOUS_ARTICLE", target_text=tgt)
                     return
-                self._link(aid, f"{vid}/{keys[ai - 1]}", pid, "relative", via=tgt, raw=r.get("raw"), ctx=r.get("ctx"))
+                tid = f"{vid}/{keys[ai - 1]}"
+                tds, _, _ = self._detail_targets(tid, r, detail)
+                if not tds:
+                    self.add_unresolved(**base, reason="DETAIL_NOT_FOUND", target_text=r.get("raw"))
+                for dst, ex in tds:
+                    if self._arts[vid][keys[ai - 1]].get("deleted"):
+                        ex = {**ex, "target_deleted": True}
+                    self._link(aid, dst, pid, kind, "relative", tgt, **ea, **ex)
                 return
             m = {"前項": 1, "前二項": 2, "前三項": 3}.get(tgt)
             if m is None or pnum is None:
@@ -501,10 +593,14 @@ class KGBuilder:
             got = False
             for k in range(1, m + 1):
                 tp = pnum - k
-                nid = f"{aid}/p{tp}"
-                if tp >= 1 and nid in self.nodes:
-                    self._link(aid, nid, pid, "relative", via=tgt, dst_article=aid, raw=r.get("raw"), ctx=r.get("ctx"))
-                    got = True
+                if tp < 1 or f"{aid}/p{tp}" not in self.nodes:
+                    continue
+                tds, _, _ = self._detail_targets(aid, {**r, "paragraph": tp, "paragraph_to": None}, detail)
+                if not tds:
+                    self.add_unresolved(**base, reason="DETAIL_NOT_FOUND", target_text=r.get("raw"))
+                for dst, ex in tds:
+                    self._link(aid, dst, pid, kind, "relative", tgt, **ea, **ex)
+                got = True
             if not got:
                 self.add_unresolved(**base, reason="NO_PREVIOUS_PARAGRAPH", target_text=tgt)
             return
@@ -528,23 +624,56 @@ class KGBuilder:
         if key not in self._arts.get(tvid, {}):
             self.add_unresolved(**base, reason="TARGET_ARTICLE_MISSING", target_text=f"{tvid}/{key}", article=r["article"])
             return
+        prefix = r.get("via")
+        rt = r.get("range_to")
+        if rt:                                              # 第 X 條至第 Y 條／至前條：展開為範圍內實際存在的所有條
+            end_override = keys[ai - 1] if rt == "前條" and kind == "internal" and ai > 0 else None
+            if rt == "前條" and end_override is None:
+                self.add_unresolved(**base, reason="TARGET_ARTICLE_MISSING", target_text="前條", article=r["article"])
+                return
+            ks, why, miss = self._range_keys(tvid, key, rt, end_override)
+            if ks is None:
+                self.add_unresolved(**base, reason=why, target_text=f"{tvid}/{miss}", article=r["article"])
+                return
+            too_long = len(ks) > self.range_max
+            if too_long:
+                self.add_unresolved(**base, reason="RANGE_TOO_LONG", target_text=f"{tvid}/{ks[0]}~{ks[-1]}（{len(ks)} 條）", article=r["article"])
+                ks = [ks[0], ks[-1]]
+            for k in ks:
+                tid = f"{tvid}/{k}"
+                if tid == aid:
+                    self.stats["REFERS_TO"]["self_skipped"] += 1
+                    continue
+                ex = {"range": f"{key}~{ks[-1] if not too_long else end_override or ks[-1]}"}
+                if self._arts[tvid][k].get("deleted"):
+                    ex["target_deleted"] = True
+                if too_long:
+                    ex["flags"] = ["RANGE_TOO_LONG"]
+                self._link(aid, tid, pid, kind, "RANGE", prefix, **ea, **ex)
+            return
         tid = f"{tvid}/{key}"
         if tid == aid and kind == "internal":
             self.stats["REFERS_TO"]["self_skipped"] += 1
             return
-        dst, extra = tid, {}
-        if r.get("paragraph"):
-            pn = f"{tid}/p{r['paragraph']}"
-            if pn in self.nodes:
-                dst, extra = pn, {"dst_article": tid}
-            else:
-                extra = {"paragraph_missing": r["paragraph"]}
-        if self._arts[tvid][key].get("deleted"):
-            extra["target_deleted"] = True
-        self._link(aid, dst, pid, kind, via=r.get("via"), raw=r.get("raw"), ctx=r.get("ctx"), **extra)
+        tds, rng, too_long = self._detail_targets(tid, r, detail)
+        if not tds:
+            self.add_unresolved(**base, reason="DETAIL_NOT_FOUND", target_text=f"{tid}/p{r.get('paragraph')}" + (f"/s{r.get('kuan')}" if r.get("kuan") else ""),
+                                article=r["article"])
+            return
+        if too_long:
+            self.add_unresolved(**base, reason="RANGE_TOO_LONG", target_text=f"{tid}（項／款範圍）", article=r["article"])
+        for dst, ex in tds:
+            ex = dict(ex)
+            if self._arts[tvid][key].get("deleted"):
+                ex["target_deleted"] = True
+            if too_long:
+                ex["flags"] = ["RANGE_TOO_LONG"]
+            self._link(aid, dst, pid, kind, "RANGE" if rng else mode, prefix, **ea, **ex)
 
-    def _link(self, src, dst, pid, kind, via=None, **attrs) -> None:
-        self.add_edge(src, dst, "REFERS_TO", src_paragraph=pid, ref_kind=kind, via=via, **attrs)
+    def _link(self, src, dst, pid, kind, via, prefix=None, **attrs) -> None:
+        """via＝建邊機制：direct（明寫條號）／carried（承接前綴或承接條號的裸項款）／RANGE（範圍展開）／relative（前條、前項、本條）；
+        prefix＝條號前面的字面前綴（本法、本規則、前條、前項…）。"""
+        self.add_edge(src, dst, "REFERS_TO", src_paragraph=pid, ref_kind=kind, via=via, prefix=prefix, **attrs)
 
     # ------------------------------------------------------------------ DELEGATED_BY
     def _delegation_pass(self) -> None:
@@ -562,14 +691,14 @@ class KGBuilder:
                 self.add_unresolved(rel="DELEGATED_BY", src=aid, reason="NO_DELEGATION_SENTENCE", target_text=txt[:60])
                 continue
             refs = [r for r in extract_refs(sent, self_law=law, parent_law=d.get("parent_law"), known_laws=self.known)
-                    if r["kind"] in ("external", "internal") and r.get("article")]
-            refs = [r for r in refs if r["kind"] == "external"]
+                    if r["kind"] == "external" and r.get("article") and not r.get("range_end") and not r.get("detail")]
             if not refs:
                 self.add_unresolved(rel="DELEGATED_BY", src=aid, reason="NO_DELEGATION_SENTENCE", target_text=sent[:60])
                 continue
             for r in refs:
                 tl = self.canon_law(r.get("target_law"))
-                base = dict(rel="DELEGATED_BY", src=aid, article=r["article"], via=r.get("via"))
+                mode = "carried" if (r.get("carried") or r.get("detail")) else "direct"
+                base = dict(rel="DELEGATED_BY", src=aid, article=r["article"], prefix=r.get("via"), mode=mode)
                 if "RENUMBER_CHECK" in self.alias_flags.get(r.get("target_law"), ()):
                     self.add_unresolved(**base, reason="OLD_NAME_RENUMBER_CHECK", target_text=r.get("target_law"))
                     continue
@@ -584,11 +713,22 @@ class KGBuilder:
                 if key not in self._arts[tv.vid]:
                     self.add_unresolved(**base, reason="TARGET_ARTICLE_MISSING", target_text=f"{tv.vid}/{key}")
                     continue
-                dst = f"{tv.vid}/{key}"
-                extra = {}
-                if r.get("paragraph") and f"{dst}/p{r['paragraph']}" in self.nodes:
-                    extra = {"dst_paragraph": f"{dst}/p{r['paragraph']}"}
-                self.add_edge(aid, dst, "DELEGATED_BY", via=r.get("via"), raw=r.get("raw"), ctx=ctx_snippet(sent, r["at"], r["raw"]), **extra)
+                ks, via = [key], mode
+                if r.get("range_to"):
+                    ks, why, miss = self._range_keys(tv.vid, key, r["range_to"])
+                    if ks is None:
+                        self.add_unresolved(**base, reason=why, target_text=f"{tv.vid}/{miss}")
+                        continue
+                    via = "RANGE"
+                    if len(ks) > self.range_max:
+                        self.add_unresolved(**base, reason="RANGE_TOO_LONG", target_text=f"{tv.vid}/{ks[0]}~{ks[-1]}")
+                        ks = [ks[0], ks[-1]]
+                for k in ks:
+                    dst = f"{tv.vid}/{k}"
+                    extra = {}
+                    if r.get("paragraph") and k == key and f"{dst}/p{r['paragraph']}" in self.nodes:
+                        extra = {"dst_paragraph": f"{dst}/p{r['paragraph']}"}
+                    self.add_edge(aid, dst, "DELEGATED_BY", via=via, prefix=r.get("via"), raw=r.get("raw"), ctx=ctx_snippet(sent, r["at"], r["raw"]), **extra)
 
     # ------------------------------------------------------------------ Concept / NEXT_VERSION
     def _concept_and_version_edges(self) -> None:

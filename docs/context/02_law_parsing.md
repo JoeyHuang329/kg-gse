@@ -86,7 +86,14 @@
   - **BasisCategory**（職安法第 6 條第 1 項各款）與條文切分的「款」是同一個 ID（`<版本 ID>/a6/p1/s<k>`）：只輸出一個節點（type=BasisCategory、level=subparagraph）；
     款次與文字取自 PDF（`kggse.basis_category`；`basis_category_at(event_date)` 回傳當時有效的款別清單；早於最早版本回傳 []）。
   - **REFERS_TO**：src＝條（`src_paragraph` 記項）；dst＝目標條或項（`dst_article`）。internal／relative 解析到同版本；external 解析到目標法規「來源版本 effective_from 當時有效」的版本。
-    「本法第 X 條及第 Y 條」的第二個條號沿用前一個的法規（`carried`）。解析不到 → `legal_unresolved.jsonl`（原因碼：EXTERNAL_LAW_NOT_IN_CORPUS、NO_TARGET_VERSION_AT_DATE、
+    **邊屬性**：`via`＝建邊機制（direct 明寫條號／carried 承接前綴或承接條號的裸項款／RANGE 範圍展開／relative 前條前項本條）；`prefix`＝字面前綴（本法、本規則、前項…）；
+    同一對（src,dst）由多種機制產生時合成一條邊（`via` 記第一個、`vias` 記全部）。
+    「本法第 X 條及第 Y 條」的第二個條號沿用前一個的法規（`carried`）。
+    **範圍**（複核修正）：「第 X 條至第 Y 條」「第 X 條至前條」依該版本條序展開為範圍內實際存在的所有條（含「之一」條、已刪除條［`target_deleted`］），`via=RANGE`；
+    「第 P 項至第 Q 項」「第 K 款至第 L 款」同理；超過 `kg.range_max_articles`（預設 60）→ 只連兩端點並記 RANGE_TOO_LONG。
+    **承接的裸項／款**：「第 X 條第 P 項及第 Q 項」「第 P 項第 K 款及第 L 款」的第二個項／款沿用前一個條號（只在以「及、或、與、暨、、」連接、中間沒有別的條號時）；
+    結構不存在 → DETAIL_NOT_FOUND（不連）。**細項**：「第 X 條第 P 項第 K 款」「前項第二款」「前條第一項」「本條第二項」解析到最細的存在節點；
+    明寫（非承接）的細項不存在時停在存在的最細節點並標 `kuan_missing`／`paragraph_missing`。條只有款沒有項且有多項時不猜是哪一項。解析不到 → `legal_unresolved.jsonl`（原因碼：EXTERNAL_LAW_NOT_IN_CORPUS、NO_TARGET_VERSION_AT_DATE、
     TARGET_ARTICLE_MISSING、NO_PREVIOUS_PARAGRAPH、NO_PREVIOUS_ARTICLE、NO_DELEGATION_SENTENCE），**不連邊**。
   - **DELEGATED_BY**：子法第 1 條含「…訂定」的句子中、指向（母）法的 external 參照 → 母法對應版本的條。
   - **用詞（R4-13）**：Term 屬於定義它的那一版；USES_TERM 只在同版本；跨法規同詞只建 USES_TERM_CANDIDATE（不進 `text_with_context`）；本版沒有定義條、別版有 → 不跨版本，LawVersion 打 DEFINITIONS_IN_OTHER_VERSION_ONLY。
@@ -95,7 +102,7 @@
   - **校正（R4-14）**：`configs/text_corrections.yaml`（版本 ID 可用萬用字元、條 key、原字串→校正字串、理由）；節點 `text`＝PDF 原文，`text_norm`＝校正版（含項／款／目與表格），有差異才打 SOURCE_CORRECTED；`kggse.text_corrections`，build_kg 套用、可重建。
   - **NOT_YET_EFFECTIVE（R4-11）**：Article 節點存 `effective_from`（條文層級施行日）與來源；未到者打旗標（見 §3）。
   - **text_with_context**（上限 `configs/data.yaml` 的 `kg.context_max_chars`）：法規名｜章節｜第 N 條：條文（校正版、表格以〔表格〕代替）＋【用詞定義】（同版本）＋【表格】欄名／列數／前幾列；超過上限打 CONTEXT_TRUNCATED。
-  - 公式：只對「有偵測到算式行」的條建 Formula；排版不可信（LAYOUT_NOTICE／框線字元畫的根號分數）打 LAYOUT_UNRELIABLE。
+  - 公式：只對「有偵測到算式行」的條建 Formula；**變數歸屬在「式」層級**（每個 Formula 只收自己算式字串中出現的符號，說明取自它之後最近的「式中…」區塊；同符號說明不同 → 變數節點 `…/var:A#2`；折行說明併入續行）；排版不可信（LAYOUT_NOTICE／框線字元畫的根號分數）打 LAYOUT_UNRELIABLE。
 - 驗收：每類邊的數量與 unresolved（kg_stats.md）；抽查清單 `spot_refers_to_20.md`、`spot_defines_20.md`、`spot_formula_5.md`（`stages/spot_checks`，種子 20261129）人工勾選後，正確率寫進資料卡。
 
 ## 7. 第四輪：圖譜細節節點（`kggse.law_kg`，已測，並在真實的升降機標準上實測）

@@ -33,7 +33,10 @@ def test_stacked_fraction_formula_from_moj_pdf():
     t = "應依下式計算：\nλ＜20  時，σk ＝σca\n                      1\n20≦λ≦200 時，σk ＝─σca\n                      ω\n式中之σk、σca、ω 及λ 分別代表下列之值：\nσk ：容許挫曲應力。\nω：挫曲係數如附表規定。\nλ：有效細長比。"
     fs = extract_formulas(t)
     assert any("(1)/(ω)" in f.expr and "STACKED_FRACTION" in f.expr for f in fs)
-    assert fs[0].lookups == {"ω": "附表"} and "λ" in fs[0].variables
+    # 變數歸屬在「式」層級：第一式（λ＜20）沒有 ω；合併後的分數式才有 ω，且只有它帶 LOOKUP（附表）
+    assert fs[0].lookups == {} and set(fs[0].variables) == {"λ", "σk"}
+    stk = next(f for f in fs if "STACKED_FRACTION" in f.expr)
+    assert stk.lookups == {"ω": "附表"} and set(stk.variables) == {"λ", "σk", "ω"}
 
 
 def test_numbers_comparative_prefix():
@@ -149,3 +152,61 @@ def test_variable_definition_wrapped_subitems_and_stop_at_next_paragraph():
     f9 = extract_formulas(t9)[0]
     assert f9.expr == "σba=F/1.7"                                  # 算式行尾端的「式中…」不算算式
     assert f9.variables["F"].endswith("抗拉強度除以1.2。") and "工作台" not in f9.variables["F"]
+
+
+A13 = ("1   風荷重應依下式計算：\nＷ＝qCA\n式中之 W、q、C  及 A  分別表示下列之值：\nW ：風荷重。單位：牛頓。\nq ：速度壓。單位：牛頓／平方公尺。\n"
+       "C ：風力係數。\nA ：受風面積。單位：平方公尺。\n2   前項之速度壓應依下式計算：\nｑ＝83 √h\n式中之 h  為自地面起算之受風面高度值（公尺）。\n"
+       "4   受風面積應依下式計算：\nＡ＝A1＋Am＋An\n式中之 A、A1、Am  及 An 分別表示下列之值：\nA ：總受風面積（平方公尺）。\n"
+       "A1：第一受風面之投影面積（平方公尺）。\nAm：第二受風面以後各面與前一面未重疊部分投影面積之和（平方公尺）\n    。\n"
+       "An：第二受風面以後各面與前一面重疊部分投影面積乘以對應於各該面依\n    附表二所示之減低率，所得面積之和（平方公尺）。")
+
+
+def test_formula_variables_are_attributed_per_formula_and_wrapped_defs_are_complete():
+    """移動式起重機 §13：W＝qCA 只收 W、q、C、A（說明取自它自己的「式中」區塊）；A＝A1＋Am＋An 才有 A1、Am、An，且 A 的說明是「總受風面積」。"""
+    fs = {f.expr: f for f in extract_formulas(A13)}
+    w = fs["W=qCA"]
+    assert set(w.variables) == {"W", "q", "C", "A"} and w.variables["A"] == "受風面積"
+    a = fs["A=A1+Am+An"]
+    assert set(a.variables) == {"A", "A1", "Am", "An"} and a.variables["A"] == "總受風面積(平方公尺)"
+    assert a.variables["Am"].endswith("之和(平方公尺)") and a.variables["Am"].count("。") == 0
+    assert a.variables["An"].startswith("第二受風面以後各面與前一面重疊部分") and a.variables["An"].endswith("之和(平方公尺)")
+    assert "附表二" in a.variables["An"] and a.lookups == {"An": "附表二"}
+
+
+def test_symbols_in_prefers_longest_and_allows_juxtaposition():
+    from kggse.law_kg import symbols_in
+    assert symbols_in("W=qCA", {"W", "q", "C", "A", "A1"}) == {"W", "q", "C", "A"}
+    assert symbols_in("A=A1+Am+An", {"A", "A1", "Am", "An"}) == {"A", "A1", "Am", "An"}
+    assert symbols_in("σk =σca", {"σk", "σca", "ω"}) == {"σk", "σca"}
+
+
+def test_refs_range_articles_paragraphs_and_kuan():
+    parent = "職業安全衛生法"
+    r = extract_refs("第五條至第八條；本法第三條至第五條；第七條至前條；", self_law="某標準", parent_law=parent, known_laws=KNOWN)
+    assert r[0]["range_to"] == {"article": 8, "sub": None} and r[1]["range_end"] and r[1]["article"] == 8
+    assert r[2]["kind"] == "external" and r[2]["range_to"]["article"] == 5 and r[3]["kind"] == "external" and r[3]["range_end"]   # 終點承接前綴
+    assert r[4]["range_to"] == "前條" and r[5]["kind"] == "relative" and r[5]["range_end"]
+    r = extract_refs("第三條第二項至第四項；第六條第一項第二款至第四款", self_law="某標準", known_laws=KNOWN)
+    assert r[0]["paragraph"] == 2 and r[0]["paragraph_to"] == 4 and r[0]["raw"] == "第三條第二項至第四項"
+    assert r[1]["paragraph"] == 1 and r[1]["kuan"] == 2 and r[1]["kuan_to"] == 4
+
+
+def test_refs_bare_paragraph_and_kuan_inherit_previous_article():
+    parent = "職業安全衛生法"
+    r = extract_refs("依本法第十八條第二項及第三項規定；第六條第一項第二款及第三款、第五款；第十二條第三項及第十六條第四項。", self_law="某標準", parent_law=parent, known_laws=KNOWN)
+    d = [x for x in r if x.get("detail")]
+    assert (d[0]["article"], d[0]["paragraph"], d[0]["kuan"], d[0]["kind"], d[0]["target_law"]) == (18, 3, None, "external", parent)
+    assert [(x["article"], x["paragraph"], x["kuan"]) for x in d[1:]] == [(6, 1, 3), (6, 1, 5)]       # 款沿用前一個條與項
+    last = [x for x in r if x["article"] == 16][0]
+    assert not last.get("detail") and last["paragraph"] == 4                                          # 有條號者不是承接的項
+    # 承接的是「最近的」條號：「第六條第一項、第七條、第三項」的第三項屬於第七條，不是第六條
+    r2 = extract_refs("第六條第一項、第七條、第三項規定", self_law="某標準", known_laws=KNOWN)
+    assert [(x["article"], x["paragraph"]) for x in r2 if x.get("detail")] == [(7, 3)]
+    # 沒有前一個條號 → 不承接
+    assert not [x for x in extract_refs("依第三項及第四項規定", self_law="某標準", known_laws=KNOWN) if x.get("detail")]
+
+
+def test_refs_relative_with_details():
+    r = extract_refs("前項第二款、前條第一項及本條第二項規定", self_law="某標準", known_laws=KNOWN)
+    assert [(x["target"], x.get("paragraph"), x.get("kuan")) for x in r if x["kind"] == "relative" and not x.get("detail")] == \
+        [("前項", None, 2), ("前條", 1, None), ("本條", 2, None)]

@@ -4,6 +4,7 @@
 
 輸出  data/interim/kg/spot_refers_to_20.md   REFERS_TO 20 筆（internal 6、relative 6、external 8；external 都是跨法規）
       data/interim/kg/spot_defines_20.md     DEFINES 20 筆（來源條文片段、Term 節點、定義文字）
+      data/interim/kg/spot_refers_new_12.md  新機制（範圍展開、承接的裸項款、相對參照帶細項）各 4 筆
       data/interim/kg/spot_formula_5.md      公式 5 筆（含至少 1 個 STACKED_FRACTION、1 個 LOOKUP_IN；並含吊籠 §9 變數 F）
 每筆：來源節點 ID、來源條文片段（關鍵字前後 40 字，關鍵字以【】標出）、解析出的目標節點 ID、目標條文原文（截斷）、勾選欄。
 抽查結果（人工勾選）交回後，把正確率寫進資料卡。
@@ -76,14 +77,51 @@ def write_refers(nodes, edges, rng, path: Path) -> list[dict]:
          "external 的目標版本＝來源版本施行日當時有效的版本；若來源版本日期是假設的（EFFECTIVE_DATE_ASSUMED），版本選擇可能受影響，請在備註欄說明。", ""]
     for i, e in enumerate(pick, 1):
         dst_art = e.get("dst_article") or e["dst"]
-        L += [f"### [{i}] {e['ref_kind']}（{e.get('via') or '無前綴'}）", "",
+        L += [f"### [{i}] {e['ref_kind']}（{e.get('prefix') or '無前綴'}；建邊機制 {e.get('via')}）", "",
               f"- 來源節點：`{e['src']}`（{e.get('src_paragraph') or '全條'}）",
               f"- 來源條文片段：{e['ctx']}",
               f"- 解析出的目標：`{e['dst']}`",
-              f"- 目標條文原文（{'項' if nodes[e['dst']]['type'] != 'Article' else '條'}）：{trunc(node_text(nodes, e['dst']), 220)}",
+              f"- 目標條文原文（{ {'Article': '條', 'Paragraph': '項'}.get(nodes[e['dst']]['type'], '款') }）：{trunc(node_text(nodes, e['dst']), 220)}",
               "", CHECK, ""]
     path.write_text("\n".join(L), encoding="utf-8")
     return pick
+
+
+def write_new_mechanisms(nodes, edges, rng, path: Path) -> list[dict]:
+    """範圍展開／承接的裸項款／相對參照帶細項：各 4 筆（R2 複核修正後新增的機制）。"""
+    ref = [e for e in edges if e["rel"] == "REFERS_TO" and e.get("ctx")]
+    law = lambda e: e["src"].split("@")[0]
+    bare = lambda e: "條" not in (e.get("raw") or "") and e.get("via") == "carried" and e["ref_kind"] != "relative"
+    groups = {
+        "RANGE（第 X 條至第 Y 條、第 P 項至第 Q 項、第 K 款至第 L 款）": [e for e in ref if e.get("via") == "RANGE"],
+        "承接條號的裸項／款（「第 X 條第 P 項及第 Q 項」「第 P 項第 K 款及第 L 款」）": [e for e in ref if bare(e)],
+        "相對參照帶細項（「前項第二款」「前條第一項」「本條第二項」）": [e for e in ref if e.get("via") == "relative" and e["raw"] not in ("前項", "前條", "前二項", "前三項")],
+    }
+    L = ["# 抽查：新機制的 REFERS_TO（各 4 筆；R2 複核修正後新增）", "",
+         f"種子 {SEED}。請判斷：**RANGE 是否展開成範圍內實際存在的條／項／款（含之一條、刪除條）、承接的項／款是否屬於前一個條號、相對參照是否解析到最細的存在節點**。"
+         "同一範圍會產生多條邊，這裡每個範圍只抽一條邊當代表（片段中【】標出整段範圍）。", ""]
+    out, n = [], 0
+    for title, pool in groups.items():
+        seen, uniq = set(), []
+        for e in pool:
+            k = (e["src"], e.get("src_paragraph"), e["raw"])
+            if k not in seen:
+                seen.add(k)
+                uniq.append(e)
+        L += [f"## {title}（候選 {len(uniq)}）", ""]
+        for e in spread(uniq, 4, law, rng):
+            n += 1
+            rng_edges = sorted(x["dst"] for x in edges if x["rel"] == "REFERS_TO" and x["src"] == e["src"] and x.get("src_paragraph") == e.get("src_paragraph")
+                               and x.get("raw") == e["raw"] and x.get("via") == e.get("via"))
+            L += [f"### [{n}] {e['ref_kind']}（建邊機制 {e.get('via')}）", "",
+                  f"- 來源節點：`{e['src']}`（{e.get('src_paragraph') or '全條'}）",
+                  f"- 來源條文片段：{e['ctx']}",
+                  f"- 這一段產生的目標（{len(rng_edges)} 個）：" + "、".join(f"`{x.split('/', 1)[1]}`" for x in rng_edges[:12]) + ("…" if len(rng_edges) > 12 else "")
+                  + (f"　〔標記：kuan_missing={e['kuan_missing']}〕" if e.get("kuan_missing") else ""),
+                  f"- 代表目標原文：{trunc(node_text(nodes, e['dst']), 160)}", "", CHECK, ""]
+            out.append(e)
+    path.write_text("\n".join(L), encoding="utf-8")
+    return out
 
 
 def write_defines(nodes, edges, rng, path: Path) -> list[dict]:
@@ -121,13 +159,14 @@ def write_formulas(nodes, edges, rng, path: Path) -> list[dict]:
             pick.append(f)
     add(next((f for f in forms if "STACKED_FRACTION" in f["flags"] and has_lookup(f) and "升降機" in f["node_id"]), None)
         or next((f for f in forms if "STACKED_FRACTION" in f["flags"]), None))
-    add(next((f for f in forms if has_lookup(f) and f not in pick), None))
     add(next((f for f in forms if f["node_id"].startswith("吊籠安全檢查構造標準@2019-11-11/a9/") and any(nodes[v]["symbol"] == "F" for v in var_of[f["node_id"]])), None))
-    rest = [f for f in forms if f not in pick]
+    for ex in ("W=qCA", "A=A1+Am+An"):       # 移動式起重機 §13：變數歸屬在「式」層級（R2 複核項 4）
+        add(next((f for f in forms if f["node_id"].startswith("移動式起重機安全檢查構造標準@2014-06-27/a13/") and f["expr"] == ex), None))
+    rest = [f for f in forms if f not in pick and has_lookup(f)] or [f for f in forms if f not in pick]
     for f in spread(rest, 5 - len(pick), lambda f: f["law"], rng):
         add(f)
     L = ["# 抽查：公式（5 筆）", "",
-         f"種子 {SEED}（含強制納入：升降機 §8 的三行分數＋LOOKUP_IN、吊籠 §9 的變數 F）。請判斷：算式是否正確（STACKED_FRACTION 是否合併成 (分子)/(分母)）、"
+         f"種子 {SEED}（含強制納入：升降機 §8 的三行分數＋LOOKUP_IN、吊籠 §9 的變數 F、移動式起重機 §13 的兩個式子——檢查變數是否只歸屬到自己的式子）。請判斷：算式是否正確（STACKED_FRACTION 是否合併成 (分子)/(分母)）、"
          "變數說明是否完整（含 1. 2. 子項）、『如附表』是否連到正確附表。", ""]
     for i, f in enumerate(pick, 1):
         aid = f["node_id"].rsplit("/formula", 1)[0]
@@ -153,7 +192,8 @@ def main() -> None:
     r = write_refers(nodes, edges, random.Random(SEED), kg / "spot_refers_to_20.md")
     d = write_defines(nodes, edges, random.Random(SEED + 1), kg / "spot_defines_20.md")
     f = write_formulas(nodes, edges, random.Random(SEED + 2), kg / "spot_formula_5.md")
-    print(json.dumps({"refers_to": len(r), "defines": len(d), "formula": len(f)}))
+    m = write_new_mechanisms(nodes, edges, random.Random(SEED + 3), kg / "spot_refers_new_12.md")
+    print(json.dumps({"refers_to": len(r), "defines": len(d), "formula": len(f), "new_mechanisms": len(m)}))
 
 
 if __name__ == "__main__":
