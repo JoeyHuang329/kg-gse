@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kggse"
+version = "0.1.0"
+description = "KG-GSE: geometry-guided constrained citation generation for Taiwan OSH regulations"
+requires-python = ">=3.10"
+dependencies = [
+  "pymupdf>=1.24", "numpy", "scipy", "scikit-learn", "pyyaml", "requests", "python-dotenv", "rapidfuzz",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+ml = ["torch", "transformers>=4.51", "tokenizers", "sentence-transformers", "bm25s", "torch-geometric", "accelerate"]
+quant = ["bitsandbytes"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

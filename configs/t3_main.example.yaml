@@ -1,0 +1,11 @@
+# 範例：P10 由 val_tune 掃描決定；最終版複製到 configs/final/t3_ours.yaml
+run_id: t3_ours_valtune
+task: T3
+split: val_tune
+data_version: v1
+candidates: data/processed/v1/candidates_val_tune.jsonl
+model: {name: Qwen/Qwen3-8B, dtype: bf16, load_4bit: false, thinking: false}   # P9 試點後更新
+gen: {method: G1, eta: 1.0, q_end: 0.5, pmi: true, max_k: 8, child_stage: true, eta_child: 1.0,
+      fewshot: 2, show_q_to_llm: false, citation_only: false}
+elements: {fact_constraint: true, verifier: true}
+seed: 0

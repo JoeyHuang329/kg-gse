@@ -1,0 +1,46 @@
+# 外部 LLM 供應商（kggse.llm_client）。順序＝嘗試順序：免費在前、付費在後。
+# - 模型 ID 會變（Groq 常淘汰模型）：P9 開始前用 `python -m kggse.llm_check`確認。
+# - 價格：USD / 百萬 token。Claude 價格取自 platform.claude.com 定價頁（2026-11 讀取）；執行前再確認一次。
+# - tpd / rpd：自我節流（略低於免費方案上限，避免撞牆）。Groq 的限制以「組織 × 模型」計，多開金鑰不會增加額度。
+providers:
+  - name: groq_gptoss120b
+    kind: openai_compat
+    base_url: https://api.groq.com/openai/v1
+    model: openai/gpt-oss-120b
+    api_key_env: GROQ_API_KEY
+    paid: false
+    tpd: 190000          # 免費方案範例上限約 200K tokens/日、1K requests/日、8K tokens/分
+    rpd: 950
+    extra: {reasoning_effort: low}
+  - name: groq_qwen
+    kind: openai_compat
+    base_url: https://api.groq.com/openai/v1
+    model: qwen/qwen3.8-27b    # 若已下架，換成 /models 列出的 Qwen 模型
+    api_key_env: GROQ_API_KEY
+    paid: false
+    tpd: 190000
+    rpd: 950
+  - name: claude_haiku
+    kind: anthropic
+    base_url: https://api.anthropic.com
+    model: claude-haiku-5-5
+    api_key_env: ANTHROPIC_API_KEY
+    paid: true
+    price_in: 0.10       # prompt ≤ 100K tokens；超過時 0.50 / 2.50（本研究的請求都遠小於 100K）
+    price_out: 0.50
+  - name: claude_sonnet
+    kind: anthropic
+    base_url: https://api.anthropic.com
+    model: claude-sonnet-5-5
+    api_key_env: ANTHROPIC_API_KEY
+    paid: true
+    price_in: 2.0
+    price_out: 10.0
+
+# 各任務允許的供應商與是否可付費（stages 讀這一段；allow_paid 只有使用者同意後才改成 true）
+tasks:
+  facts:        {only: [groq_gptoss120b, groq_qwen, claude_haiku], allow_paid: false, max_tokens: 900}
+  elements:     {only: [groq_gptoss120b, groq_qwen, claude_haiku], allow_paid: false, max_tokens: 900}
+  verify_adjud: {only: [groq_gptoss120b, groq_qwen], allow_paid: false, max_tokens: 300}
+  b12:          {only: [claude_sonnet], allow_paid: false, max_tokens: 900}
+  b13:          {only: [groq_gptoss120b], allow_paid: false, max_tokens: 900}

@@ -1,0 +1,25 @@
+# 秘密
+.env
+.env.*
+!.env.example
+# 資料：只有 manifest 與 README 進 git
+data/**
+!data/
+!data/raw/
+!data/raw/README.md
+!data/raw/laws/
+!data/raw/laws/manifest_laws.csv
+!data/raw/os_docs/
+!data/raw/os_docs/manifest_os_docs.csv
+# 產物
+runs/
+results/human_eval/*.xlsx
+*.npy
+*.pt
+*.safetensors
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+# Claude Code 個人設定
+.claude/settings.local.json

@@ -1,0 +1,142 @@
+"""台灣法規引用解析器（最小可用版）。
+輸入：報告中的引用字串（可含全形字、換行、國字數字、「暨」雙層引用、壓縮列舉）。
+輸出：CitationRef 清單，每筆含正規化法規名、條/之/項/款/目、角色與旗標。"""
+from __future__ import annotations
+import re, unicodedata
+from dataclasses import dataclass, field, asdict
+
+# ---- 1. 法規名稱別名表（實作時改由全國法規資料庫的沿革欄位 + 語料挖掘自動擴充） ----
+ALIASES: dict[str, tuple[str, list[str]]] = {
+    # 別名: (正規名稱, 旗標)
+    "職業安全衛生法": ("職業安全衛生法", []),
+    "職安法": ("職業安全衛生法", ["ABBREV"]),
+    "本法": ("<ANAPHORA_LAW>", ["ANAPHORA"]),
+    "職業安全衛生": ("職業安全衛生法", ["TYPO_MISSING_FA"]),          # 前期資料中的缺字
+    "勞工安全衛生法": ("職業安全衛生法", ["OLD_NAME", "RENUMBER_CHECK"]),
+    "職業安全衛生設施規則": ("職業安全衛生設施規則", []),
+    "設施規則": ("職業安全衛生設施規則", ["ABBREV"]),
+    "勞工安全衛生設施規則": ("職業安全衛生設施規則", ["OLD_NAME", "RENUMBER_CHECK"]),
+    "營造安全衛生設施標準": ("營造安全衛生設施標準", []),
+    "營造標準": ("營造安全衛生設施標準", ["ABBREV"]),
+    "職業安全衛生管理辦法": ("職業安全衛生管理辦法", []),
+    "勞工安全衛生組織管理及自動檢查辦法": ("職業安全衛生管理辦法", ["OLD_NAME", "RENUMBER_CHECK"]),
+    "職業安全衛生教育訓練規則": ("職業安全衛生教育訓練規則", []),
+    "勞工安全衛生教育訓練規則": ("職業安全衛生教育訓練規則", ["OLD_NAME", "RENUMBER_CHECK"]),
+    "勞工健康保護規則": ("勞工健康保護規則", []),
+    "起重升降機具安全規則": ("起重升降機具安全規則", []),
+    "勞動基準法": ("勞動基準法", []),
+}
+PARENT_LAWS = {"職業安全衛生法"}                         # 「暨」後的母法
+MANAGEMENT_LAWS = {"職業安全衛生管理辦法", "職業安全衛生教育訓練規則", "勞工健康保護規則"}  # 需由裁決清單確認
+MGMT_ARTS_IN_PARENT = {20, 21, 23, 32, 34}                 # 職安法中的管理類條文（需確認，且注意 2025 修法條號）
+PENALTY_ARTS_IN_PARENT = set(range(40, 50))
+OUT_OF_SCOPE_LAWS = {"勞動基準法"}
+
+_LAW_PAT = "|".join(sorted(map(re.escape, ALIASES), key=len, reverse=True))
+_CN = {"零": 0, "〇": 0, "一": 1, "二": 2, "兩": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+
+def cn2int(s: str) -> int:
+    """國字數字 → int（支援到千位，如「一百二十八」「十九」）。"""
+    total, num = 0, 0
+    for ch in s:
+        if ch in _CN:
+            num = _CN[ch]
+        elif ch in "十百千":
+            unit = {"十": 10, "百": 100, "千": 1000}[ch]
+            total += (num or 1) * unit
+            num = 0
+    return total + num
+
+def normalize(text: str) -> str:
+    t = unicodedata.normalize("NFKC", text)        # 全形數字/括號 → 半形
+    t = re.sub(r"\s+", "", t)                        # 去除換行與空白（PDF 斷行常把「第\n1 項」拆開）
+    t = re.sub(r"第([零〇一二兩三四五六七八九十百千]+)(條|項|款|目)", lambda m: f"第{cn2int(m.group(1))}{m.group(2)}", t)
+    t = re.sub(r"條之([零〇一二兩三四五六七八九十]+)", lambda m: f"條之{cn2int(m.group(1))}", t)
+    return t
+
+@dataclass
+class CitationRef:
+    raw: str
+    law: str | None
+    article: int
+    article_sub: int | None = None      # 「第12條之1」的 1
+    paragraph: int | None = None        # 項
+    subparagraph: int | None = None     # 款
+    item: int | None = None             # 目
+    role: str = "SPECIFIC"              # SPECIFIC / BASIS / MANAGEMENT / PENALTY / OUT_OF_SCOPE
+    flags: list[str] = field(default_factory=list)
+
+    def canonical_id(self) -> str:
+        a = f"a{self.article}" + (f"-{self.article_sub}" if self.article_sub else "")
+        parts = [self.law or "<UNKNOWN>", a]
+        if self.paragraph: parts.append(f"p{self.paragraph}")
+        if self.subparagraph: parts.append(f"s{self.subparagraph}")
+        if self.item: parts.append(f"i{self.item}")
+        return "/".join(parts)
+
+_REF_RE = re.compile(
+    rf"(?P<law>{_LAW_PAT})?第(?P<art>\d+)條(?:之(?P<sub>\d+))?"
+    r"(?:第(?P<para>[\d、,.及]+)項)?(?:第(?P<kuan>[\d、,.及]+)款)?(?:第(?P<mu>\d+)目)?"
+)
+
+def _expand(lst: str | None) -> list[int | None]:
+    if not lst:
+        return [None]
+    return [int(x) for x in re.split(r"[、,.及]", lst) if x]
+
+def parse_segment(seg: str, carry_law: str | None) -> tuple[list[CitationRef], str | None]:
+    refs = []
+    for m in _REF_RE.finditer(seg):
+        flags = []
+        if m.group("law"):
+            law, fl = ALIASES[m.group("law")]
+            flags += fl
+            carry_law = law
+        else:
+            law = carry_law
+            flags.append("LAW_CARRIED" if law else "LAW_MISSING")
+        paras, kuans = _expand(m.group("para")), _expand(m.group("kuan"))
+        if len(kuans) > 1 and ("." in (m.group("kuan") or "")):
+            flags.append("COMPRESSED_LIST")
+        for p in paras:
+            for k in kuans:
+                refs.append(CitationRef(raw=m.group(0), law=law, article=int(m.group("art")),
+                                        article_sub=int(m.group("sub")) if m.group("sub") else None,
+                                        paragraph=p, subparagraph=k,
+                                        item=int(m.group("mu")) if m.group("mu") else None, flags=list(flags)))
+    return refs, carry_law
+
+def assign_role(ref: CitationRef, after_ji: bool) -> str:
+    if ref.law in OUT_OF_SCOPE_LAWS:
+        return "OUT_OF_SCOPE"
+    if ref.law in PARENT_LAWS:
+        if ref.article in PENALTY_ARTS_IN_PARENT:
+            return "PENALTY"
+        if after_ji:
+            return "BASIS"
+        if ref.article in MGMT_ARTS_IN_PARENT:
+            return "MANAGEMENT"
+        return "BASIS" if ref.article == 6 else "SPECIFIC"   # 母法直接義務（如第37條通報）視為 SPECIFIC
+    if ref.law in MANAGEMENT_LAWS:
+        return "MANAGEMENT"
+    return "SPECIFIC"
+
+def parse_citation_block(block: str) -> list[CitationRef]:
+    """解析一個引用區塊，例如括號內的「X 暨 Y」。"""
+    t = normalize(block).strip("()")
+    parts = t.split("暨")
+    out, carry = [], None
+    for i, part in enumerate(parts):
+        refs, carry = parse_segment(part, carry)
+        after_ji = i > 0
+        for r in refs:
+            r.role = assign_role(r, after_ji)
+            if "OLD_NAME" in r.flags and r.role == "BASIS":
+                r.flags.append("OLD_PARENT_ARTICLE")   # 勞工安全衛生法第5條 ≈ 職安法第6條，需條號對照
+            out.append(r)
+    return out
+
+def find_blocks(text: str) -> list[str]:
+    """從報告全文找出含「條」的括號區塊（PDF 斷行先在 normalize 中處理）。"""
+    t = normalize(text)
+    return [m.group(0) for m in re.finditer(r"\([^()]*?第\d+條[^()]*?\)", t)]

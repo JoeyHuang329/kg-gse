@@ -1,0 +1,3 @@
+file,law_name,doc_type,amended_on,effective_from,appendix_of,renamed_from,source_url,downloaded_on,sha256,notes
+# 範例（以 # 開頭的列會被忽略）：升降機安全檢查構造標準__2014-06-27.pdf,升降機安全檢查構造標準,law_text,2014-06-27,2014-07-03,,,https://law.moj.gov.tw/...,2026-11-20,,修正條文自 103/7/3 施行
+# 範例：升降機安全檢查構造標準__2014-06-27__附表一.pdf,升降機安全檢查構造標準,appendix,2014-06-27,,a8,,https://law.moj.gov.tw/...,2026-11-20,,挫曲係數表

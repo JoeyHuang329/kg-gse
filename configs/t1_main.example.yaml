@@ -1,0 +1,12 @@
+# 範例：P7 完成後由 val_tune 最佳設定填入；最終版複製到 configs/final/t1_main.yaml
+run_id: t1_box_rgat_valtune_s0
+task: T1
+split: val_tune
+data_version: v1
+encoder: Qwen/Qwen3-Embedding-0.6B
+retrieval: {k: 50, rrf_k: 60, cooc_alpha: 5}
+model: {type: box, d_box: 64, temp: 0.1, gumbel_beta: 0.1, rgat: true, rgat_layers: 2, d_h: 256, child_boxes: true}
+loss: {lambda_sub: 0.1, lambda_vol: 0.01, kappa: 1.0}
+train: {lr: 1.0e-3, wd: 1.0e-4, batch_cases: 64, epochs: 40, early_stop: mrr, hard_neg_siblings: 5, silver_weight: 0.0}
+crc: {alpha: 0.1, fallback_alpha: 0.2}
+seed: 0

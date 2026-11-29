@@ -1,0 +1,20 @@
+# 資料管線設定（P1–P5）
+raw_laws: data/raw/laws
+raw_docs: data/raw/os_docs
+interim: data/interim
+processed: data/processed
+version: v1
+dedup: {jaccard_5gram: 0.8}
+split_rule:            # docs/context/03 §6（事前固定）
+  test_frac: [0.25, 0.30]
+  val_frac: [0.15, 0.20]
+  boundary: year       # 界線取在年份上
+  seed: 20261127
+  test_t3_n: 150
+verify: {tau_ok: 0.30, margin: 0.12, silver_tau: 0.45, silver_margin: 0.10}
+mask_token: "〔條號〕"
+event_window: {start: "2014-07-03"}   # 職安法施行日；之前的事故不納入（第四輪）
+law_classes: configs/law_classes.yaml
+exclude_law_classes_from_candidates: [procedure]
+linking: {tau: 0.40, margin: 0.08, w_num: 0.25, w_mis: 0.10, w_law: 0.10, w_law_x: 0.15, w_b: 0.08}
+join: {max_lag_days: 1100, name_tau: 90}
