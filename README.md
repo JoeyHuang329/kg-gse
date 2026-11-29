@@ -9,7 +9,7 @@
 
 ## 快速開始
 ```bash
-python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+python3 -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 python -m pytest -q                                     # 核心模組的單元測試（不需 GPU、不需下載模型）
 python scripts/inventory.py                             # 放好 data/raw 的 PDF 後執行
