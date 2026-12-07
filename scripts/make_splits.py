@@ -16,7 +16,9 @@
   界線：依事故年份；test＝最新年份起、比例落在 test_frac 的界線（找不到 → 停止）；val＝其前、比例落在 val_frac
   （62 §2「約」：沒有年份落在區間內 → 取最接近的年份並標 VAL_FRAC_OUTSIDE_RANGE；
   該年份等於 split_rule.val_accepted 時不標旗標，改記 accepted（CC-14：val＝2017、20.02%））；val 依單位以 seed 對半分 val_tune／calib。
-  test_t3_150：test 中依（period × accident_type）比例分層抽樣（最大餘數法）、seed；固定順序；前 60（test_t3_60）中
+  test_t3_150：test 中依（period × 災害類型代碼）比例分層抽樣（最大餘數法）、seed；固定順序；前 60（test_t3_60）＝
+  在 150 中各時期內再依類型比例分配（最大餘數法），其中
+  （CC-15：代碼＝accident_code 整數；缺 → 名稱正規化後對應到最常見代碼；仍缺 →「其他」）
   ge2019 至少 min_ge2019_in_first（test 中 ge2019 不足時全取）。
 """
 from __future__ import annotations
@@ -228,11 +230,28 @@ def round_robin(by_stratum: dict, rnd: random.Random) -> list:
     return out
 
 
-def sample_t3(test: list[dict], n: int, first_n: int, min_ge: int, seed: int):
+def type_code_map(cases: list[dict]) -> dict[str, int]:
+    """正規化名稱 → 最常見的整數代碼（只用有代碼的案件；CC-15 補缺代碼用）。"""
+    cnt = collections.defaultdict(collections.Counter)
+    for c in cases:
+        if c.get("accident_code") not in (None, ""):
+            cnt[norm_type(c.get("accident_type"))][int(c["accident_code"])] += 1
+    return {k: v.most_common(1)[0][0] for k, v in cnt.items() if k}
+
+
+def type_stratum(c: dict, name2code: dict[str, int]) -> str:
+    """CC-15：分層用的災害類型＝整數代碼（「(1)」「(01)」同類）；缺代碼 → 名稱的正規化對應；仍缺 → 「其他」。"""
+    if c.get("accident_code") not in (None, ""):
+        return str(int(c["accident_code"]))
+    code = name2code.get(norm_type(c.get("accident_type")))
+    return str(code) if code is not None else "其他"
+
+
+def sample_t3(test: list[dict], n: int, first_n: int, min_ge: int, seed: int, name2code: dict[str, int] | None = None):
     rnd = random.Random(seed)
     strata = collections.defaultdict(list)
     for c in sorted(test, key=lambda c: c["case_id"]):
-        strata[(c["period"], norm_type(c.get("accident_type")))].append(c)
+        strata[(c["period"], type_stratum(c, name2code or {}))].append(c)
     for k in strata:
         rnd.shuffle(strata[k])
     alloc = allocate({k: len(v) for k, v in strata.items()}, n)
@@ -240,15 +259,23 @@ def sample_t3(test: list[dict], n: int, first_n: int, min_ge: int, seed: int):
     by_period = collections.defaultdict(dict)
     for (per, t), v in picked.items():
         by_period[per][t] = v
-    seq = {per: round_robin(d, rnd) for per, d in by_period.items()}
-    ge, le = seq.get("ge2019", []), seq.get("le2018", [])
     n_ge_test = sum(1 for c in test if c["period"] == "ge2019")
-    need_ge = min(first_n, min_ge if n_ge_test >= min_ge else n_ge_test, len(ge))
-    prop_ge = round(first_n * len(ge) / max(1, len(ge) + len(le)))
-    k_ge = min(len(ge), max(need_ge, prop_ge))
-    first = ge[:k_ge] + le[:first_n - k_ge]
+    n_ge = sum(len(v) for v in by_period.get("ge2019", {}).values())
+    n_le = sum(len(v) for v in by_period.get("le2018", {}).values())
+    need_ge = min(first_n, min_ge if n_ge_test >= min_ge else n_ge_test, n_ge)
+    prop_ge = round(first_n * n_ge / max(1, n_ge + n_le))
+    k_ge = min(n_ge, max(need_ge, prop_ge))
+    # 前 first_n：各時期內依災害類型「比例」分配（最大餘數法；3-4 修正：原本輪流取，前 60 變成各類型平均、與 test 分布不符）
+    first, rest = [], []
+    for per, k in (("ge2019", k_ge), ("le2018", first_n - k_ge)):
+        d = by_period.get(per, {})
+        a = allocate({t: len(v) for t, v in d.items()}, k) if d else {}
+        for t, v in d.items():
+            first += v[:a.get(t, 0)]
+            rest += v[a.get(t, 0):]
+    first.sort(key=lambda c: c["case_id"])
     rnd.shuffle(first)
-    rest = ge[k_ge:] + le[first_n - k_ge:]
+    rest.sort(key=lambda c: c["case_id"])
     rnd.shuffle(rest)
     return first + rest, {"alloc": {f"{p}|{t}": a for (p, t), a in sorted(alloc.items()) if a},
                           "ge2019_in_test": n_ge_test, "ge2019_in_first": sum(1 for c in first if c["period"] == "ge2019")}
@@ -330,7 +357,13 @@ def main() -> int:
         split_of[c["case_id"]] = ("test" if y >= test_y else
                                   ("val_tune" if unit_of[c["case_id"]] in tune_units else "calib") if y >= val_y else "train")
     test = [c for c in pool if split_of[c["case_id"]] == "test"]
-    t3_order, t3_info = sample_t3(test, int(t3["n"]), int(t3["first_n"]), int(t3["min_ge2019_in_first"]), seed)
+    name2code = type_code_map(cases)
+    t3_order, t3_info = sample_t3(test, int(t3["n"]), int(t3["first_n"]), int(t3["min_ge2019_in_first"]), seed, name2code)
+    t3_info["strata_first60"] = dict(sorted(collections.Counter(
+        f"{c['period']}|{type_stratum(c, name2code)}" for c in t3_order[: int(t3["first_n"])]).items()))
+    t3_info["stratum_source"] = dict(collections.Counter(
+        "code" if c.get("accident_code") not in (None, "") else ("name_map" if norm_type(c.get("accident_type")) in name2code else "其他")
+        for c in test))
     ids = {s: sorted(c["case_id"] for c in pool if split_of[c["case_id"]] == s) for s in ("train", "val_tune", "calib", "test")}
     ids["test_t3_150"] = [c["case_id"] for c in t3_order]
     ids["test_t3_60"] = ids["test_t3_150"][: int(t3["first_n"])]

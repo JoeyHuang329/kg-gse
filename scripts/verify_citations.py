@@ -31,6 +31,13 @@ RERUN_COLS = ["status_rerun", "cited_id_rerun", "alt_id_rerun", "changed_since_r
 SEED_V3 = 20261129          # 3-3：suspect_v3 的抽樣種子（suspect20_v2＝20261128，已 superseded）
 
 
+def report_cutoff(case_id: str) -> str:
+    """VERSION_TEXT 只比對報告寫成前已公布的版本（CC-17）：檔案年度（case_id 的民國年）的次年年底。
+    例：osha-106-003-17 → 2018-12-31（彙編多在次年出版）；報告不可能引用之後才公布的版本。"""
+    roc = int(case_id.split("-")[1])
+    return f"{roc + 1911 + 1}-12-31"
+
+
 def _key(case_id: str, sentence: str, block: str) -> tuple[str, str, str]:
     return case_id, sentence, normalize(block)
 
@@ -94,16 +101,22 @@ def write_suspect_v3(rows: list[dict], full: dict, dates: dict, seed: int) -> li
     path = CIT / "suspect_v3.csv"
     old = read_rows(path)
     if judged(old, ("判定", "note")):
-        by_key = {_key(r["case_id"], r["sentence"], r["block"]): r for r in rows}
+        by_key, by_art = {}, {}
+        for r in rows:
+            by_key.setdefault(_key(r["case_id"], r["sentence"], r["block"]), r)
+            by_art.setdefault((r["case_id"], normalize(r["block"]), r["article_id"]), r)
         for o in old:
-            hit = by_key.get(_key(o["case_id"], o["sentence"], o["block"]))
+            hit = (by_key.get(_key(o["case_id"], o["sentence"], o["block"]))
+                   or by_art.get((o["case_id"], normalize(o["block"]), o["cited_id"])))    # 句子切分改變後以（案, 區塊, 條）找
             o["status_rerun"] = hit["status"] if hit else "PAIR_GONE"
-            o["changed_since_review"] = "" if hit and hit["status"] == o["status"] else "status"
-        write_rows(path, V3_COLS + ["status_rerun", "changed_since_review"], old)
+            o["sentence_rerun"] = (hit["sentence"] if hit and hit["sentence"] != o["sentence"] else "")
+            o["changed_since_review"] = ("PAIR_GONE" if not hit else ",".join(
+                k for k, ch in (("status", hit["status"] != o["status"]), ("sentence", bool(o["sentence_rerun"]))) if ch))
+        write_rows(path, V3_COLS + ["status_rerun", "sentence_rerun", "changed_since_review"], old)
         return old
     dev = {(o["case_id"], normalize(o["block"]), o["cited_id"]) for o in read_rows(CIT / "suspect20_dev.csv")}
     v2 = {(o["case_id"], normalize(o["block"]), o["cited_id"]) for o in read_rows(CIT / "suspect20_v2_superseded.csv")}
-    sus = [r for r in rows if r["status"].startswith("SUSPECT")
+    sus = [r for r in rows if r["status"] in ("SUSPECT_NUMBER", "VERSION_TEXT")
            and (r["case_id"], normalize(r["block"]), r["article_id"]) not in dev]
     pick = sus if len(sus) <= 20 else random.Random(seed).sample(sus, 20)
     out = [{"case_id": r["case_id"], "source": r["source"], "event_date": dates.get(r["case_id"], ""), "status": r["status"],
@@ -127,7 +140,7 @@ def main() -> int:
     idx = LawIndex.load(interim, ROOT / cfg.get("law_classes", "configs/law_classes.yaml"))
     cases = [json.loads(l) for l in (CASES / "cases_labeled.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
 
-    # 語料：gold 用到的法規的所有版本（SUSPECT_VERSION 需要其他版本）
+    # 語料：gold 用到的法規的所有版本（VERSION_TEXT 需要其他版本）
     laws = {a.split("@")[0] for c in cases for a in c["labels"]["gold_specific"]}
     corpus, full, units = {}, {}, {}
     for f in sorted((interim / "laws").glob("*@*.json")):
@@ -157,9 +170,11 @@ def main() -> int:
                     continue
                 out.append((r, art_id))
             return out
+        cutoff = report_cutoff(c["case_id"])
         rows += verify_case(c, gold_refs, matcher,
-                            other_vids_of=lambda v: [x for x in vids_by_law[v.split("@")[0]] if x != v], thresholds=th,
-                            version_text_same=same)
+                            other_vids_of=lambda v, cutoff=cutoff: [x for x in vids_by_law[v.split("@")[0]]
+                                                                     if x != v and x.split("@")[1] <= cutoff],
+                            thresholds=th, version_text_same=same)
 
     CIT.mkdir(parents=True, exist_ok=True)
     TABLES.mkdir(parents=True, exist_ok=True)
@@ -171,7 +186,8 @@ def main() -> int:
     md = ["# 表 1b 引用核對：名稱一致 vs 內容一致（全部 gold_specific 引用的改寫句配對）", "",
           f"門檻：tau_ok={th['tau_ok']}、margin={th['margin']}（configs/data.yaml verify；未調參）。"
           f"配對總數 {len(rows)}；{len(STATUSES)} 類加總 {sum(tot[s] for s in STATUSES)}。", "", table, "",
-          "註：SUSPECT_NUMBER＝同法另一條更像改寫句；SUSPECT_VERSION＝同條號在其他版本更像，且句子僅見於其他版本；"
+          "註：SUSPECT_NUMBER＝同法另一條更像改寫句；VERSION_TEXT＝句子含有只出現在非事故日版本（同條同項款）的文字（CC-17，"
+          "取代 SUSPECT_VERSION；≥ version_text_min_chars 字；只比對報告檔案年度次年年底前已公布的版本）；"
           "UNVERIFIABLE＝句子太短或相似度過低；PAIRING_UNCERTAIN＝括號前有多個單句、最像的一句與 cited 項款的分數仍低於 pair_min。"
           "比對單位：引用寫到項、款 → 只比那些項款（含項首句）；只寫到條 → 各項取最大值（CC-10）。同一（句, 條）只算一次。"
           "句子逐字見於 cited 項款（覆蓋率 ≥ coverage_ok）→ 一致。"

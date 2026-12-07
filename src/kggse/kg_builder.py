@@ -13,8 +13,8 @@ Formula／Variable／Appendix／AppendixRow／Exception／Table。
 - 用詞（R4-13）：Term 屬於定義它的那一版（`<版本 ID>/term:<詞>`）；USES_TERM 只在同一版本內；跨法規同詞只建 USES_TERM_CANDIDATE
   （不進 text_with_context）；版本沒有定義條、別的版本有 → 不跨版本套用，只在 LawVersion 打 DEFINITIONS_IN_OTHER_VERSION_ONLY。
 - 校正（R4-14）：節點 `text` 是 PDF 原文；`text_norm` 是校正版；有差異才打 SOURCE_CORRECTED。
-- REFERS_TO：src＝條（`src_paragraph` 記項）；dst＝目標條，或目標項（`dst_article` 一律記條）。external 解析到「來源版本 effective_from 當時
-  有效」的目標法規版本；解析不到 → unresolved（原因碼見 UNRESOLVED_REASONS），不連邊。
+- REFERS_TO：src＝條（`src_paragraph` 記項）；dst＝目標條，或目標項（`dst_article` 一律記條）。external 解析到「來源條（項）施行日當時
+  有效」的目標法規版本（CC-18c：施行日依 configs/article_effective_overrides.yaml，與 CC-9 一致；目標版本也要已施行）；解析不到 → unresolved（原因碼見 UNRESOLVED_REASONS），不連邊。
 - CITES_APPENDIX：附表檔名沒有版本 → 綁最新版本（R4-3）；舊版本引用時邊上標 APPENDIX_VERSION_ASSUMED；條文引用但沒有附表檔 → 建 Appendix 節點並標
   APPENDIX_FILE_MISSING（R4-12）。
 """
@@ -74,8 +74,10 @@ class KGBuilder:
                  basis: dict | None = None, corrections: list[dict] | None = None, aliases: dict | None = None,
                  law_classes: dict[str, str] | None = None, as_of: str = "2026-11-29", scope_start: str = "2014-07-03",
                  context_max_chars: int = 1800, table_summary_rows: int = 3, table_summary_chars: int = 400,
-                 range_max_articles: int = 60):
+                 range_max_articles: int = 60, effective_overrides: dict | None = None):
         self.V = versions
+        # CC-9／CC-18c：施行日覆寫（labels.load_effective_overrides 的格式：vid → {version, articles, paragraphs}）
+        self.eff_ovr = effective_overrides or {}
         self.reg = registry
         self.app = appendices or []
         self.concepts = concepts or {}
@@ -617,11 +619,11 @@ class KGBuilder:
                 self.add_unresolved(**base, reason="EXTERNAL_LAW_NOT_IN_CORPUS", target_text=r.get("target_text") or r.get("target_law") or r.get("via"),
                                     article=r["article"], paragraph=r.get("paragraph"))
                 return
-            tv = self.reg.version_at(tl, d["effective_from"])
-            if tv is None or tv.vid not in self.V:
-                self.add_unresolved(**base, reason="NO_TARGET_VERSION_AT_DATE", target_text=tl, article=r["article"], date=d["effective_from"])
+            date = self.effective_of(vid, d["effective_from"], a["key"], pnum)      # CC-18c：來源條（項）的施行日
+            tvid = self.version_at_effective(tl, date, key)
+            if tvid is None or tvid not in self.V:
+                self.add_unresolved(**base, reason="NO_TARGET_VERSION_AT_DATE", target_text=tl, article=r["article"], date=date)
                 return
-            tvid = tv.vid
         if key not in self._arts.get(tvid, {}):
             self.add_unresolved(**base, reason="TARGET_ARTICLE_MISSING", target_text=f"{tvid}/{key}", article=r["article"])
             return
@@ -670,6 +672,26 @@ class KGBuilder:
             if too_long:
                 ex["flags"] = ["RANGE_TOO_LONG"]
             self._link(aid, dst, pid, kind, "RANGE" if rng else mode, prefix, **ea, **ex)
+
+    def effective_of(self, vid: str, header: str, akey: str | None = None, pnum: int | None = None) -> str:
+        """版本 vid 中某條（項）的施行日＝max(表頭日期, 最具體的覆寫日)（CC-9；與 labels.LawIndex.effective_of 相同）。"""
+        e = self.eff_ovr.get(vid) or {}
+        dd = None
+        if akey and pnum is not None:
+            dd = (e.get("paragraphs") or {}).get((akey, pnum))
+        if dd is None and akey:
+            dd = (e.get("articles") or {}).get(akey)
+        if dd is None:
+            dd = e.get("version")
+        return max(header, dd) if dd else header
+
+    def version_at_effective(self, law: str, date: str, akey: str | None = None) -> str | None:
+        """date 當時有效的版本（CC-18c）：表頭日期 ≤ date 的最新版本；該版本（該條）的施行日晚於 date → 往前一版。沒有 → None。"""
+        lst = [v for v in self.reg.by_law.get(law, []) if v.effective_from <= date]
+        for v in reversed(lst):
+            if self.effective_of(v.vid, v.effective_from, akey) <= date:
+                return v.vid
+        return None
 
     def _link(self, src, dst, pid, kind, via, prefix=None, **attrs) -> None:
         """via＝建邊機制：direct（明寫條號）／carried（承接前綴或承接條號的裸項款）／RANGE（範圍展開）／relative（前條、前項、本條）；

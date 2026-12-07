@@ -329,13 +329,21 @@ def deep_checks() -> list[Check]:
     for sp in g("data/processed/v*/splits*.json"):
         try:
             d = json.loads(sp.read_text(encoding="utf-8"))
+            d = d.get("splits", d) if isinstance(d.get("splits"), dict) else d      # make_splits：{"rule", "splits": {...}}
             keys = [k for k in ("train", "val_tune", "calib", "test") if isinstance(d.get(k), list)]
+            if len(keys) < 4:
+                cs.append(Check(f"{sp.name} 四個切分都在", False, f"只有 {keys}"))
+                continue
             sets = {k: set(d[k]) for k in keys}
             inter = [(a, b, len(sets[a] & sets[b])) for i, a in enumerate(keys) for b in keys[i + 1:] if sets[a] & sets[b]]
             sizes = "、".join(f"{k} {len(sets[k])}" for k in keys)
             cs.append(Check(f"{sp.name} 切分互斥", not inter, sizes + (f"；重疊：{inter}" if inter else "")))
             if isinstance(d.get("test_t3"), list):
                 cs.append(Check("test_t3 ⊆ test", set(d["test_t3"]) <= sets.get("test", set()), f"{len(d['test_t3'])} 案"))
+            if isinstance(d.get("test_t3_150"), list) and isinstance(d.get("test_t3_60"), list):
+                t150, t60 = d["test_t3_150"], d["test_t3_60"]
+                cs.append(Check("test_t3_60 ⊆ test_t3_150 ⊆ test（前綴）",
+                                set(t150) <= sets["test"] and t150[:len(t60)] == t60, f"{len(t150)}／{len(t60)} 案"))
         except Exception as e:  # noqa: BLE001
             cs.append(Check(f"{sp.name} 可讀", False, str(e)))
     lock = ROOT / "results" / "TEST_LOCK.json"

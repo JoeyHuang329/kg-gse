@@ -97,12 +97,12 @@ def test_char_coverage_ignores_punctuation():
     assert char_coverage("今天天氣很好適合出門", art) == 0.0
 
 
-def test_suspect_version_only_when_sentence_only_in_other_version():
+def test_version_text_when_sentence_has_text_only_in_other_version():   # CC-17
     m = _matcher({V: [ART_21_OLD, ART_224], V2: [ART_21_NEW, ART_224]})
     new_sent = "雇主對於勞工工作場所之通道、地板、階梯、坡道、工作台或其他勞工踩踏場所,應保持不致使勞工跌倒、滑倒、踩傷、滾落等之安全狀態"
     r = m.verify_units(new_sent, V, "a21", None, other_vids=[V2], tau_ok=0.3, margin=0.05, version_text_same=0.95)
-    assert r.status == "SUSPECT_VERSION" and r.best_vid == V2
-    # 句子逐字見於 cited（舊版）→ 不判 SUSPECT_VERSION
+    assert r.status == "VERSION_TEXT" and r.best_vid == V2 and r.notes[0].startswith("only_in_other=")
+    # 句子只用到兩版共有的文字 → 不判 VERSION_TEXT
     old_sent = "雇主對於勞工工作場所之通道、地板、階梯,應保持不致使勞工跌倒、滑倒、踩傷等之安全狀態"
     r = m.verify_units(old_sent, V, "a21", None, other_vids=[V2], tau_ok=0.3, margin=0.0, version_text_same=0.95)
     assert r.status == "CONSISTENT"
@@ -164,3 +164,63 @@ def test_field_name_strips_heading_residue():
     assert _name("跌倒三’媒介物:營建物") == "跌倒"
     assert _name("樑。四;罹災情形:死亡1人") == "樑"
     assert _name("其他媒介物(耐壓管)") == "其他媒介物(耐壓管)"
+
+
+# ---------------------------------------------------------------- 3-4：漏寫「條」（osha-107-003-161）
+def test_missing_article_char_is_block_and_dot_list():
+    from kggse.citations import find_blocks
+    b = "(職業安全衛生法第25第1.2項)"
+    assert find_blocks("原事業單位負連帶責任。" + b + "事業單位以其事業交付承攬時") == ["(職業安全衛生法第25條第1.2項)"]   # 回傳正規化後的區塊
+    assert [(r.law, r.article, r.paragraph) for r in parse_citation_block(b)] == [
+        ("職業安全衛生法", 25, 1), ("職業安全衛生法", 25, 2)]
+    assert [r.paragraph for r in parse_citation_block("(職業安全衛生法第25條第1項第2款)")] == [1]   # 正常寫法不受影響
+
+
+def test_missing_article_char_splits_sentences():
+    txt = ("事業單位以其事業招人承攬時,其承攬人負雇主之責任。(職業安全衛生法第25第1.2項)"
+           "事業單位以其事業之全部或一部分交付承攬時,應於事前告知該承攬人有關其事業工作環境。(職業安全衛生法第26條第1項)")
+    pairs = pair_candidates(txt)
+    assert len(pairs) == 2 and "告知" in pairs[1][0][0] and "承攬人負雇主" not in pairs[1][0][0]
+
+
+def test_version_text_ignores_identical_versions_and_short_overlap():
+    m = _matcher({V: [ART_21_OLD], V2: [ART_21_OLD]})          # 兩版相同 → 不檢查
+    s = "雇主對於勞工工作場所之通道、地板、階梯,應保持不致使勞工跌倒、滑倒、踩傷等之安全狀態"
+    assert m.verify_units(s, V, "a21", None, other_vids=[V2], tau_ok=0.3, margin=0.12).status == "CONSISTENT"
+    m = _matcher({V: [ART_21_OLD], V2: [ART_21_NEW]})
+    s2 = "雇主對於勞工工作場所之通道、地板、階梯,應保持不致使勞工跌倒、滑倒、踩傷等之安全狀態,坡道"   # 只多 2 字（< 4 字片段）
+    assert m.verify_units(s2, V, "a21", None, other_vids=[V2], tau_ok=0.3, margin=0.12).status == "CONSISTENT"
+
+
+# ---------------------------------------------------------------- CC-15
+def test_type_stratum_uses_code_then_name_then_other():
+    cases = [{"accident_type": "墜落、滾落", "accident_code": 1}, {"accident_type": "墜落、滾落", "accident_code": 1},
+             {"accident_type": "被撞", "accident_code": 6}]
+    m = ms.type_code_map(cases)
+    assert ms.type_stratum({"accident_type": "墜落", "accident_code": "01"}, m) == "1"
+    assert ms.type_stratum({"accident_type": "墜落、滾落。", "accident_code": None}, m) == "1"
+    assert ms.type_stratum({"accident_type": "不明類型", "accident_code": None}, m) == "其他"
+
+
+def test_report_cutoff_excludes_later_versions():
+    import importlib.util
+    sp = importlib.util.spec_from_file_location("vc", Path(__file__).resolve().parents[1] / "scripts" / "verify_citations.py")
+    vc = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(vc)
+    assert vc.report_cutoff("osha-106-003-17") == "2018-12-31"
+    assert vc.report_cutoff("taichung-108-002-01") == "2020-12-31"
+
+
+def test_t3_first_n_is_proportional_within_period():
+    import random as _r
+    rnd = _r.Random(0)
+    test = [{"case_id": f"c{i:03d}", "period": "ge2019" if i < 100 else "le2018",
+             "accident_type": "墜落" if i % 2 == 0 else ("感電" if i % 10 == 1 else "被夾"),
+             "accident_code": 1 if i % 2 == 0 else (11 if i % 10 == 1 else 9)} for i in range(370)]
+    order, info = ms.sample_t3(test, 150, 60, 30, 20261127, ms.type_code_map(test))
+    first = order[:60]
+    assert info["ge2019_in_first"] >= 30 and len(set(c["case_id"] for c in order)) == 150
+    for per in ("ge2019", "le2018"):
+        f = [c for c in first if c["period"] == per]
+        share = sum(1 for c in f if c["accident_code"] == 1) / len(f)
+        assert 0.4 <= share <= 0.6          # 墜落佔一半 → 前 60 也約一半（不是各類型平均）

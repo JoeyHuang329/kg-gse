@@ -59,15 +59,28 @@ def pair_sentences_with_blocks(countermeasures: str) -> list[tuple[str, str | No
     return [(c[-1], b) for c, b in pair_candidates(countermeasures)]
 
 
+def _strip(x: str) -> str:
+    return re.sub(r"[^\u4e00-\u9fff0-9A-Za-z]", "", norm_text(x or ""))
+
+
+def covered_positions(sentence: str, text: str, min_block: int = 4) -> set[int]:
+    """句子（去標點後）中，逐字出現在 text 的字元位置：該字落在某個「出現在 text 的 min_block 字片段」之內。
+    不要求順序（difflib 只找單調對齊；PDF 重複貼上的片段會讓覆蓋率隨對齊順序變動 → VERSION_TEXT 誤判）。"""
+    a, b = _strip(sentence), _strip(text)
+    if len(a) < min_block or len(b) < min_block:
+        return set()
+    grams = {b[i:i + min_block] for i in range(len(b) - min_block + 1)}
+    out: set[int] = set()
+    for i in range(len(a) - min_block + 1):
+        if a[i:i + min_block] in grams:
+            out.update(range(i, i + min_block))
+    return out
+
+
 def char_coverage(sentence: str, text: str, min_block: int = 4) -> float:
     """句子在條文中逐字出現的比例（3-3 修正 3）：只算長度 ≥ min_block 的共同片段；忽略標點與空白。"""
-    import difflib
-    strip = lambda x: re.sub(r"[^\u4e00-\u9fff0-9A-Za-z]", "", norm_text(x or ""))
-    a, b = strip(sentence), strip(text)
-    if not a or not b:
-        return 0.0
-    sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
-    return sum(m.size for m in sm.get_matching_blocks() if m.size >= min_block) / len(a)
+    n = len(_strip(sentence))
+    return len(covered_positions(sentence, text, min_block)) / n if n else 0.0
 
 
 @dataclass
@@ -173,11 +186,11 @@ class ArticleMatcher:
 
     def verify_units(self, sentence: str, vid: str, key: str, sel: list[str] | None = None, other_vids=(),
                      tau_ok: float = 0.30, margin: float = 0.12, min_len: int = 12,
-                     version_text_same: float = 0.90, coverage_ok: float = 0.90) -> VerifyResult:
+                     version_text_same: float = 0.90, coverage_ok: float = 0.90, version_text_min_chars: int = 6) -> VerifyResult:
         """引用寫到項、款 → 只和那些項、款（含項首句）比；只寫到條 → 各項取最大值。
         SUSPECT_NUMBER：同版本另一條（各項最大值）明顯更像。
-        SUSPECT_VERSION：其他版本同條（同一項款）明顯更像，且兩版本對應項款的文字明顯不同（相似度 < version_text_same），
-          且句子僅見於其他版本（字元覆蓋率：cited < coverage_ok ≤ 其他版本）。
+        VERSION_TEXT（CC-17，取代原 SUSPECT_VERSION）：句子含有只出現在非事故日版本同條同項款的文字
+          （≥ version_text_min_chars 字；兩版本對應項款文字相似度 < version_text_same 才檢查）。
         句子逐字見於 cited 的對應項款（覆蓋率 ≥ coverage_ok）→ CONSISTENT（不判 SUSPECT_NUMBER）。"""
         import difflib
         if (vid, key) not in self.pos:
@@ -201,24 +214,27 @@ class ArticleMatcher:
             if cov_c is None:
                 cov_c = char_coverage(sentence, self._unit_text(vid, key, sel))
             return cov_c
-        for ov in other_vids:
-            if (ov, key) not in self.pos:
-                continue
-            s_o = self._unit_score(su, s_art, ov, key, sel)
-            if s_o - s_c >= margin and s_o >= tau_ok:
-                same = difflib.SequenceMatcher(None, self._unit_text(vid, key, sel), self._unit_text(ov, key, sel)).ratio()
-                if same < version_text_same:
-                    # 3-3 修正 3：句子已（近乎）逐字出現在 cited 版本 → 不是版本錯置；只有句子僅見於其他版本才判 SUSPECT_VERSION
-                    cov_o = char_coverage(sentence, self._unit_text(ov, key, sel))
-                    if cited_cov() < coverage_ok <= cov_o:
-                        return VerifyResult("SUSPECT_VERSION", s_c, key, s_o, best_vid=ov,
-                                            notes=[f"text_ratio={same:.2f}", f"cov_cited={cov_c:.2f}", f"cov_alt={cov_o:.2f}"])
         if max(s_c, s_b) < tau_ok * 0.5:
             return VerifyResult("UNVERIFIABLE", s_c, b_key, s_b, notes=["LOW_SIMILARITY"])
         if s_b - s_c >= margin and s_b >= tau_ok:
             if cited_cov() >= coverage_ok:      # 句子逐字見於 cited 的對應項款（通用句「其他為維持…」常見於多條）→ 一致
                 return VerifyResult("CONSISTENT", s_c, b_key, s_b, notes=["VERBATIM_IN_CITED", f"cov_cited={cov_c:.2f}"])
             return VerifyResult("SUSPECT_NUMBER", s_c, b_key, s_b, best_vid=vid)
+        # CC-17 VERSION_TEXT：句子含有只出現在非事故日版本（同條同項款）的文字（≥ version_text_min_chars 個字，以 ≥4 字的逐字片段計）
+        cited_txt = self._unit_text(vid, key, sel)
+        pos_c = None
+        for ov in other_vids:
+            if (ov, key) not in self.pos:
+                continue
+            other_txt = self._unit_text(ov, key, sel)
+            if other_txt == cited_txt or difflib.SequenceMatcher(None, cited_txt, other_txt).ratio() >= version_text_same:
+                continue
+            if pos_c is None:
+                pos_c = covered_positions(sentence, cited_txt)
+            only = covered_positions(sentence, other_txt) - pos_c
+            if len(only) >= version_text_min_chars:
+                s_o = self._unit_score(su, s_art, ov, key, sel)
+                return VerifyResult("VERSION_TEXT", s_c, key, s_o, best_vid=ov, notes=[f"only_in_other={len(only)}"])
         return VerifyResult("CONSISTENT", s_c, b_key, s_b)
 
     def cited_unit_score(self, sentence: str, vid: str, key: str, sel: list[str] | None = None) -> float:
@@ -244,7 +260,7 @@ class ArticleMatcher:
 
 
 # ---------------------------------------------------------------- 3-2（63 §1.5；V-02）
-STATUSES = ("CONSISTENT", "SUSPECT_NUMBER", "SUSPECT_VERSION", "UNVERIFIABLE", "PAIRING_UNCERTAIN")
+STATUSES = ("CONSISTENT", "SUSPECT_NUMBER", "VERSION_TEXT", "UNVERIFIABLE", "PAIRING_UNCERTAIN")   # CC-17
 
 
 def verify_thresholds(cfg: dict | None = None, path: str | None = None) -> dict:
@@ -256,7 +272,7 @@ def verify_thresholds(cfg: dict | None = None, path: str | None = None) -> dict:
         cfg = yaml.safe_load(p.read_text(encoding="utf-8"))
     v = cfg.get("verify", {})
     out = {"tau_ok": float(v["tau_ok"]), "margin": float(v["margin"])}
-    for k in ("pair_min", "coverage_ok"):
+    for k in ("pair_min", "coverage_ok", "version_text_min_chars"):
         if k in v:
             out[k] = float(v[k])
     return out
@@ -277,12 +293,13 @@ def verify_case(case: dict, gold_refs, matcher: "ArticleMatcher", other_vids_of=
                 version_text_same: float = 0.90) -> list[dict]:
     """案件的對策 → (改寫句, 引用區塊) 配對；每個（改寫句, 已解析的 SPECIFIC 條）一列（CC-10：同一配對只算一次）。
     gold_refs: callable(block) → [(ref, 條 ID「<vid>/a<條>」)]（只含已解析的 SPECIFIC）。
-    other_vids_of: callable(vid) → 同一法規的其他版本（SUSPECT_VERSION 用）。
+    other_vids_of: callable(vid) → 同一法規的其他版本（VERSION_TEXT 用）。
     matcher 有項款單位（units）→ 逐項逐款比對（verify_units）；沒有 → 整條比對（verify）。
     回傳列：case_id、source、period、sentence、block、article_id、units、status、score、best_alt、best_score。"""
     th = dict(thresholds or verify_thresholds())
     pair_min = th.pop("pair_min", 0.15)
     coverage_ok = th.pop("coverage_ok", 0.90)
+    vt_min = int(th.pop("version_text_min_chars", 6))
     rows, seen = [], set()
     for cands, block in pair_candidates(case.get("measures_raw") or ""):
         if not block:
@@ -308,7 +325,7 @@ def verify_case(case: dict, gold_refs, matcher: "ArticleMatcher", other_vids_of=
             others = other_vids_of(vid) if other_vids_of else ()
             if matcher.uindex:
                 r = matcher.verify_units(sent, vid, key, sel, other_vids=others, version_text_same=version_text_same,
-                                         coverage_ok=coverage_ok, **th)
+                                         coverage_ok=coverage_ok, version_text_min_chars=vt_min, **th)
             else:
                 r = matcher.verify(sent, vid, key, other_vids=others, **th)
             status = r.status if r.status in STATUSES else "UNVERIFIABLE"     # NOT_FOUND（不應發生）歸入無法核對

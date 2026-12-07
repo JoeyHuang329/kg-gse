@@ -1,6 +1,6 @@
 """洩漏與個資測試（docs/context/03 §7、61 §1.6）。沒有對應的資料檔時 skip。
 3-1c：人名遮蔽。3-3：切分與 dup_group 互斥、test_t3 子集、X_main 無條號、5-gram Jaccard、period、身分證、統計只用 train。
-雜湊一致（SHA256SUMS）在 3-4 凍結時加入。"""
+3-4 凍結：SHA256SUMS 與檔案一致、cases_<v>＝四個切分的聯集、凍結的圖譜不含只能用 train 統計建的邊。"""
 import csv, json
 from pathlib import Path
 import pytest
@@ -159,3 +159,36 @@ def test_cooccurrence_stats_fit_on_train_only():
     for f in files:
         meta = json.loads(f.read_text(encoding="utf-8")).get("meta", {})
         assert meta.get("fit_split") == "train", f.name
+
+
+# ---------------------------------------------------------------- 3-4 凍結（scripts/freeze_data.py）
+def _frozen():
+    vs = sorted(p.parent for p in PROCESSED.glob("v*/SHA256SUMS"))
+    if not vs:
+        pytest.skip("尚未凍結（沒有 data/processed/v*/SHA256SUMS）")
+    return vs
+
+
+def test_frozen_hashes_match():
+    import hashlib
+    for v in _frozen():
+        lines = [l.split(None, 1) for l in (v / "SHA256SUMS").read_text(encoding="utf-8").splitlines() if l.strip()]
+        listed = {name.strip() for _, name in lines}
+        assert listed == {p.name for p in v.iterdir() if p.is_file() and p.name != "SHA256SUMS"}, "SHA256SUMS 沒涵蓋全部檔案"
+        for h, name in lines:
+            assert hashlib.sha256((v / name.strip()).read_bytes()).hexdigest() == h, f"{v.name}/{name} 雜湊不符"
+
+
+def test_frozen_cases_equal_union_of_splits():
+    for v in _frozen():
+        sp = json.loads((v / f"splits_{v.name}.json").read_text(encoding="utf-8"))["splits"]
+        ids = [json.loads(l)["case_id"] for l in (v / f"cases_{v.name}.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+        assert len(ids) == len(set(ids))
+        assert set(ids) == set().union(*(set(sp[s]) for s in ("train", "val_tune", "calib", "test")))
+
+
+def test_frozen_graph_has_no_train_statistics_edges():
+    bad = {"BASIS_CATEGORY", "CO_CITED", "BASIS_OF"}        # 只能用 train 統計建（kg_builder 註）；不得進凍結圖譜
+    for v in _frozen():
+        with (v / "legal_edges.jsonl").open(encoding="utf-8") as f:
+            assert not any(json.loads(l)["rel"] in bad for l in f)

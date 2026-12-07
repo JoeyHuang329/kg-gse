@@ -40,7 +40,39 @@ def law_texts() -> dict[str, str]:
                 def flat(n):
                     return n.get("text", "") + "".join(flat(c) for c in n.get("children", []))
                 out[f"{d['version_id']}/{a['key']}/p{p['num']}"] = " ".join(flat(p).split())
+    # CC-18a：項、款、目節點的文字（ID 與圖譜一致：只有一項的條，款＝<條>/p1/s<k>）
+    for l in (KG / "legal_nodes.jsonl").read_text(encoding="utf-8").splitlines():
+        n = json.loads(l)
+        if n.get("type") in ("Paragraph", "Subparagraph", "Item", "BasisCategory") and n.get("text"):
+            out.setdefault(n["node_id"], " ".join(n["text"].split()))
     return out
+
+
+_DETAIL_ONLY = re.compile(r"^第[^條]+[項款目]$")
+
+
+def refers_groups() -> "collections.OrderedDict":
+    """REFERS_TO →（來源條, 來源項, 參照字串）組；列舉沿用的後續項款（「第十五條第一項、第二項」的「第二項」、
+    「前條第二款、第三款」的「第三款」）併入前一組（CC-18b：它們是另外的邊，抽查時要一起看）。"""
+    groups, last = collections.OrderedDict(), None
+    for l in (KG / "legal_edges.jsonl").read_text(encoding="utf-8").splitlines():
+        e = json.loads(l)
+        if e["rel"] != "REFERS_TO":
+            continue
+        k = (e["src"], e.get("src_paragraph"), e["raw"])
+        if (k not in groups and last is not None and last[:2] == k[:2] and _DETAIL_ONLY.match(e["raw"] or "")
+                and e.get("via") in ("carried", "relative")):
+            groups[last]["edges"].append(e)
+            groups[last]["continuation"].append(e["dst"])
+            continue
+        g = groups.setdefault(k, {"edges": [], "kind": e["ref_kind"], "continuation": []})
+        g["edges"].append(e)
+        last = k
+    return groups
+
+
+def target_text(dsts, texts) -> str:
+    return " ‖ ".join(f"{d}: {texts.get(d, '')[:150]}" for d in dsts[:4]) + (" ‖ …" if len(dsts) > 4 else "")
 
 
 def alignment_chain():
@@ -117,17 +149,23 @@ def make_align(texts) -> int:
 
 def make_refers(texts) -> int:
     path = KG / "refers_check10.csv"
-    if judged(read_rows(path), ("正確？", "note")):
-        print("refers_check10.csv 已填寫，不覆寫")
+    groups = refers_groups()
+    old = read_rows(path)
+    if judged(old, ("正確？", "note")):
+        # 已填寫：判定不動；只補空的 target_text（CC-18a）並列出併入的後續項款（continuation_ids，CC-18b）
+        by_src = {}
+        for (src, para, raw), g in groups.items():
+            by_src[(f"{src}/{para}" if para else src, g["edges"][0]["dst"])] = g
+        for o in old:
+            g = by_src.get((o["source_id"], o["target_ids"].split(";")[0]))
+            dsts = o["target_ids"].split(";") + (g["continuation"] if g else [])
+            if not (o.get("target_text") or "").split(": ", 1)[-1].strip():
+                o["target_text"] = target_text(o["target_ids"].split(";"), texts)
+            o["continuation_ids"] = ";".join(g["continuation"]) if g else ""
+            o["continuation_text"] = target_text(g["continuation"], texts) if g and g["continuation"] else ""
+        write_rows(path, REFERS_COLS + ["continuation_ids", "continuation_text"], old)
+        print(f"refers_check10.csv 已填寫：判定不動，補 target_text 與 continuation_ids（{sum(1 for o in old if o['continuation_ids'])} 列有後續項款）")
         return 0
-    groups = collections.OrderedDict()
-    for l in (KG / "legal_edges.jsonl").read_text(encoding="utf-8").splitlines():
-        e = json.loads(l)
-        if e["rel"] != "REFERS_TO":
-            continue
-        k = (e["src"], e.get("src_paragraph"), e["raw"])
-        g = groups.setdefault(k, {"edges": [], "kind": e["ref_kind"]})
-        g["edges"].append(e)
     by_kind = collections.defaultdict(list)
     for k, g in groups.items():
         by_kind[g["kind"]].append((k, g))
@@ -150,7 +188,7 @@ def make_refers(texts) -> int:
             rows.append({"source_id": f"{src}/{para}" if para else src,
                          "source_text": texts.get(f"{src}/{para}") or texts.get(src, ""),
                          "anchor": e0.get("ctx", raw), "target_ids": ";".join(dsts), "flags": ";".join(flags),
-                         "target_text": " ‖ ".join(f"{d}: {texts.get(d, '')[:150]}" for d in dsts[:4]) + (" ‖ …" if len(dsts) > 4 else ""),
+                         "target_text": target_text(dsts, texts),
                          "ref_kind": kind})
             if sum(1 for r in rows if r["ref_kind"] == kind) >= n:
                 break

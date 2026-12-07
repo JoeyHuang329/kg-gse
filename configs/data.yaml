@@ -18,7 +18,8 @@ normalize: {nfkc: true, radical_supplement_fold: data/interim/compat_chars.json}
 period: {boundary: "2019-01-01", labels: [le2018, ge2019]}   # CC-2：依事故日；source 另外記錄
 inclusion: {min_resolved_specific: 1}                        # 至少一個 SPECIFIC 可在事故日版本解析
 labels: [gold_specific, gold_specific_fine, gold_basis, gold_specific_consistent]   # V-03
-concept_min_score: 0.5   # V-07：版本對齊抽查錯 ≥3 組 → 0.7（鎖定前一次）
+concept_min_score: 0.5   # V-07／CC-16：維持 0.5。注意：此鍵沒有程式讀取；concept 實際連結規則＝版本對齊（version_align.align_versions）
+                         # 匈牙利指派且 TF-IDF 相似度 ≥ 0.35（同條號在指派時 +0.15）；0.35–0.5 只標 NEEDS_REVIEW（alignment.review_score_below）
 split_rule:            # docs/context/03 §6（事前固定）
   test_frac: [0.25, 0.30]
   val_frac: [0.15, 0.20]
@@ -28,11 +29,12 @@ split_rule:            # docs/context/03 §6（事前固定）
   test_t3:              # V-12、62 §2
     n: 150
     first_n: 60
-    strata: [period, accident_type]
+    strata: [period, accident_code]   # CC-15：整數代碼；缺 → 名稱對應；仍缺 →「其他」
     min_ge2019_in_first: 30   # test 中 ge2019 不足 30 時全取
-verify: {tau_ok: 0.30, margin: 0.12, silver_tau: 0.45, silver_margin: 0.10, version_text_same: 0.90, pair_min: 0.15, coverage_ok: 0.90}
+verify: {tau_ok: 0.30, margin: 0.12, silver_tau: 0.45, silver_margin: 0.10, version_text_same: 0.90, pair_min: 0.15, coverage_ok: 0.90, version_text_min_chars: 6}
 # CC-10：version_text_same＝兩版本對應項款文字相似度 < 此值才算「明顯不同」
 # 3-3 修正 2：pair_min＝括號前有多個單句時，最像的一句對 cited 項款的分數 < 此值 → PAIRING_UNCERTAIN（不判 SUSPECT）
+# CC-17：version_text_min_chars＝句子中只見於非事故日版本（同條同項款）的字數 ≥ 此值 → VERSION_TEXT（取代 SUSPECT_VERSION）
 # 3-3 修正 3：coverage_ok＝句子在 cited 項款的逐字覆蓋率 ≥ 此值 → CONSISTENT；SUSPECT_VERSION 另需句子在其他版本覆蓋率 ≥ 此值
 mask_token: "〔條號〕"
 event_window: {start: "2014-07-03"}   # 職安法施行日；之前的事故不納入（第四輪）

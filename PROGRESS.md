@@ -3,19 +3,17 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅（R1/R2 產物沿用；check_progress --deep 2026-12-07）；下一個：M3
 - 資料版本：無（data/interim/{laws,appendix,versions,alignment,kg} 可重建）
-- 最後一次全綠測試：2026-12-08，410 passed, 1 skipped（P5 3-3 裁決後）
+- 最後一次全綠測試：2026-12-08，421 passed, 4 skipped（P5 3-4 凍結前）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-0. **等使用者回覆「三份已填」**：`data/interim/citations/suspect_v3.csv`（4 筆）、`data/interim/kg/align_check10.csv`（10 組）、
-   `data/interim/kg/refers_check10.csv`（10 組）。之後做 3-4：align_check10 錯 ≥3 組 → concept_min_score 0.7 重跑；
-   `python scripts/make_datacard.py`（重跑填入人工結果）→ inventory、pytest → `/freeze-data v1`（SHA256SUMS、cases_v1）→ check_progress --deep。
-1. M4（64 §4-1 起）。
+0. M3 收尾：freeze v1 → check_progress --deep → git tag data-v1（本工作階段進行中）。
+1. M4（64 §4-1 起）。repo 改 Private 後再 push（V-14）。
 2. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 ## 待使用者確認（MVS 下可延後，不擋 M3）
-- **3 份人工檔待填**（3-3 後產生）：suspect_v3.csv、align_check10.csv、refers_check10.csv（見「下一步」0）。
-- test_t3 分層用的 accident_type 是原文名稱：「墜落」「墜落、滾落」「墜落;其他」分成不同層。要不要改用正規化代碼（accident_code）分層？（會改變 test_t3_150／60 的組成；凍結前才能改）
+- concept_min_score 鍵沒有程式讀取（實際對齊門檻 0.35）：要不要把鍵改名或刪除，以免誤會？（不影響 v1 資料）
+- osha-106-002-18（SUSPECT_NUMBER：設施規則 a23 vs a24）未人工判定；只統計，不改 gold。
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
 - 條文部分尚未生效（36 條中 17 條只有某項／款／附表列未生效）：目前整條標 NOT_YET_EFFECTIVE＋EFFECTIVE_PARTIAL_SCOPE；要不要細到項／附表列？
@@ -43,6 +41,19 @@
 - （空）
 
 ## 工作階段紀錄（新的寫在最上面）
+### P5 3-4 2026-12-08｜CC-15～CC-18、資料卡定稿、凍結 v1
+- CC-15：test_t3 分層＝（period × 災害類型整數代碼）；缺代碼 → 名稱對應（2 案）。另修 test_t3_60：原本依層輪流取（各類型平均，
+  墜落只 6/60），改為各時期內比例分配（墜落 28/60）；ge2019 30。test_t3_150 與前版重疊 71、test_t3_60 重疊 20。
+- CC-16：concept_min_score 這個鍵沒有程式讀取；實際規則＝版本對齊相似度 ≥ 0.35（同條號指派時 +0.15）；0.35–0.5 只標 NEEDS_REVIEW。
+  a29-5（0.4418）因此連結。test gold 的跨版本 concept 連結 104 組中，鏈上最低分 < 0.5 的 1 組。行為未改，只寫進資料卡與 data.yaml 註解。
+- CC-17：VERSION_TEXT 取代 SUSPECT_VERSION（≥ 6 字只見於非事故日版本；4 字片段、不要求順序；只比對報告檔案年度次年年底前的版本）。
+  t1b：CONSISTENT 3013／3023（99.7%）、SUSPECT_NUMBER 3、VERSION_TEXT 1（taichung-108-002-01）、UNVERIFIABLE 6。
+  新出現的 SUSPECT_NUMBER osha-106-002-18（a23 vs a24）不在 suspect_v3（未人工判定）。
+- CC-18：(c) 跨法規 REFERS_TO 依來源條（項）施行日（CC-9 覆寫）選目標版本，目標也須已施行：103 條邊改連（多為 2026-06 子法 → 職安法@2026-07-01）。
+  (a)(b) 圖譜原本就有項款節點文字與列舉沿用的邊；是 sample_align_check 沒帶出（只查到項層文字、依參照字串分組），已修，refers_check10 補 target_text／continuation_ids。
+- 漏寫「條」（「第25第1.2項」）：32 處；gold_specific +2（osha-104-002-125 設施規則 a292、taichung-108-001-01 營造標準 a18）、gold_basis +6 案。
+- check_progress --deep 的切分互斥原本讀不到 splits_v1.json（巢狀 "splits"）→ 修正並加 t3 前綴檢查。test_leakage 加凍結檢查（雜湊、cases_v1、圖譜禁邊）。
+- scripts/freeze_data.py；leakage-auditor 未跑（使用者裁決：M3 以 test_leakage＋--deep 為準，M6 /lock-final 再審）。
 ### P5 3-3 裁決 2026-12-08｜CC-12～CC-14、核對器三項修正、人工檔
 - CC-12：article_effective_overrides.yaml status: final（產生器 --status；預設沿用現有 status）。條目不變（173／144）。
 - CC-13：data.yaml dedup.manual_same（3 組）＋ same_title_min_jaccard 0.5（同事故日＋正規化案名相同）。合併 26 → 31 組（跨來源 19 → 23）；

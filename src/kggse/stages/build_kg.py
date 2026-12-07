@@ -32,6 +32,7 @@ def build(cfg: dict):
     from ..text_corrections import load_corrections
     from .parse_laws import load_versions
     from .align_versions import law_class_map
+    from ..labels import load_effective_overrides
     interim = ROOT / cfg.get("interim", "data/interim")
     reg = VersionRegistry.load(interim / "versions" / "registry.json")
     versions = load_versions(interim / "laws")
@@ -47,7 +48,8 @@ def build(cfg: dict):
                   scope_start=str(cfg.get("alignment", {}).get("scope_start", "2014-07-03")),
                   context_max_chars=int(kgc.get("context_max_chars", 1800)),
                   table_summary_rows=int(kgc.get("table_summary_rows", 3)), table_summary_chars=int(kgc.get("table_summary_chars", 400)),
-                  range_max_articles=int(kgc.get("range_max_articles", 60)))
+                  range_max_articles=int(kgc.get("range_max_articles", 60)),
+                  effective_overrides=load_effective_overrides(ROOT / "configs" / "article_effective_overrides.yaml"))
     b.build()
     return b
 

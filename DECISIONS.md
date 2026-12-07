@@ -101,4 +101,8 @@
 | CC-12 | ✅ | configs/article_effective_overrides.yaml 定案（status: final）：已套用的 144 筆照用；subpart（26）與 conditional（3）不套用。資料卡寫明「附表、款、目層級與依事業規模分段施行的條款未納入版本判定」（2026-12-08） |
 | CC-13 | ✅ | dedup_review 3 組皆「同一事故」（osha-104-002-162＝taichung-104-007-01、osha-107-003-05＝taichung-107-006-01、osha-103-001-02＝osha-103-002-133），寫入 data.yaml dedup.manual_same。新增自動規則：同 event_date＋正規化後案名相同＋Jaccard ≥ 0.5 → 直接合併；dedup_review 只列不符合此規則的配對（2026-12-08） |
 | CC-14 | ✅ | val＝2017（約 20%）接受；移除 VAL_FRAC_OUTSIDE_RANGE 警告（data.yaml split_rule.val_accepted），資料卡寫明實際比例（2026-12-08） |
+| CC-15 | ✅ | test_t3 分層改用正規化後的災害類型整數代碼（缺代碼 → 名稱的正規化對應；仍缺 →「其他」）；seed 不變。實作時另修：test_t3_60（前 60）原本依層輪流取，改為各時期內依類型比例分配（最大餘數法），ge2019 ≥ 30 不變（2026-12-08） |
+| CC-16 | ✅ | align_check10 10/10 同一義務 → concept_min_score 維持 0.5。資料卡寫明抽查只能估計假陽性。實況：concept 連結由版本對齊（相似度 ≥ 0.35，同條號在指派時 +0.15）決定，concept_min_score 鍵沒有程式讀取；a29-5（0.4418）因此仍連結（2026-12-08） |
+| CC-17 | ✅ | 引用核對新增 VERSION_TEXT（句子含有只出現在非事故日版本同條同項款的文字，≥ 6 字），取代 SUSPECT_VERSION，與 SUSPECT_NUMBER 分開計數；只比對報告檔案年度次年年底前已公布的版本。taichung-108-002-01 歸 VERSION_TEXT。suspect_v3 只報判定，不報精確度（2026-12-08） |
+| CC-18 | ✅ | refers_check10 10/10 正確。跨法規 REFERS_TO 依來源條（項）施行日（CC-9 覆寫）選目標版本，目標版本也須已施行（103 條邊改連）。項款目標文字與列舉沿用的後續項款原已在圖譜中（抽查檔沒帶出，已補）。另：引用偵測接受漏寫「條」（「第25第1.2項」）（2026-12-08） |
 

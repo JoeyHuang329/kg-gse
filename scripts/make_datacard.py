@@ -40,6 +40,40 @@ def judged_counts(rows, col):
     return c, sum(v for k, v in c.items() if k)
 
 
+def type_names(sp) -> dict[str, str]:
+    """代碼 → 資料中最常見的類型名稱（只供顯示）。"""
+    c = collections.defaultdict(collections.Counter)
+    for xs in sp.values():
+        for x in xs:
+            if x.get("accident_code") not in (None, ""):
+                c[str(int(x["accident_code"]))][x.get("accident_type") or ""] += 1
+    return {k: v.most_common(1)[0][0] for k, v in c.items()}
+
+
+def concept_rule_lines(sp, train_c) -> list[str]:
+    """CC-16：concept 的實際連結規則，以及 test gold 中依賴低分（< 0.5）對齊步的跨版本連結數。"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("sac", ROOT / "scripts" / "sample_align_check.py")
+    sac = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sac)
+    nxt = sac.alignment_chain()
+    tr = collections.defaultdict(collections.Counter)
+    for x in sp["train"]:
+        for a in x["gold_specific"]:
+            if x["concepts"].get(a):
+                tr[x["concepts"][a]][a] += 1
+    pairs = {(tr[c].most_common(1)[0][0], a) for x in sp["test"] for a in x["gold_specific"]
+             for c in [x["concepts"].get(a)] if c in train_c and a not in tr[c]}
+    scores = [sac.chain(nxt, o, n)[0] for o, n in pairs]
+    low = sum(1 for s in scores if s is not None and s < 0.5)
+    return ["- **concept 的實際連結規則（CC-16）**：相鄰版本的條文以字元 2–3-gram TF-IDF 餘弦相似度做一對一指派（匈牙利演算法；"
+            "同條號在指派時加 0.15，只影響「誰配誰」），配對的原始相似度 ≥ 0.35 就沿用同一 concept_id；0.35–0.5 只標 NEEDS_REVIEW，"
+            "不切斷 concept。data.yaml 的 concept_min_score＝0.5 沒有被程式使用（V-07 的 0.5／0.7 是抽查後的決策門檻）。"
+            "例：設施規則 a29-5（2014→2020，0.4418）同條號、相似度 ≥ 0.35 → 同一 concept；人工判定為同一義務。",
+            f"- test gold 的跨版本 concept 連結（train 最常見的條 ID → test 的不同版本 ID）{len(pairs)} 組，其中對齊鏈上最低分 < 0.5 的 {low} 組。",
+            "- 版本對齊抽查只抽「內容有變」的組，只能估計假陽性（把不同義務連成同一 concept），無法估計假陰性（同一義務沒連上）。", ""]
+
+
 def main() -> int:
     import yaml
     ls = json.loads((CASES / "label_stats.json").read_text(encoding="utf-8"))
@@ -48,7 +82,7 @@ def main() -> int:
     ovr = yaml.safe_load((ROOT / "configs" / "article_effective_overrides.yaml").read_text(encoding="utf-8"))
     excl = collections.Counter(json.loads(l).get("reason") for l in (CASES / "cases_excluded.jsonl").read_text(encoding="utf-8").splitlines() if l.strip())
     sp = {s: load_split(s) for s in SPLITS}
-    L = ["# DATA_CARD v1（草稿：凍結前由 scripts/make_datacard.py 產生）", "",
+    L = ["# DATA_CARD v1（scripts/make_datacard.py 產生；凍結於 data-v1）", "",
          "只含統計與規則；原文、人名與人工判定內容在 data/interim（不進 git，V-14）。", ""]
 
     # 1. 來源與納入
@@ -83,7 +117,18 @@ def main() -> int:
           + ("；略高於上限，CC-14 接受" if acc else "") + f"）；train＝其前。val 依單位以 seed {b['seed']} 對半分 val_tune／calib。", ""]
     L += table(["split", "osha le2018", "taichung le2018", "taichung ge2019", "合計"], rows) + [""]
     t3 = b["t3"]
-    L += [f"- test_t3_150：依（period × accident_type）比例分層；test_t3_60＝其前 60，ge2019 {t3['ge2019_in_first']} 案（規則 ≥ {cfg['split_rule']['test_t3']['min_ge2019_in_first']}）。",
+    names = type_names(sp)
+    comp = collections.Counter()
+    for k, v in t3.get("strata_first60", {}).items():
+        per, code = k.split("|")
+        comp[(per, code)] += v
+    codes = sorted({c for _, c in comp}, key=lambda c: (-sum(comp[(p, c)] for p in ("ge2019", "le2018")), c))
+    L += [f"- test_t3_150：依（period × 災害類型代碼）比例分層（CC-15：代碼為整數；缺代碼 → 名稱對應 {t3.get('stratum_source', {}).get('name_map', 0)} 案；"
+          f"仍缺 →「其他」{t3.get('stratum_source', {}).get('其他', 0)} 案）。test_t3_60＝其前 60：各時期內再依類型比例分配；"
+          f"ge2019 {t3['ge2019_in_first']} 案（規則 ≥ {cfg['split_rule']['test_t3']['min_ge2019_in_first']}）。", "", "test_t3_60 的組成：", ""]
+    L += table(["代碼", "類型", "le2018", "ge2019", "合計"],
+               [[c, names.get(c, ""), comp[("le2018", c)], comp[("ge2019", c)], comp[("le2018", c)] + comp[("ge2019", c)]] for c in codes]) + [""]
+    L += [
           f"- test 對 train 的 X_main 5-gram Jaccard：最大 {sr['test_vs_train_max_jaccard']['max']}、p95 {sr['test_vs_train_max_jaccard']['p95']}；≥ 0.5 者 {sr['test_vs_train_max_jaccard']['n_ge_0.5']}。", ""]
 
     # 4. 標籤
@@ -116,7 +161,8 @@ def main() -> int:
     L += ["## 6. 跨版本：test gold 與 train 的 concept（V-09）", "",
           f"- test gold 條次 {len(te)}：concept 在 train 出現過 {pct(seen, len(te))}；其中條 ID（版本）與 train 不同 {diff_id}；"
           f"concept 未在 train 出現 {len(te) - seen - nocon}；無 concept（新版才有、無法對應）{nocon}。",
-          f"- concept 門檻 concept_min_score＝{cfg['concept_min_score']}（V-07：版本對齊抽查錯 ≥ 3 組 → 0.7）。", ""]
+          ]
+    L += concept_rule_lines(sp, train_c)
 
     # 7. 人工核對
     r50 = read_rows(CIT / "review50.csv")
@@ -129,21 +175,30 @@ def main() -> int:
           "此為推論，未重新人工核對）。錯誤類型：" + "、".join(f"{k} {v}" for k, v in collections.Counter(r.get('error_type') for r in r50 if r.get('error_type')).items()) + "。"]
     v3 = read_rows(CIT / "suspect_v3.csv")
     cv3, nj = judged_counts(v3, "判定")
-    L.append(f"- 引用核對 SUSPECT（suspect_v3，3-3 修正後產生，共 {len(v3)} 筆）：" +
+    L.append(f"- 引用核對 SUSPECT（suspect_v3，3-3 修正後產生，共 {len(v3)} 筆；只報判定，不報精確度——樣本太小，且 "
+             f"{sum(1 for r in v3 if r.get('in_v2_superseded') == 'y')} 筆的配對也在修正依據 suspect20_v2）：" +
              ("、".join(f"{k} {v}" for k, v in cv3.items() if k) if nj else "待填") +
-             f"。其中 {sum(1 for r in v3 if r.get('in_v2_superseded') == 'y')} 筆的配對也在 suspect20_v2（修正依據），估計精確度時另列。")
+             "。判定為「配對錯誤」的 osha-107-003-161 是報告漏寫「條」（「第25第1.2項」）造成句子跨過括號，已修正，重跑後為 CONSISTENT；"
+             "判「不一致」的 taichung-108-002-01 重跑後歸入 VERSION_TEXT（CC-17）。")
     L.append("- suspect20_dev 與 suspect20_v2_superseded 是開發樣本（核對器依它們修改），不用來估計核對器精確度。")
     al = read_rows(KG / "align_check10.csv")
     ca, na = judged_counts(al, "同一義務？")
-    L.append(f"- 版本對齊抽查 align_check10（內容有變的組，{len(al)} 組）：" + ("、".join(f"{k} {v}" for k, v in ca.items() if k) if na else "待填") + "。")
+    L.append(f"- 版本對齊抽查 align_check10（內容有變的組，{len(al)} 組）：" + ("、".join(f"{k} {v}" for k, v in ca.items() if k) if na else "待填") +
+             f" → concept_min_score 維持 {cfg['concept_min_score']}（CC-16；V-07：錯 ≥ 3 組才改 0.7）。")
     rf = read_rows(KG / "refers_check10.csv")
     cr, nr = judged_counts(rf, "正確？")
-    L.append(f"- REFERS_TO 抽查 refers_check10（{len(rf)} 組）：" + ("、".join(f"{k} {v}" for k, v in cr.items() if k) if nr else "待填") + "。")
+    L.append(f"- REFERS_TO 抽查 refers_check10（{len(rf)} 組）：" + ("、".join(f"{k} {v}" for k, v in cr.items() if k) if nr else "待填") +
+             "。抽查後修正（CC-18）：跨法規參照改依來源條（項）的施行日（CC-9 覆寫）選目標版本，目標版本也須已施行"
+             "（例：施行細則@2026-06-26 自 2026-07-01 施行 → 職安法@2026-07-01）；項款目標的文字與列舉沿用的後續項款原本就在圖譜中，"
+             "只是抽查檔沒帶出，已補。")
     L.append("")
 
     # 8. 引用核對分布
     t1b = (ROOT / "results" / "tables" / "t1b_citation_verify.md").read_text(encoding="utf-8").splitlines()
     L += ["## 8. 引用核對分布（V-02；表 1b）", ""] + [l for l in t1b if l.startswith("|")] + [""]
+    L += ["- VERSION_TEXT（CC-17，取代 SUSPECT_VERSION）：句子含有只出現在非事故日版本（同條同項款）的文字（≥ 6 字，以 4 字片段計，不要求順序）；"
+          "只比對報告檔案年度次年年底前已公布的版本。SUSPECT 與 VERSION_TEXT 只統計，不修改 gold。",
+          "- 引用偵測接受漏寫「條」的寫法（「第25第1.2項」→ 第 25 條第 1、2 項）：資料中 32 處，新增 gold_specific 2 條、gold_basis 6 案。", ""]
 
     # 9. 限制
     L += ["## 9. 已知限制", "",
