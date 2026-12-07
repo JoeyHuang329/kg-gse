@@ -1,16 +1,20 @@
 # PROGRESS（每個工作階段結束前由 Claude 更新；/handoff 會自動整理）
 
 ## 現在
-- 階段：R2（P2）完成，待人工抽查與隊友確認對齊；R1 的 10 條對照已由使用者認可（2026-11-29）
+- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅（R1/R2 產物沿用；check_progress --deep 2026-12-07）；下一個：M3
 - 資料版本：無（data/interim/{laws,appendix,versions,alignment,kg} 可重建）
-- 最後一次全綠測試：2026-11-29，129 passed
+- 最後一次全綠測試：2026-12-07，129 passed
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
+- 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-1. 使用者勾選 `data/interim/kg/spot_refers_to_20.md`、`spot_defines_20.md`、`spot_formula_5.md`（另 `spot_refers_new_12.md` 選看）→ 正確率寫進資料卡。
-2. 隊友確認 `data/interim/alignment/alignment_review.md`（197 列＋款別一節）→ 交回後修正對齊、重跑 build_kg。
-3. 使用者／隊友填 `data/interim/versions/enactment_history_template.csv`（沿革）與 manifest → 重跑：parse_laws --force → build_registry → align_versions → build_kg → spot_checks。
-4. 進入 R3（P3：案件切分、引用解析）。
+1. `/phase M3`：FORMAT_A 彙編 15 檔（osha/ 103–107 年，inventory 估約 1,287 案；事故日 ≥ 2014-07-03 後會再少一些）。
+   注意：FORMAT_A 只到 107 年，時間切分的 test 會落在 106–107 年；108/109 為 FORMAT_B（各約 30 案）、pacs/ 10 檔 115 年單案（格式 UNKNOWN）。
+2. （選）臺中市單案報告補近年案件（docs/plans/60 §2.1）。
+3. 公開重現用 manifest：12/11 繳交後再整理；自動填草稿在 `data/interim/laws/manifest_laws_autofill.csv`（321 列；職安法 3 版無表頭日期→由 configs/version_overrides.yaml 決定，R4-10）。
+4. （MVS 下非必要）spot_refers_to_20 等抽查勾選；M2 驗收「REFERS_TO 抽 10 條」可直接取 spot_refers_to_20 的前 10 條。
+
+## 待使用者確認（MVS 下可延後，不擋 M3）
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
 - 條文部分尚未生效（36 條中 17 條只有某項／款／附表列未生效）：目前整條標 NOT_YET_EFFECTIVE＋EFFECTIVE_PARTIAL_SCOPE；要不要細到項／附表列？
@@ -21,6 +25,7 @@
 - 舊名「勞工安全衛生法」的引用 2 筆未自動連（OLD_NAME_RENUMBER_CHECK）。
 
 ## 已知問題／技術債
+- check_progress 的 M3「引用解析人工核對（50 筆）」目前誤配到 alignment/alignment_review.md（樣式太寬）；M3 產生 review50.csv 時再收窄樣式。
 - 歷史法規「所有條文」版面（COLUMNS，72 檔）內文無項號：項切分用行寬啟發式（旗標 PARA_SPLIT_HEURISTIC），交叉檢查一致率 99.8%（3977 條），項末行剛好滿行時會漏切（約 5%，見 format_notes.md §7）。
 - SCANNED 附表 33 個（機械設備器具安全標準 20、異常氣壓 11 等），未 OCR；other 仍 21 個（多為掃描檔）。
 - 17 條有 PDF「因條文排版無法完整呈現內容」提示（LAYOUT_NOTICE），公式／表格需人工對照。
@@ -33,6 +38,11 @@
 - （空）
 
 ## 工作階段紀錄（新的寫在最上面）
+### M1 2026-12-07 晚｜MVS 起步
+- 完成：還原被 zip 覆蓋的 src/tests/configs/PROGRESS/README/docs/context 01、02 至 HEAD；DECISIONS 合併；刪根目錄舊版 check_progress.py；
+  `data/interim/laws/manifest_laws_autofill.csv`（amended_on＝表頭日期、effective_from 空、EFFECTIVE_DATE_ASSUMED）。
+- 驗收：129 passed；check_progress --deep：M1 ✅ M2 ✅，身分證格式字串 ✅；133 版本 JSON 存在。5 條人工對照略過（R1 的 10 條對照已於 2026-11-29 認可）。
+- 報告：FORMAT_A 15 檔（osha/ 103–107 年，n_cases_guess 合計約 1,287）→ M3 可進行。
 ### R2 2026-11-29｜P2
 - 完成：VersionRegistry（manifest > configs/version_overrides.yaml > 表頭施行日 > 修正日；NOT_YET_EFFECTIVE 條文 36）；71 組相鄰版本對齊（concept 2951；人工確認 197 列）；legal_nodes 44,415／legal_edges 80,692；母法款別 3 版×14 款（逐字對過 PDF）；aliases.json 74 筆（citations.py 改載入）；text_corrections（R4-14）。
 - 複核後追加修正：參照範圍展開、承接裸項款、相對參照細到款、公式變數歸屬到式層級。
