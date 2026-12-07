@@ -3,14 +3,13 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅（R1/R2 產物沿用；check_progress --deep 2026-12-07）；下一個：M3
 - 資料版本：無（data/interim/{laws,appendix,versions,alignment,kg} 可重建）
-- 最後一次全綠測試：2026-12-08，307 passed（P3 3-1c 後）
+- 最後一次全綠測試：2026-12-08，323 passed, 2 skipped（P3 3-1d 後）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
 0. **P0 批次二之二**：citations（只從對策＋原因分析抽）、labels 四層＋concept_id、引用核對、去重（CC-3）、切分、check_progress M3 項目。3-1 已完成（cases_raw.jsonl 1,402 案）。
-   你的人工：`data/interim/cases/name_scan.csv`（135 筆；先看 SUSPECT_NOT_MASKED 18 筆，約 15 個真實全名，例：江玉枝、鄭世益；
-   確認為姓名者在 confirmed? 填 y → 重跑 parse_cases 會全面遮蔽並保留勾選；test_leakage 檢查 processed）。
+   你的人工：`data/interim/cases/name_mask_sample20.csv`（自動遮蔽的 20 筆前後文抽查）；name_scan.csv 剩 2 筆（石採取，非人名）。
    3-2 注意：臺中市有「第11之1條」寫法（之在條前），citations 需支援。
 1. `/phase M3`：FORMAT_A 彙編 15 檔（osha/ 103–107 年，inventory 估約 1,287 案；事故日 ≥ 2014-07-03 後會再少一些）。
    注意：FORMAT_A 只到 107 年，時間切分的 test 會落在 106–107 年；108/109 為 FORMAT_B（各約 30 案）、pacs/ 10 檔 115 年單案（格式 UNKNOWN）。
@@ -46,6 +45,13 @@
 - （空）
 
 ## 工作階段紀錄（新的寫在最上面）
+### P3 3-1d 2026-12-08｜人名遮蔽定案、commit 規則
+- CLAUDE.md「工作方式」：commit 前 pytest exit code 必須為 0，不得事後 amend 補救；回報附 pytest 最後一行。
+- 人名規則（CC-7）：(0) 角色詞＋2–4 字＋陳述動詞、姓名(下稱X員)；(a) 角色詞＋姓氏開頭 3 字＋[、及與和於在之等,。(]／稱；(a2) 目擊者／證人＋3 字不限結尾；
+  (b) 列舉相鄰項；(c) 停用詞（綜合、血、鉀、金屬、施以、器材字、傷害字…）；(d) 單姓＋員／罹災者／君保留。整案文字一起判定、所有欄位同名遮蔽。
+  人工決定持久檔 data/interim/cases/name_decisions.csv（y 13、n 4；舊 name_scan 的 confirmed? 自動併入）。
+- 結果：遮蔽 23 個姓名（17 案；收錄案件中 14 案）；使用者指出的 16 個姓名全部不在 cases_raw；name_scan 剩 2 筆（石採取）；name_mask_sample20.csv。
+- 抽查自己發現的誤判並修正：陳梯面、高體溫、陳致死。323 passed, 2 skipped。
 ### P3 3-1c 2026-12-08｜對策段落變體、人名遮蔽、欄位抽取率（臺中市 sample10 核對結果）
 - 段落標題：編號可省略（省略時須行首＋冒號）、編號一律不限一～十（原文常誤編：「五、行業種類」「八、災害防止對策」「九、媒介物」）、標題後容許「（分類號碼）」；
   變體取自全部 PDF 的實際寫法：行業行類、職災類型、災害媒介物、罹災情況、災害災害／災敗防止對策、對筞、防治對策、依勞工法令應辦理事項、災害示意圖、現場示意或照片。

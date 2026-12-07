@@ -365,14 +365,24 @@ def split_cases(text: str, source: str, fmt: str | None = None, publisher: str |
     return out
 
 
-# ---------------- 人名遮蔽（3-1c）----------------
-# 「目擊者林泳龍稱述」→「目擊者○○○稱述」。只在「角色詞＋2–4 個中文字（不含遮蔽符號）＋陳述動詞」時遮蔽；
-# 中間字串含角色／職稱／代稱時不視為人名（例：「據現場勞工稱」「依據雇主表示」「據甲君稱」）。
+# ---------------- 人名遮蔽（3-1c、3-1d；V-14、R4-7、CC-7）----------------
+# 規則（不逐筆人工確認；使用者抽查 name_mask_sample20.csv）：
+#  (0) 角色詞＋2–4 字＋陳述動詞（「目擊者林泳龍稱述」）；「姓名(下稱X員)」且 X＝姓。
+#  (a) 角色詞＋**3 字**（常見姓氏開頭）＋[、及與和於在之等,。(]或「稱」（「目擊者謝智政於」「員工江玉枝及」）。
+#  (b) 列舉句型：已判定姓名的相鄰項（以、及與和分隔）若同樣是「姓氏＋2 字」→ 一併遮蔽（「江玉枝及何逸晨」）。
+#  (c) 停用詞排除誤判（醫院名「…綜合」、醫學名詞、「施以」「金屬」等常見詞首、親屬與職稱）。
+#  (d) 單姓＋員／罹災者／君（「劉員」「呂罹災者」「甲君」）是原報告已去識別的寫法，保留。
+#  另：name_decisions.csv 的 y（確認是人名）一律遮蔽、n（誤判）一律不遮蔽。
 NAME_PRE = r"目擊者|證人|依據|據|勞工|罹災者|雇主|負責人|員工"
 NAME_POST = r"稱述|稱|表示|說|指出|[(（]\s*下稱"
 NAME_RE = re.compile(rf"(?P<pre>{NAME_PRE})(?P<name>[\u4e00-\u9fff]{{2,4}}?)(?P<post>{NAME_POST})")
-# 「邱鴻明(下稱邱員)」：前面沒有角色詞，但括號內代稱的姓與前面 2–3 字的第一字相同
 ALIAS_RE = re.compile(r"(?P<pre>)(?P<name>[\u4e00-\u9fff]{2,3})(?P<post>[(（]\s*下稱\s*(?P<s>[\u4e00-\u9fff])[員君])")
+ROLE_A = r"勞工|員工|罹災者|目擊者|證人|技術員|雇主|負責人|工地主任|領班|司機"
+RULE_A_RE = re.compile(rf"(?P<pre>{ROLE_A})(?P<name>[\u4e00-\u9fff]{{3}})(?P<post>[、及與和於在之等,，。.(（]|稱)")
+# (a2) 目擊者／證人＋姓氏開頭 3 字：不要求結尾字元（「與目擊者謝智政相對位置」）
+RULE_A2_RE = re.compile(r"(?P<pre>目擊者|證人)(?P<name>[\u4e00-\u9fff]{3})(?P<post>)")
+ENUM_SEP = "、及與和"
+ENUM_END = "、及與和於在之等,，。.(（稱共兩二三四"
 # 常見姓氏（含複姓）：人名的第一個字必須是姓，以排除「妹妹」「屋主」「跟我」等誤判
 SURNAMES = set("陳林黃張李王吳劉蔡楊許鄭謝洪郭邱曾廖賴徐周葉蘇莊呂江何蕭羅高潘簡朱鍾游彭詹胡施沈余盧梁趙顏柯翁魏孫戴范方宋"
                "鄧杜傅侯曹薛丁卓阮馬董温唐藍石蔣古紀姚連馮歐程湯黃田康姜白汪鄒尤巫鐘黎涂龔嚴韓袁金童陸夏柳凃邵錢伍倪溫于譚"
@@ -382,63 +392,118 @@ NAME_STOP = re.compile(
     r"勞工|雇主|現場|公司|罹災|目擊|同事|工地|主任|經理|廠長|領班|負責|人員|師傅|員工|證人|家屬|司機|監工|工頭|老闆|主管|"
     r"所僱|承攬|業主|屋主|股份|企業|工程|單位|事業|作業|當日|當時|事後|事發|調查|資料|了解|瞭解|訪談|陳述|說明|檢查|機構|"
     r"醫院|警方|消防|筆錄|口述|轉述|描述|照片|配偶|妹妹|姊姊|姐姐|哥哥|弟弟|太太|丈夫|兒子|女兒|家人|親屬|突然|準備|"
-    r"[員君者等及與之於在向對亦均皆曾已即再又則並另稱跟我你他她們其該本所]|^[甲乙丙丁戊己庚辛壬癸]")
+    r"綜合|診所|血|鉀|鈉|酸|氧|毒|症|壓|金屬|施以|施工|連繫|連續|高溫|高度|高架|高壓|周知|石油|馬達|技術|機械|設備|"
+    r"[板型處器膏灰軸材料管箱盒桿網梯繩索鋼鐵銅鋁窗牆樑柱漆油粉液罐槽閥泵輪齒螺釘栓]|速度|敏感|體|脫水|休克|死|傷|亡|昏|跌|墜|夾|撞|"
+    r"[員君者等及與之於在向對亦均皆曾已即再又則並另稱跟我你他她們其該本所和]|^[甲乙丙丁戊己庚辛壬癸]")
+NAME_YES: set[str] = set()     # name_decisions.csv：y
+NAME_NO: set[str] = set()      # name_decisions.csv：n
+
+
+def use_name_decisions(yes=(), no=()) -> None:
+    global NAME_YES, NAME_NO
+    NAME_YES, NAME_NO = set(yes), set(no)
 
 
 def _is_name(name: str) -> bool:
-    if NAME_STOP.search(name):
+    if name in NAME_YES:
+        return True
+    if name in NAME_NO or NAME_STOP.search(name):
         return False
     return name[0] in SURNAMES or name.startswith(COMPOUND_SURNAMES)
 
 
-def _name_matches(text: str):
+def _rule_matches(text: str):
+    """(0)＋(a) 的候選（含不通過 _is_name 者，供掃描）。yield (rule, match)。"""
     for m in NAME_RE.finditer(text or ""):
-        yield m
+        yield "R0", m
     for m in ALIAS_RE.finditer(text or ""):
         if m.group("name")[0] == m.group("s"):
-            yield m
+            yield "R0_ALIAS", m
+    for m in RULE_A_RE.finditer(text or ""):
+        yield "A", m
+    for m in RULE_A2_RE.finditer(text or ""):
+        yield "A2", m
 
 
-def mask_names(text: str) -> tuple[str, list[str]]:
-    """回傳（遮蔽後文字、被遮蔽的姓名清單）。規則：角色詞＋2–4 字（姓氏開頭、不含遮蔽符號與停用詞）＋陳述動詞；
-    或「姓名(下稱X員)」且 X 與姓名首字相同。"""
-    t, found = text or "", []
-    spans = sorted({(m.start("name"), m.end("name"), m.group("name")) for m in _name_matches(t) if _is_name(m.group("name"))},
-                   reverse=True)
-    for a, b, name in spans:
-        t = t[:a] + "○○○" + t[b:]
-        found.append(name)
-    return t, found[::-1]
+def _enum_neighbors(text: str, names: set[str]) -> set[str]:
+    """(b) 列舉句型：已知姓名左右以、及與和相連的「姓氏＋2 字」項目。重複到不再增加。"""
+    found, grew = set(), True
+    known = set(names)
+    while grew:
+        grew = False
+        for n in list(known):
+            for m in re.finditer(re.escape(n), text):
+                a, b = m.start(), m.end()
+                # 右鄰：n、XYZ（後接列舉結尾字元）
+                if b < len(text) and text[b] in ENUM_SEP:
+                    cand = text[b + 1:b + 4]
+                    nxt = text[b + 4:b + 5]
+                    if len(cand) == 3 and (not nxt or nxt in ENUM_END) and _is_name(cand) and cand not in known:
+                        known.add(cand); found.add(cand); grew = True
+                # 左鄰：XYZ、n
+                if a >= 4 and text[a - 1] in ENUM_SEP:
+                    cand = text[a - 4:a - 1]
+                    if _is_name(cand) and cand not in known:
+                        known.add(cand); found.add(cand); grew = True
+    return found
+
+
+def find_names(text: str) -> list[str]:
+    """依 (0)(a)(b) 與 name_decisions 判定的姓名（去重、依出現順序）。"""
+    t = text or ""
+    out: list[str] = []
+    for _, m in _rule_matches(t):
+        n = m.group("name")
+        if _is_name(n) and n not in out:
+            out.append(n)
+    for n in sorted(NAME_YES):
+        if n in t and n not in out:
+            out.append(n)
+    for n in sorted(_enum_neighbors(t, set(out))):
+        if n not in out:
+            out.append(n)
+    # 「證人張三表示」：a2 會多抓「張三表」→ 若某候選以另一個較短候選開頭，丟掉較長者
+    out = [n for n in out if not any(o != n and n.startswith(o) for o in out)]
+    return sorted(out, key=lambda n: t.find(n))
 
 
 def mask_known_names(text: str, names) -> str:
-    """同一案件中已偵測到的姓名，其他位置（不符合規則的句型）也一併遮蔽。"""
+    """把指定姓名在文字中的所有位置換成 ○○○（同案其他句型中的同名也遮蔽）。"""
     for n in sorted(set(names), key=len, reverse=True):
         text = (text or "").replace(n, "○○○")
     return text
 
 
-# 寬鬆掃描（只列出、不遮蔽）：角色詞＋姓氏開頭的 2–3 字＋連接詞／動作（「員工江玉枝及何逸晨於…」）
-SUSPECT_RE = re.compile(r"(?:員工|勞工|罹災者|工人|司機|負責人|及|與|、)(?P<name>[\u4e00-\u9fff]{3})(?=及|與|、|於|在|從事|等[人2-9])")
-SUSPECT_STOP = re.compile(r"施|連|高|周|石|馬|戴|白|毛|工|架|度|續|溫|接|油|速|型|處|軸|採|取|器|帶|機|料|物|業|場|作|設|備|安|全|衛|生|教|育|訓|練|線|電|車")
+def mask_names(text: str) -> tuple[str, list[str]]:
+    """回傳（遮蔽後文字、被遮蔽的姓名清單）。"""
+    names = find_names(text)
+    return mask_known_names(text, names), names
 
 
-def scan_names(text: str, width: int = 14) -> list[dict]:
-    """疑似人名的前後文（含被規則略過者），供人工抽看；ctx ≤ 40 字。"""
-    out = []
-    for m in _name_matches(text):
-        name = m.group("name")
-        ctx = text[max(0, m.start() - width): m.end() + width][:40]
-        act = "MASKED" if _is_name(name) else ("SKIP_STOPWORD" if NAME_STOP.search(name) else "SKIP_NOT_SURNAME")
-        out.append({"name": name, "action": act, "ctx": ctx})
-    seen = {r["name"] for r in out}
+# 寬鬆掃描（只列出、不遮蔽）：角色詞／列舉分隔＋姓氏開頭 3 字＋列舉結尾，且未被 (0)(a)(b)(c) 處理者
+SUSPECT_RE = re.compile(r"(?:員工|勞工|罹災者|工人|司機|負責人|技術員|領班|及|與|和|、)(?P<name>[\u4e00-\u9fff]{3})(?=[、及與和於在等,，。]|從事|稱)")
+
+
+def scan_names(text: str, handled=(), width: int = 14) -> list[dict]:
+    """規則都沒處理到的疑似人名（姓氏開頭、非停用詞、非 n、不在 handled）；ctx ≤ 40 字。"""
+    out, seen = [], set(handled)
     for m in SUSPECT_RE.finditer(text or ""):
         name = m.group("name")
-        if name in seen or not _is_name(name) or SUSPECT_STOP.search(name[1:]):
+        if name in seen or name in NAME_NO or not _is_name(name):
             continue
         seen.add(name)
         out.append({"name": name, "action": "SUSPECT_NOT_MASKED",
                     "ctx": text[max(0, m.start() - width): m.end() + width][:40]})
+    return out
+
+
+def name_contexts(text: str, names, width: int = 14) -> list[dict]:
+    """已遮蔽姓名在原文中的前後文（抽查用；姓名以【】標示）。"""
+    out = []
+    for n in names:
+        for m in re.finditer(re.escape(n), text or ""):
+            ctx = text[max(0, m.start() - width): m.start()] + "【" + n + "】" + text[m.end(): m.end() + width]
+            out.append({"name": n, "ctx": ctx[:44]})
     return out
 
 

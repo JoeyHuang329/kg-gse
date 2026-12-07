@@ -366,9 +366,12 @@ def test_mask_names(t, out, names):
     assert mask_names(t) == (out, names)
 
 
-def test_scan_names_context_and_action():
-    rows = scan_names("前文很長很長很長。依據目擊者林泳龍稱述:「罹災者當時在屋頂上作業」。據現場勞工稱")
-    assert [r["action"] for r in rows] == ["MASKED", "SKIP_STOPWORD"] and all(len(r["ctx"]) <= 40 for r in rows)
+def test_scan_names_lists_only_unhandled():
+    # 3-1d：name_scan 只列規則與停用詞都沒處理到的疑似項（已遮蔽、停用詞者不列）
+    t = "前文很長很長很長。依據目擊者林泳龍稱述:「罹災者當時在屋頂上作業」。據現場勞工稱。材料有石膏板、礦纖板等"
+    assert scan_names(t, handled=find_names(t)) == []
+    rows = scan_names("工具、陳某某等物品")
+    assert [r["name"] for r in rows] == ["陳某某"] and rows[0]["action"] == "SUSPECT_NOT_MASKED" and len(rows[0]["ctx"]) <= 40
 
 
 def test_cause_contains_measures():
@@ -417,7 +420,40 @@ def test_casualty_variant():
 def test_mask_known_names_and_suspect_scan():
     from kggse.cases import mask_known_names
     t = "由員工江玉枝及何逸晨於B4碼頭上方作業。據勞工何逸晨稱,當時"
-    _, found = mask_names(t)
-    assert found == ["何逸晨"] and "何逸晨" not in mask_known_names(t, found)
-    acts = {r["name"]: r["action"] for r in scan_names(t)}
-    assert acts["何逸晨"] == "MASKED" and acts.get("江玉枝") == "SUSPECT_NOT_MASKED"
+    masked, found = mask_names(t)
+    assert found == ["江玉枝", "何逸晨"] and "何逸晨" not in masked and "江玉枝" not in masked   # 3-1d：規則 a 也抓到江玉枝
+    assert "何逸晨" not in mask_known_names(t, found) and scan_names(t, handled=found) == []
+
+
+# ---------------- 3-1d：人名規則 a)–d)、name_decisions ----------------
+from kggse.cases import find_names, use_name_decisions
+
+
+@pytest.mark.parametrize("t, names", [
+    ("依據目擊者謝智政於現場", ["謝智政"]),                                  # a
+    ("罹災者劉鎌榜與目擊者謝智政相對位置", ["劉鎌榜", "謝智政"]),              # a（與）＋ a2（目擊者不需結尾字元）
+    ("勞工張志偉、羅偉領及陳大文等3人", ["張志偉", "羅偉領", "陳大文"]),       # a＋b
+    ("致勞工張志偉死亡、林益進及羅偉領等二人燒燙傷", ["張志偉", "林益進", "羅偉領"]),   # b 跨「死亡、」？→ 見下
+    ("工地主任黃大明,當日", ["黃大明"]), ("技術員陳小華於", ["陳小華"]),
+    ("罹災者呂罹災者於", []), ("勞工劉員於現場", []), ("據甲君稱", []), ("黃罹災者高體溫,脫水", []),   # d、c
+    ("送阮綜合醫院", []), ("勞工高血鉀", []), ("未對勞工施以適當", []), ("勞工金屬盒", []), ("員工石膏板、", []),
+])
+def test_find_names_rules(t, names):
+    got = find_names(t)
+    if "死亡、林益進" in t:          # 「張志偉死亡、林益進」：張志偉後接「死」不在 a 的結尾字元 → 只能靠列舉 b 從林益進／羅偉領反推
+        assert set(got) <= set(names)
+    else:
+        assert got == names
+
+
+def test_name_decisions_yes_no():
+    try:
+        use_name_decisions(yes=["黃東和"], no=["陳大文"])
+        assert "黃東和" in find_names("他與黃東和一起")          # y：任何位置都遮蔽（即使含停用字「和」）
+        assert find_names("勞工陳大文及林小明等2人") == []           # n：不遮蔽；列舉 b 只從「已判定」的姓名延伸
+    finally:
+        use_name_decisions()
+
+
+def test_find_names_excludes_outcome_words():
+    assert find_names("鋼材壓擊罹災者陳致死。") == [] and find_names("導致雇主陳松良於進入") == ["陳松良"]

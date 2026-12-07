@@ -55,6 +55,8 @@ MVS 的主張限定在「條文引用層面」（V-04）：輸出＝條（主）
 ## 工作方式
 - 先在 plan mode 提計畫（列出要改的檔案與驗收方式），使用者同意後再改。
 - 每完成一個可驗收的小步驟：跑測試 → 更新 `PROGRESS.md` → `git commit`（訊息以 `P<階段>: ` 開頭）。
+- **commit 前必須執行 `python -m pytest -q`，exit code 不是 0 就不准 commit**；也不准事後用 amend 補救當作沒事（失敗要照實回報）。
+  回報時附上 pytest 的最後一行（例：`307 passed, 1 skipped in 114.83s`）。
 - 大量輸出（PDF 文字、表格、log）寫到檔案，只在對話中顯示摘要與前幾行。
 - 長時間計算（訓練、Colab）：寫成可續跑的 CLI，並把要在 Colab 執行的指令寫進 `PROGRESS.md`。
 - 可用的子代理：law-parser, case-curator, geo-modeler, gen-engineer, evaluator, leakage-auditor, report-writer。

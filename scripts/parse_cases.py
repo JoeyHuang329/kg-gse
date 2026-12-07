@@ -19,7 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from kggse.cases import (FORMATS, clean_pages, collect_type_names, detect_format, pdf_pages_raw, period_of,  # noqa: E402
                          split_cases, strip_running_lines, type_tab_agrees, header_title,
-                         mask_names, mask_known_names, scan_names, cause_contains_measures)
+                         find_names, mask_known_names, scan_names, name_contexts, use_name_decisions,
+                         cause_contains_measures)
 from kggse.textnorm import norm_text  # noqa: E402
 
 REPORTS = ROOT / "data" / "raw" / "os_docs" / "reports"
@@ -53,15 +54,26 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
 
     files, kept, excluded, unknown, name_rows = [], [], [], [], []
-    # 使用者在上一版 name_scan.csv 確認為姓名者（confirmed? = y／是）：本次全面遮蔽，並保留勾選
-    YES = {"y", "yes", "是", "1", "v", "✓", "ok"}
-    confirmed: dict[tuple, str] = {}
+    # 人名判定的人工決定（持久檔，不隨 name_scan 重產而消失）：name,decision(y/n),note
+    # 舊版 name_scan.csv 中 confirmed? 欄已填者也併入（y＝人名、n＝誤判）
+    dec_f = OUT / "name_decisions.csv"
+    decisions: dict[str, str] = {}
+    if dec_f.exists():
+        with dec_f.open(encoding="utf-8-sig") as fh:
+            for r in csv.DictReader(fh):
+                if r.get("name") and (r.get("decision") or "").strip().lower() in ("y", "n"):
+                    decisions[r["name"]] = r["decision"].strip().lower()
     if (OUT / "name_scan.csv").exists():
         with (OUT / "name_scan.csv").open(encoding="utf-8-sig") as fh:
             for r in csv.DictReader(fh):
-                if (r.get("confirmed?") or "").strip().lower() in YES:
-                    confirmed[(r["case_id"], r["name"])] = r["confirmed?"]
-    confirmed_names = sorted({n for _, n in confirmed}, key=len, reverse=True)
+                d = (r.get("confirmed?") or "").strip().lower()
+                if d in ("y", "n", "是", "否") and r.get("name"):
+                    decisions.setdefault(r["name"], "y" if d in ("y", "是") else "n")
+    with dec_f.open("w", encoding="utf-8-sig", newline="") as fh:
+        w = csv.writer(fh); w.writerow(["name", "decision"])
+        w.writerows(sorted(decisions.items()))
+    use_name_decisions(yes=[n for n, d in decisions.items() if d == "y"], no=[n for n, d in decisions.items() if d == "n"])
+    mask_ctx = []
     seq = collections.Counter()
     raw = {}   # (pub, Path) → 正規化後的逐頁文字
     for pub in PUBLISHERS:
@@ -109,18 +121,15 @@ def main() -> int:
                 if c.event_date and yr and abs((int(c.event_date[:4]) - 1911) - yr) > 1:
                     c.flags.append("DATE_MISMATCH")
                 cid = f"{pub}-{yr}-{fno:03d}-{c.idx + 1:02d}"
-                # 人名遮蔽：所有文字欄位（title、各段落）；先記錄疑似人名前後文給人工抽看
+                # 人名遮蔽（CC-7）：整案文字一起判定（列舉句型可跨行），再遮蔽所有欄位中的同名
+                whole = "\n".join([c.title] + list(c.fields.values()))
+                masked = find_names(whole)
+                for h in name_contexts(whole, masked):
+                    mask_ctx.append({"case_id": cid, **h})
                 for k, v in list(c.fields.items()) + [("title", c.title)]:
-                    for h in scan_names(v):
-                        name_rows.append({"case_id": cid, "field": k, **h,
-                                          "confirmed?": confirmed.get((cid, h["name"]), "")})
-                masked = []
-                for k, v in list(c.fields.items()):
-                    c.fields[k], m = mask_names(v); masked += m
-                c.title, m = mask_names(c.title); masked += m
-                hit_conf = [n for n in confirmed_names if any(n in v for v in list(c.fields.values()) + [c.title])]
-                masked += hit_conf                                  # 使用者確認過的姓名
-                if masked:                                          # 同案其他位置的同名也遮蔽
+                    for h in scan_names(v, handled=masked):
+                        name_rows.append({"case_id": cid, "field": k, **h, "decision": ""})
+                if masked:
                     for k in list(c.fields):
                         c.fields[k] = mask_known_names(c.fields[k], masked)
                     c.title = mask_known_names(c.title, masked)
@@ -164,8 +173,12 @@ def main() -> int:
                 r["flags"] = sorted(set(r["flags"]) | {"TYPE_CODE_MISMATCH"})
                 code_mm.append((r["case_id"], r["accident_type"], r["accident_code"], mc))
     with (OUT / "name_scan.csv").open("w", encoding="utf-8-sig", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["case_id", "field", "name", "action", "ctx", "confirmed?"])
+        w = csv.DictWriter(f, fieldnames=["case_id", "field", "name", "action", "ctx", "decision"])
         w.writeheader(); w.writerows(name_rows)
+    with (OUT / "name_mask_sample20.csv").open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["case_id", "name", "ctx", "ok?"])
+        w.writeheader()
+        w.writerows({**r, "ok?": ""} for r in random.Random(seed).sample(mask_ctx, min(20, len(mask_ctx))))
 
     with (OUT / "cases_raw.jsonl").open("w", encoding="utf-8") as f:
         for r in kept:
@@ -227,8 +240,9 @@ def main() -> int:
             f"（類型名稱表 {len(type_names)} 個 → type_names.json）",
             f"- 有側欄標籤的收錄案件：{sum(1 for r in kept if r['type_tab'])}；TYPE_TAB_MISMATCH {sum(1 for r in kept if 'TYPE_TAB_MISMATCH' in r['flags'])}",
             f"- 排除 MISSING_COUNTERMEASURES（沒有對策段，無 gold）：{sum(1 for r in excluded if r['reason'] == 'MISSING_COUNTERMEASURES')}",
-            f"- NAME_MASKED：{sum(1 for r in kept if 'NAME_MASKED' in r['flags'])}；name_scan.csv {len(name_rows)} 筆"
-            "（" + "、".join(f"{a} {n}" for a, n in collections.Counter(r["action"] for r in name_rows).most_common()) + "）",
+            f"- 人名遮蔽：{len({(r['case_id'], r['name']) for r in mask_ctx})} 個（案件×姓名）、相異姓名 {len({r['name'] for r in mask_ctx})}、"
+            f"案件 {len({r['case_id'] for r in mask_ctx})}（收錄案件中 NAME_MASKED {sum(1 for r in kept if 'NAME_MASKED' in r['flags'])}）；"
+            f"name_scan.csv 剩 {len(name_rows)} 筆未處理疑似項",
             f"- CAUSE_CONTAINS_MEASURES：{sum(1 for r in kept if 'CAUSE_CONTAINS_MEASURES' in r['flags'])}；TYPE_CODE_MISMATCH：{len(code_mm)}",
             "- 收錄案件旗標：" + "、".join(f"{k} {v}" for k, v in fl.most_common())]
     (OUT / "parse_report.md").write_text("\n".join(rep) + "\n", encoding="utf-8")
