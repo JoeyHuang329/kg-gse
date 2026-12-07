@@ -49,6 +49,18 @@ def pdf_info(p: Path) -> dict:
     return {"pages": len(texts), "chars": len(full), "scanned_guess": len(full) < 30 * max(1, len(texts)), "_text": full}
 
 
+def os_doc_meta(rel: str, name: str, n_cases: int) -> dict:
+    """報告 PDF 的 publisher（依 reports/<publisher>/ 資料夾）、year_roc（檔名）、doc_kind。檔名不必符合 41 的命名規範。"""
+    parts = rel.split("/")
+    publisher = parts[1] if len(parts) > 2 and parts[0] == "reports" else "other"
+    m = (re.match(r"^(\d{3})_", name) or re.search(r"(?<!\d)(1[01]\d)年", name)
+         or re.match(r"^(1[01]\d)\d{6,7}\.pdf$", name, re.I))
+    out = {"publisher": publisher, "doc_kind": "compilation" if publisher == "osha" or n_cases > 1 else "single"}
+    if m:
+        out["year_roc"] = int(m.group(1))
+    return out
+
+
 def main() -> int:
     from kggse.cases import detect_format, FORMATS
     from kggse.appendix import classify_appendix
@@ -136,6 +148,7 @@ def main() -> int:
 
     # ---------- 案例相關（os_docs） ----------
     mfd = read_manifest(RAW / "os_docs" / "manifest_os_docs.csv")
+    sugg_docs = []
     frame_files, frame_summary = [], []
     for p in sorted((RAW / "os_docs").rglob("*")):
         if not p.is_file() or p.name.startswith("manifest_"):
@@ -160,8 +173,15 @@ def main() -> int:
             r["doc_type"] = "penalty_or_other"
         else:
             r["doc_type"] = "UNKNOWN"
+        if r.get("doc_type") == "report":
+            r.update(os_doc_meta(rel, p.name, r.get("n_cases_guess", 0)))
         if rel not in mfd:
             problems.append(f"- 未登錄於 manifest_os_docs：`{rel}`")
+            if r.get("doc_type") == "report":
+                sugg_docs.append({"file": rel, "publisher": r["publisher"], "doc_kind": r["doc_kind"],
+                                  "year_roc": r.get("year_roc", ""), "title": Path(p.name).stem.split("_", 1)[-1],
+                                  "source_url": "", "downloaded_on": "", "sha256": r["sha256"],
+                                  "notes": f"format={r.get('format')}; 自動推定"})
         rows.append(r)
     if frame_files:
         from kggse.pacs import load_frame
@@ -184,6 +204,9 @@ def main() -> int:
     if sugg:
         with (OUT / "manifest_suggestions_laws.csv").open("w", encoding="utf-8-sig", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(sugg[0])); w.writeheader(); w.writerows(sugg)
+    if sugg_docs:
+        with (OUT / "manifest_suggestions_os_docs.csv").open("w", encoding="utf-8-sig", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(sugg_docs[0])); w.writeheader(); w.writerows(sugg_docs)
     (OUT / "manifest_problems.md").write_text("# manifest 檢查\n\n" + ("\n".join(problems) or "（沒有問題）") + "\n", encoding="utf-8")
     kinds = collections.Counter(r.get("appendix_kind") for r in rows if r.get("doc_type") == "appendix")
     print(f"laws: {sum(r.get('doc_type') == 'law_text' for r in rows)} 版本 / {len(law_names)} 部法規；附表 {sum(kinds.values())}（{dict(kinds)}）")
