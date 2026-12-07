@@ -14,12 +14,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from kggse.citations import find_blocks_in_sections, parse_citation_block  # noqa: E402
+from kggse.citations import find_blocks_in_sections, normalize, parse_citation_block  # noqa: E402
 from kggse.labels import LawIndex, build_gold, resolve_ref  # noqa: E402
+from kggse.annotation import ensure_exceptions, judged, read_rows, write_rows  # noqa: E402
 
 CASES = ROOT / "data" / "interim" / "cases"
 CIT = ROOT / "data" / "interim" / "citations"
 REVIEW_STRATA = {"osha": 35, "taichung": 15}
+# docs/plans/65 的欄位（case_id、event_date、block、parsed、role、version_id、ok?、error_type、note）＋輔助欄
+REVIEW_COLS = ["case_id", "source", "event_date", "section", "block", "parsed", "role", "version_id", "unresolved",
+               "article_text_120", "ok?", "error_type", "note"]
+RERUN_COLS = ["parsed_rerun", "role_rerun", "version_id_rerun", "unresolved_rerun", "changed_since_review"]
 
 
 def article_text(interim: Path, cache: dict, art_id: str, n: int = 120) -> str:
@@ -61,26 +66,9 @@ def main() -> int:
         for r in out:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
-    # review50：依 source 分層抽引用區塊
-    rnd = random.Random(seed)
-    cache: dict = {}
-    pool = collections.defaultdict(list)
-    for r in out:
-        for c in r["citations"]:
-            pool[r["source"]].append((r, c))
-    picks = []
-    for src, k in REVIEW_STRATA.items():
-        picks += rnd.sample(pool[src], min(k, len(pool[src])))
-    with (CIT / "review50.csv").open("w", encoding="utf-8-sig", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["case_id", "source", "event_date", "section", "block", "parsed", "roles", "bound_ids",
-                    "unresolved", "article_text_120", "正確?", "note"])
-        for r, c in picks:
-            bound = [x["bound"] for x in c["refs"] if x["bound"]]
-            w.writerow([r["case_id"], r["source"], r["event_date"], c["section"], c["block"],
-                        "; ".join(x["id"] for x in c["refs"]), "; ".join(x["role"] for x in c["refs"]),
-                        "; ".join(bound), "; ".join(x["unresolved"] for x in c["refs"] if x["unresolved"]),
-                        " ｜ ".join(article_text(interim, cache, b) for b in dict.fromkeys(bound)), "", ""])
+    # review50：依 source 分層抽引用區塊；已判定 → 保留原列（凍結），只更新 *_rerun 欄
+    write_review50(out, interim, seed)
+    ensure_exceptions(CIT / "annotation_exceptions.csv")
 
     # role_undecided 清單（B5 沒涵蓋）
     und = collections.Counter()
@@ -102,6 +90,46 @@ def main() -> int:
     print(json.dumps({k: v for k, v in stats.items() if k != "zero_specific_cases"}, ensure_ascii=False, indent=1))
     print(f"SPECIFIC 為 0 的案件：{len(stats['zero_specific_cases'])}（不進評估；清單在 label_stats.json）")
     return 0
+
+
+def _review_cells(r: dict, c: dict, interim: Path, cache: dict) -> dict:
+    bound = [x["bound"] for x in c["refs"] if x["bound"]]
+    return {"parsed": "; ".join(x["id"] for x in c["refs"]), "role": "; ".join(x["role"] for x in c["refs"]),
+            "version_id": "; ".join(bound),
+            "unresolved": "; ".join(x["unresolved"] for x in c["refs"] if x["unresolved"]),
+            "article_text_120": " ｜ ".join(article_text(interim, cache, b) for b in dict.fromkeys(bound))}
+
+
+def write_review50(out: list[dict], interim: Path, seed: int) -> None:
+    path = CIT / "review50.csv"
+    cache: dict = {}
+    old = read_rows(path)
+    if judged(old, ("ok?", "error_type", "note")):
+        by_key = {}
+        for r in out:
+            for c in r["citations"]:
+                by_key.setdefault((r["case_id"], c["section"], c["block"]), (r, c))
+        rows = []
+        for o in old:
+            hit = by_key.get((o["case_id"], o.get("section", ""), normalize(o["block"])))   # 區塊以目前的 normalize 比對
+            now = _review_cells(*hit, interim, cache) if hit else {}
+            o.update({f"{k}_rerun": now.get(k, "") for k in ("parsed", "role", "version_id", "unresolved")})
+            diff = [k for k in ("parsed", "role", "version_id") if hit and now[k] != o.get(k, "")]
+            o["changed_since_review"] = ("CASE_OR_BLOCK_GONE" if not hit else ",".join(diff))
+            rows.append(o)
+        write_rows(path, REVIEW_COLS + RERUN_COLS, rows)
+        return
+    rnd = random.Random(seed)
+    pool = collections.defaultdict(list)
+    for r in out:
+        for c in r["citations"]:
+            pool[r["source"]].append((r, c))
+    rows = []
+    for src, k in REVIEW_STRATA.items():
+        for r, c in rnd.sample(pool[src], min(k, len(pool[src]))):
+            rows.append({"case_id": r["case_id"], "source": r["source"], "event_date": r["event_date"],
+                         "section": c["section"], "block": c["block"], **_review_cells(r, c, interim, cache)})
+    write_rows(path, REVIEW_COLS, rows)
 
 
 def label_stats(out: list[dict]) -> dict:
@@ -131,6 +159,11 @@ def label_stats(out: list[dict]) -> dict:
         "mean_fine_per_article_with_fine": round(sum(arts_with_fine.values()) / len(arts_with_fine), 3) if arts_with_fine else None,
         "roles": dict(roles.most_common()),
         "unresolved": dict(unres.most_common()),
+        "out_of_scope_by_law": dict(collections.Counter(
+            x["id"].split("/")[0] for r in out for c in r["citations"] for x in c["refs"]
+            if x["unresolved"] == "OUT_OF_SCOPE_LAW").most_common()),
+        "parent_direct": {"refs": sum(len(r["labels"]["parent_direct"]) for r in out),
+                          "cases": sum(1 for r in out if r["labels"]["parent_direct"])},
         "gold_basis_coverage": round(sum(1 for r in out if r["labels"]["gold_basis"]) / n, 4) if n else None,
         "concept_missing": sum(1 for r in out for a, c in r["labels"]["concepts"].items() if not c),
         "zero_specific_cases": [r["case_id"] for r in out if not r["included"]],

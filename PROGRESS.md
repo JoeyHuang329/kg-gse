@@ -3,13 +3,13 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅（R1/R2 產物沿用；check_progress --deep 2026-12-07）；下一個：M3
 - 資料版本：無（data/interim/{laws,appendix,versions,alignment,kg} 可重建）
-- 最後一次全綠測試：2026-12-08，348 passed, 2 skipped（P4 3-2 後）
+- 最後一次全綠測試：2026-12-08，365 passed, 2 skipped（P4 3-2 裁決後）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-0. **3-3**（64）：去重（CC-3）、切分、test_t3_150／60、洩漏測試、X_main。先等使用者裁決 B5 未涵蓋角色（見「待使用者確認」），裁決後重跑 build_labels → verify_citations。
-   你的人工：`data/interim/citations/review50.csv`（osha 35、taichung 15）、`data/interim/citations/suspect20.csv`、`data/interim/cases/name_mask_sample20.csv`。
+0. **3-3**（64）：去重（CC-3）、切分、test_t3_150／60、洩漏測試、X_main。B5-ext／CC-8 已套用；review50、suspect20 已判定（重跑只更新 *_rerun 欄）。
+   開工前先看「待使用者確認」的施行條綁版本（管理辦法 2016 版等）。剩下的人工：`data/interim/cases/name_mask_sample20.csv`。
 1. `/phase M3`：FORMAT_A 彙編 15 檔（osha/ 103–107 年，inventory 估約 1,287 案；事故日 ≥ 2014-07-03 後會再少一些）。
    注意：FORMAT_A 只到 107 年，時間切分的 test 會落在 106–107 年；108/109 為 FORMAT_B（各約 30 案）、pacs/ 10 檔 115 年單案（格式 UNKNOWN）。
 2. （選）臺中市單案報告補近年案件（docs/plans/60 §2.1）。
@@ -17,13 +17,15 @@
 4. （MVS 下非必要）spot_refers_to_20 等抽查勾選；M2 驗收「REFERS_TO 抽 10 條」可直接取 spot_refers_to_20 的前 10 條。
 
 ## 待使用者確認（MVS 下可延後，不擋 M3）
-- **B5 沒涵蓋的角色（3-2，硬規則 7；目前 ROLE_UNDECIDED，不進 gold，共 68 筆）**：清單 `data/interim/citations/role_undecided.csv`
-  - 職安法第 25 條（22 筆／16 案）、第 24 條（14／14）、第 16 條（6／6）、第 51 條（1／1）：SPECIFIC、MANAGEMENT 或其他？
-  - 職安法施行細則第 31 條（21）、第 38 條（2）、第 41 條（2）：角色？
-  - 程式常數（非 B5）：職安法第 23、32、34 條＝MANAGEMENT（第 34 條單獨引用 693 筆）。是否確認？
-- **法規名錯字別名（目前 UNRESOLVED）**：職業安全管理辦法 5、職業安全衛生管理辦法第辦法 4、職業安全衛教育訓練規則 2、營造業安全衛生設施標準 2、
-  職業安全衛生管理辨法 1、職業安全衛生設施規定 1、職業安全衛生設置規則 1、營造安全衛生設施通標準 1、固定式起重機安全構造標準 2、「暨職業(全)衛生法」4＋2＋1；
-  「職業安全衛生規則」5 不確定是哪一部。是否加入別名表？
+- **施行條綁版本（review50 2 列 VERSION 錯誤的根因；硬規則 7）**：版本綁定用 effective_from（多為表頭修正日），沒用 registry.enact 已解析的施行條日期。
+  例：職業安全衛生管理辦法@2016-02-19 依第 90 條其餘條文 2017-01-01 施行（第 6-1、12-7 條 2016-07-01）。
+  若改成「條文層級施行日」綁定：影響 486 個 MANAGEMENT 引用（管理辦法 414、教育訓練規則 47、勞工健康保護規則 a10 25 → 2014 版第 10 條 2015-01-01 才施行、語料無更早版本），**gold_specific 0 筆受影響**。要不要改？
+- **引用核對的條文太長問題（suspect20：16 筆 SUSPECT_NUMBER 中 13 筆人工判「一致」）**：改寫句逐字出自被引條的某項某款，但整條 TF-IDF 被長條文稀釋（營造標準 a18 vs a41）。
+  建議改成「與條內各項／款取最大相似度」；但要另抽一批新的 suspect20 驗證，不能用這 20 筆既調又驗。是否做？
+- 仍無法解析的法規名（31 筆，不在 CC-8 清單）：職業安全衛生設置規則、營造安全衛生設施通標準、職業安全衛生設施則、職業安全衛管理辦法、職業安全衛生管理辦法辦法、
+  職業安全衛生管理辬法、職業安全務生設施規則、職業安全衛生設施規、勞工健康保護工健康保護規則、職業勞工安全衛生法（新舊名混寫）；以及其他範圍外候選：屋內線路裝置規則 4、
+  勞動基準法施行細則 2、就業保險法 2、勞動檢查法、電業法、用戶用電設備裝置規則、吊籠作業通報自治條例。要不要比照 CC-8？
+- 施行細則沒有「暨」的 7 筆（全是第 31 條第 1 項第 7 款）：role_undecided。
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
 - 條文部分尚未生效（36 條中 17 條只有某項／款／附表列未生效）：目前整條標 NOT_YET_EFFECTIVE＋EFFECTIVE_PARTIAL_SCOPE；要不要細到項／附表列？
@@ -51,6 +53,15 @@
 - （空）
 
 ## 工作階段紀錄（新的寫在最上面）
+### P4 3-2 裁決 2026-12-08｜B5-ext、CC-8、人工核對檔保存
+- citations：職安法 16、24＝SPECIFIC（labels.parent_direct 子集）、25＝MANAGEMENT、51＝BASIS；施行細則跟「暨」後母法條文角色（ROLE_FROM_JI_PARENT）；
+  勞工保險條例／就業服務法／勞工職業災害保險及保護法 → OUT_OF_SCOPE；「第1項及第2項」「第1款至第3款」「第1至3款」展開（review50 的 3 列 MISSING）。
+- CC-8：configs/law_classes.yaml typo_aliases → aliases.json（TYPO_ALIAS）。
+- kggse.annotation：review50／suspect20 已判定 → 整列凍結，重跑只寫 *_rerun 與 changed_since_review；舊欄名對應到 65 的欄名；annotation_exceptions.csv 已存在就不動。
+  使用者填好的原檔備份在 data/interim/citations/filled_2026-12-08/。
+- verify_case：同一（句, 條）只算一列（原本 3,268 配對中有 343 個重複）。
+- 結果：included 1,275；gold_specific 2,951；細粒度 2,473；role_undecided 68 → 7；OUT_OF_SCOPE_LAW 332（勞基法 156、勞保條例 150、就服法 18、職災保險法 8）；LAW_UNKNOWN_NAME 232 → 31。
+  表 1b：2,925 配對，CONSISTENT 94.3%、SUSPECT_NUMBER 2.3%、SUSPECT_VERSION 0.8%、UNVERIFIABLE 2.7%。
 ### P4 3-2 2026-12-08｜四層標籤、引用核對
 - citations：find_blocks_in_sections（只原因＋對策）；「第11之1條」「第17-1條」→ a11-1；不認得的法規名不再承接上一部法規（LAW_UNKNOWN_NAME；原本會把「勞工保險條例第14條」標成上一部的 a14）。
 - labels：LawIndex（registry＋條文鍵／刪除＋concepts）、resolve_ref、role_undecided（B5 沒涵蓋 → 不進 gold）、build_gold（四層＋concepts＋other_roles）。

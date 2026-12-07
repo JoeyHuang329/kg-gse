@@ -5,7 +5,7 @@
 輸出：
   results/tables/t1b_citation_verify.md        依 source × period 的四類分布（只有數字）
   data/interim/citations/verify_rows.jsonl     每個（改寫句, 引用條文）一列（含原文，不進 git）
-  data/interim/citations/suspect20.csv         SUSPECT 隨機 20 筆（seed）＋判定欄（確實不一致／其實一致／無法判斷）
+  data/interim/citations/suspect20.csv         SUSPECT 隨機 20 筆（seed）＋判定欄；已判定則保留原列、只更新 *_rerun 欄
   cases_labeled.jsonl 回填 labels.gold_specific_consistent；label_stats.json 補 verify 摘要
 門檻：configs/data.yaml 的 verify.tau_ok、verify.margin（不調參，62：用預設值）。
 """
@@ -16,12 +16,45 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from kggse.citation_verify import ArticleMatcher, STATUSES, summarize, verify_case, verify_thresholds  # noqa: E402
-from kggse.citations import parse_citation_block  # noqa: E402
+from kggse.citations import normalize, parse_citation_block  # noqa: E402
 from kggse.labels import LawIndex, resolve_ref, role_undecided, CONSISTENT  # noqa: E402
+from kggse.annotation import judged, read_rows, write_rows  # noqa: E402
 
 CASES = ROOT / "data" / "interim" / "cases"
 CIT = ROOT / "data" / "interim" / "citations"
 TABLES = ROOT / "results" / "tables"
+# docs/plans/65 的欄位（case_id、event_date、sentence、cited_id、cited_text、alt_id、alt_text、status、判定、note）＋輔助欄
+SUSPECT_COLS = ["case_id", "source", "event_date", "status", "sentence", "block", "cited_id", "cited_text", "score",
+                "alt_id", "alt_text", "alt_score", "判定", "note"]
+RERUN_COLS = ["status_rerun", "cited_id_rerun", "alt_id_rerun", "changed_since_review"]
+
+
+def write_suspect20(rows: list[dict], full: dict, dates: dict, seed: int) -> None:
+    path = CIT / "suspect20.csv"
+    old = read_rows(path)
+    if judged(old, ("判定", "note")):
+        by_key = {}
+        for r in rows:
+            by_key.setdefault((r["case_id"], r["sentence"], r["block"]), r)
+        for o in old:
+            o.setdefault("event_date", "")
+            o["event_date"] = o["event_date"] or dates.get(o["case_id"], "")
+            hit = by_key.get((o["case_id"], o["sentence"], normalize(o["block"])))   # 區塊以目前的 normalize 比對
+            o["status_rerun"] = hit["status"] if hit else "NOT_SUSPECT_OR_GONE"
+            o["cited_id_rerun"] = hit["article_id"] if hit else ""
+            o["alt_id_rerun"] = (hit["best_alt"] or "") if hit else ""
+            o["changed_since_review"] = ("PAIR_GONE" if not hit else ",".join(
+                k for k, a, b in (("status", o["status"], hit["status"]), ("cited_id", o["cited_id"], hit["article_id"]))
+                if a != b))
+        write_rows(path, SUSPECT_COLS + RERUN_COLS, old)
+        return
+    sus = [r for r in rows if r["status"].startswith("SUSPECT")]
+    pick = random.Random(seed).sample(sus, min(20, len(sus)))
+    write_rows(path, SUSPECT_COLS, [{
+        "case_id": r["case_id"], "source": r["source"], "event_date": dates.get(r["case_id"], ""), "status": r["status"],
+        "sentence": r["sentence"], "block": r["block"], "cited_id": r["article_id"],
+        "cited_text": full.get(r["article_id"], ""), "score": r["score"], "alt_id": r["best_alt"] or "",
+        "alt_text": full.get(r["best_alt"] or "", ""), "alt_score": r["best_score"]} for r in pick])
 
 
 def main() -> int:
@@ -81,17 +114,9 @@ def main() -> int:
           "人工判定（SUSPECT 20 筆）見資料卡。"]
     (TABLES / "t1b_citation_verify.md").write_text("\n".join(md) + "\n", encoding="utf-8")
 
-    # suspect20
-    sus = [r for r in rows if r["status"].startswith("SUSPECT")]
-    pick = random.Random(seed).sample(sus, min(20, len(sus)))
-    with (CIT / "suspect20.csv").open("w", encoding="utf-8-sig", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["case_id", "source", "status", "sentence", "block", "cited_article", "cited_text", "score",
-                    "alt_article", "alt_text", "alt_score", "判定（確實不一致／其實一致／無法判斷）", "note"])
-        for r in pick:
-            w.writerow([r["case_id"], r["source"], r["status"], r["sentence"], r["block"], r["article_id"],
-                        full.get(r["article_id"], ""), r["score"], r["best_alt"], full.get(r["best_alt"] or "", ""),
-                        r["best_score"], "", ""])
+    # suspect20：已判定 → 保留原列（凍結），只更新 *_rerun 欄；未判定 → 重抽
+    dates = {c["case_id"]: c["event_date"] for c in cases}
+    write_suspect20(rows, full, dates, seed)
 
     # 回填 gold_specific_consistent（gold_specific 不改）
     st = collections.defaultdict(lambda: collections.defaultdict(list))

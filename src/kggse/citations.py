@@ -28,12 +28,20 @@ BUILTIN_ALIASES: dict[str, tuple[str, list[str]]] = {   # 內建表：測試 fix
     "勞工健康保護規則": ("勞工健康保護規則", []),
     "起重升降機具安全規則": ("起重升降機具安全規則", []),
     "勞動基準法": ("勞動基準法", []),
+    # 範圍外法規（3-2 裁決 4：與勞動基準法同列 OUT_OF_SCOPE，分開計數）
+    "勞工保險條例": ("勞工保險條例", []),
+    "勞保條例": ("勞工保險條例", ["ABBREV"]),
+    "就業服務法": ("就業服務法", []),
+    "勞工職業災害保險及保護法": ("勞工職業災害保險及保護法", []),
+    "職災保險法": ("勞工職業災害保險及保護法", ["ABBREV"]),
 }
 PARENT_LAWS = {"職業安全衛生法"}                         # 「暨」後的母法
 MANAGEMENT_LAWS = {"職業安全衛生管理辦法", "職業安全衛生教育訓練規則", "勞工健康保護規則"}  # 需由裁決清單確認
-MGMT_ARTS_IN_PARENT = {20, 21, 23, 32, 34}                 # 職安法中的管理類條文（需確認，且注意 2025 修法條號）
+MGMT_ARTS_IN_PARENT = {20, 21, 23, 25, 32, 34}             # 職安法中的管理類條文（B5-ext 已裁決；注意 2025 修法條號）
+BASIS_ARTS_IN_PARENT = {6, 51}                             # 職安法中的依據條文（第 6 條；第 51 條：B5-ext 已裁決）
+ENFORCEMENT_RULES = "職業安全衛生法施行細則"                # 角色跟著同一括號「暨」後的母法條文（B5-ext）
 PENALTY_ARTS_IN_PARENT = set(range(40, 50))
-OUT_OF_SCOPE_LAWS = {"勞動基準法"}
+OUT_OF_SCOPE_LAWS = {"勞動基準法", "勞工保險條例", "就業服務法", "勞工職業災害保險及保護法"}
 
 ALIASES: dict[str, tuple[str, list[str]]] = dict(BUILTIN_ALIASES)
 ALIASES_PATH = Path(__file__).resolve().parents[2] / "data" / "interim" / "laws" / "aliases.json"
@@ -76,6 +84,14 @@ def normalize(text: str) -> str:
     t = re.sub(r"條之([零〇一二兩三四五六七八九十]+)", lambda m: f"條之{cn2int(m.group(1))}", t)
     # 「第11之1條」（之在條前，臺中市寫法）、「第17-1條」→ 統一成「第11條之1」（＝a11-1）
     t = re.sub(r"第(\d+)(?:之|-)(\d+)條", r"第\1條之\2", t)
+    # 項／款的分寫列舉與範圍：「第1項及第2項」→「第1、2項」；「第1款至第3款」「第1至3款」→「第1、2、3款」
+    for unit in ("項", "款"):
+        rng = re.compile(rf"第(\d+)(?:{unit})?至第?(\d+){unit}")
+        t = rng.sub(lambda m: "第" + "、".join(str(i) for i in range(int(m.group(1)), int(m.group(2)) + 1)) + unit
+                    if 0 < int(m.group(2)) - int(m.group(1)) <= 20 else m.group(0), t)
+        sep = re.compile(rf"第([\d、,.及]+){unit}(?:及|、|與|和|,)第(\d+){unit}")
+        while sep.search(t):
+            t = sep.sub(lambda m: f"第{m.group(1)}、{m.group(2)}{unit}", t)
     return t
 
 @dataclass
@@ -147,7 +163,7 @@ def assign_role(ref: CitationRef, after_ji: bool) -> str:
             return "BASIS"
         if ref.article in MGMT_ARTS_IN_PARENT:
             return "MANAGEMENT"
-        return "BASIS" if ref.article == 6 else "SPECIFIC"   # 母法直接義務（如第37條通報）視為 SPECIFIC
+        return "BASIS" if ref.article in BASIS_ARTS_IN_PARENT else "SPECIFIC"   # 母法直接義務（如第37條通報）視為 SPECIFIC
     if ref.law in MANAGEMENT_LAWS:
         return "MANAGEMENT"
     return "SPECIFIC"
@@ -162,9 +178,19 @@ def parse_citation_block(block: str) -> list[CitationRef]:
         after_ji = i > 0
         for r in refs:
             r.role = assign_role(r, after_ji)
+            if after_ji:
+                r.flags.append("AFTER_JI")
             if "OLD_NAME" in r.flags and r.role == "BASIS":
                 r.flags.append("OLD_PARENT_ARTICLE")   # 勞工安全衛生法第5條 ≈ 職安法第6條，需條號對照
             out.append(r)
+    # 施行細則：角色跟著同一括號「暨」後的母法條文（以條文表判定，不套「暨後→BASIS」）；
+    # 「暨」後母法條文的角色不一致或沒有「暨」→ 不改（labels.role_undecided 列給使用者）
+    parent_roles = {assign_role(r, False) for r in out if r.law in PARENT_LAWS and "AFTER_JI" in r.flags}
+    if len(parent_roles) == 1:
+        for r in out:
+            if r.law == ENFORCEMENT_RULES and "AFTER_JI" not in r.flags:
+                r.role = next(iter(parent_roles))
+                r.flags.append("ROLE_FROM_JI_PARENT")
     return out
 
 def find_blocks(text: str) -> list[str]:

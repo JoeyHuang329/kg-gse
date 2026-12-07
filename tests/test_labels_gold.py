@@ -51,7 +51,7 @@ def test_consistent_layer_only_from_verify_status():
     ("(職業安全衛生設施規則第9條)", "2018-05-01", "ARTICLE_DELETED"),
     ("(勞工安全衛生設施規則第281條)", "2018-05-01", "OLD_NAME"),
     ("(勞動基準法第59條)", "2018-05-01", "OUT_OF_SCOPE_LAW"),
-    ("(勞工保險條例第14條)", "2018-05-01", "LAW_UNKNOWN_NAME"),
+    ("(勞動檢查法第14條)", "2018-05-01", "LAW_UNKNOWN_NAME"),   # 勞工保險條例改為 OUT_OF_SCOPE（3-2 裁決 4）
     ("(第14條)", "2018-05-01", "LAW_MISSING"),
     ("(職業安全衛生設施規則第281條)", "2014-01-01", "NO_VERSION_AT_DATE"),
 ])
@@ -66,9 +66,8 @@ def test_article_sub_forms_bind_to_same_id():
 
 
 @pytest.mark.parametrize("block, why", [
-    ("(職業安全衛生法第25條第1項)", "B5_PARENT_ARTICLE_25"),
-    ("(職業安全衛生法第24條)", "B5_PARENT_ARTICLE_24"),
-    ("(職業安全衛生法施行細則第31條)", "B5_ENFORCEMENT_RULES"),
+    ("(職業安全衛生法第22條第1項)", "B5_PARENT_ARTICLE_22"),          # B5／B5-ext 都沒列的母法條文
+    ("(職業安全衛生法施行細則第31條)", "B5_ENFORCEMENT_RULES_NO_JI"),  # 施行細則沒有「暨」
 ])
 def test_role_undecided_not_in_gold(block, why):
     g = build_gold(refs(block), "2018-05-01", _idx())
@@ -120,3 +119,32 @@ def test_verify_thresholds_from_config():
     assert verify_thresholds({"verify": {"tau_ok": 0.5, "margin": 0.2}}) == {"tau_ok": 0.5, "margin": 0.2}
     th = verify_thresholds()                         # 預設讀 configs/data.yaml
     assert set(th) == {"tau_ok", "margin"}
+
+
+# ---------------- B5-ext（2026-12-08 使用者裁決） ----------------
+@pytest.mark.parametrize("block, role", [
+    ("(職業安全衛生法第16條第1項)", "SPECIFIC"), ("(職業安全衛生法第24條)", "SPECIFIC"),
+    ("(職業安全衛生法第25條第1項)", "MANAGEMENT"), ("(職業安全衛生法第51條第1項)", "BASIS"),
+    ("(職業安全衛生法第23條第1項)", "MANAGEMENT"), ("(職業安全衛生法第32條第1項)", "MANAGEMENT"),
+])
+def test_b5_ext_parent_roles(block, role):
+    r = refs(block)[0]
+    assert r.role == role and role_undecided(r, _idx().law_class) is None
+
+
+def test_b5_ext_parent_direct_subset():
+    g = build_gold(refs("(職業安全衛生法第24條)", "(職業安全衛生設施規則第281條)"), "2018-05-01", _idx())
+    assert f"{PAR}@2014-07-03/a24" in g["gold_specific"] and g["parent_direct"] == [f"{PAR}@2014-07-03/a24"]
+
+
+def test_enforcement_rules_follow_parent_after_ji():
+    rs = refs("(職業安全衛生法施行細則第31條暨職業安全衛生法第23條第1項)")
+    assert [r.role for r in rs] == ["MANAGEMENT", "BASIS"]            # 細則跟第 23 條的條文表角色；暨後第 23 條仍為 BASIS
+    g = build_gold(rs, "2018-05-01", _idx())
+    assert g["role_undecided"] == [] and g["other_roles"]["MANAGEMENT"] == ["職業安全衛生法施行細則@2014-07-03/a31"]
+
+
+def test_out_of_scope_laws_counted_apart_from_unknown():
+    for b in ("(勞工保險條例第14條)", "(勞保條例第14條)", "(就業服務法第46條)", "(勞工職業災害保險及保護法第12條第1項)"):
+        g = build_gold(refs(b), "2018-05-01", _idx())
+        assert [w for _, w in g["unresolved"]] == ["OUT_OF_SCOPE_LAW"], b

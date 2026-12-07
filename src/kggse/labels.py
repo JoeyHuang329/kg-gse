@@ -65,7 +65,8 @@ def hierarchical_scores(pred: list[str], gold: list[str]) -> dict:
 from dataclasses import dataclass, field as _field
 
 PARENT_LAW = "職業安全衛生法"
-B5_PARENT_SPECIFIC = {5, 26, 27, 37}            # B5 (ii)：職安法中屬 SPECIFIC 的條文
+B5_PARENT_SPECIFIC = {5, 16, 24, 26, 27, 37}    # B5 (ii)＋B5-ext：職安法中屬 SPECIFIC 的條文（「母法直接義務」子集）
+ENFORCEMENT_RULES = "職業安全衛生法施行細則"
 CONSISTENT = "CONSISTENT"
 
 
@@ -121,8 +122,10 @@ def role_undecided(ref, law_class: dict[str, str]) -> str | None:
     """B5 規則沒有涵蓋 → 回傳原因（不進 gold；列給使用者裁決，硬規則 7）。涵蓋 → None。"""
     if ref.law == PARENT_LAW and ref.role == "SPECIFIC" and ref.article not in B5_PARENT_SPECIFIC:
         return f"B5_PARENT_ARTICLE_{ref.article}"
-    if ref.law == "職業安全衛生法施行細則":
-        return "B5_ENFORCEMENT_RULES"
+    if ref.law == ENFORCEMENT_RULES:
+        # B5-ext：跟著同一括號「暨」後的母法條文角色（citations.parse_citation_block 打 ROLE_FROM_JI_PARENT）；
+        # 沒有「暨」（或暨後條文角色不一致）→ 未決
+        return None if "ROLE_FROM_JI_PARENT" in ref.flags else "B5_ENFORCEMENT_RULES_NO_JI"
     if (ref.role == "SPECIFIC" and ref.law and ref.law != PARENT_LAW and law_class
             and law_class.get(ref.law) not in ("obligation", "structure", None)):
         return f"B5_CLASS_{law_class.get(ref.law)}"
@@ -160,7 +163,7 @@ def build_gold(refs, event_date: str, versions: LawIndex, verify_status: dict | 
     unresolved                [(原字串, 原因)]：不進評估、計數
     另回傳 concepts（條 ID → concept_id）、other_roles（MANAGEMENT／PENALTY 等，不進主評估，B9）、role_undecided。"""
     out = {"gold_specific": [], "gold_specific_fine": [], "gold_basis": [], "gold_specific_consistent": [],
-           "unresolved": [], "concepts": {}, "other_roles": {}, "role_undecided": []}
+           "unresolved": [], "concepts": {}, "other_roles": {}, "role_undecided": [], "parent_direct": []}
     for ref in refs:
         art_id, why = resolve_ref(ref, event_date, versions)
         if why:
@@ -175,6 +178,8 @@ def build_gold(refs, event_date: str, versions: LawIndex, verify_status: dict | 
         cid = versions.concepts.get(vid, {}).get(k)
         if ref.role == "SPECIFIC":
             out["gold_specific"].append(art_id)
+            if ref.law == PARENT_LAW:
+                out["parent_direct"].append(art_id)          # B5：「母法直接義務」子集（另報）
             out["concepts"][art_id] = cid
             if ref.paragraph or ref.subparagraph or ref.item:
                 out["gold_specific_fine"].append(_fine(art_id, ref))
@@ -182,7 +187,7 @@ def build_gold(refs, event_date: str, versions: LawIndex, verify_status: dict | 
             out["gold_basis"].append(_fine(art_id, ref))
         else:
             out["other_roles"].setdefault(ref.role, []).append(_fine(art_id, ref))
-    for k in ("gold_specific", "gold_specific_fine", "gold_basis"):
+    for k in ("gold_specific", "gold_specific_fine", "gold_basis", "parent_direct"):
         out[k] = sorted(set(out[k]))
     out["other_roles"] = {r: sorted(set(v)) for r, v in out["other_roles"].items()}
     if verify_status:

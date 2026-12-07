@@ -6,7 +6,7 @@
   filename      檔名中的名稱（`law_name_in_filename`），被截斷或與正規名不同 → TRUNCATED_FILENAME
   law_classes   configs/law_classes.yaml 的 aliases（檔名截斷 → 正規名；TRUNCATED_FILENAME）與 old_names（DECISIONS R4-8；OLD_NAME）
   builtin       citations.py 內建表（簡稱 ABBREV、2014 年改名前的舊名 OLD_NAME＋RENUMBER_CHECK、缺字 TYPO_MISSING_FA、本法 ANAPHORA）
-旗標：ABBREV／OLD_NAME／TRUNCATED_FILENAME／RENUMBER_CHECK／TYPO_*／ANAPHORA。
+旗標：ABBREV／OLD_NAME／TYPO_ALIAS（law_classes.typo_aliases，CC-8）／TRUNCATED_FILENAME／RENUMBER_CHECK／TYPO_*／ANAPHORA。
 輸出格式：{"generated_from": …, "entries": {別名: {"canonical": 正規名, "flags": […], "sources": […]}}}
 citations.py 啟動時優先載入這個檔；檔不存在就用內建表（測試 fixture）。最長匹配由 citations._REF_RE 保證。
 """
@@ -45,6 +45,8 @@ def build_aliases(versions: list[dict], law_classes: dict, builtin: dict[str, tu
         add(a, c, ["TRUNCATED_FILENAME"], "law_classes")
     for a, c in old_names.items():
         add(a, c, ["OLD_NAME"], "law_classes")
+    for a, c in ((law_classes or {}).get("typo_aliases", {}) or {}).items():   # CC-8：報告中的法規名錯字
+        add(a, c, ["TYPO_ALIAS"], "law_classes")
     corpus = {d["law"] for d in versions}
     for a, (c, fl) in builtin.items():
         add(a, c, list(fl), "builtin")

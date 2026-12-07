@@ -69,7 +69,7 @@ def test_find_blocks_only_cause_and_measures():
 
 
 def test_unknown_law_name_does_not_inherit_previous_law():
-    refs = parse_citation_block("(職業安全衛生設施規則第21條及勞工保險條例第14條第1項)")
+    refs = parse_citation_block("(職業安全衛生設施規則第21條及勞動檢查法第14條第1項)")
     assert [(r.law, r.article) for r in refs] == [("職業安全衛生設施規則", 21), (None, 14)]
     assert "LAW_UNKNOWN_NAME" in refs[1].flags
     # 已知法規名之後的「及第N條」仍承接
@@ -81,3 +81,38 @@ def test_unknown_law_name_does_not_inherit_previous_law():
 def test_same_law_reference_still_carries():
     refs = parse_citation_block("(職業安全衛生設施規則第21條及同規則第224條)")
     assert [(r.law, r.article) for r in refs] == [("職業安全衛生設施規則", 21), ("職業安全衛生設施規則", 224)]
+
+
+# ---------------- 3-2 裁決：項款分寫列舉與範圍（review50 MISSING）、錯字別名（CC-8） ----------------
+@pytest.mark.parametrize("block, ids", [
+    ("(職業安全衛生設施規則第57條第1項及第2項)", ["職業安全衛生設施規則/a57/p1", "職業安全衛生設施規則/a57/p2"]),
+    ("(職業安全衛生設施規則第225條第1項、第2項)", ["職業安全衛生設施規則/a225/p1", "職業安全衛生設施規則/a225/p2"]),
+    ("(職業安全衛生法第27條第1項第1款至第3款)", [f"職業安全衛生法/a27/p1/s{i}" for i in (1, 2, 3)]),
+    ("(職業安全衛生法第27條第1項第1至3款)", [f"職業安全衛生法/a27/p1/s{i}" for i in (1, 2, 3)]),
+    ("(職業安全衛生法第6條第1項第1款及第5款)", ["職業安全衛生法/a6/p1/s1", "職業安全衛生法/a6/p1/s5"]),
+])
+def test_split_enumeration_and_ranges(block, ids):
+    assert [r.canonical_id() for r in parse_citation_block(block)] == ids
+
+
+def test_typo_aliases_from_law_classes():
+    from kggse.aliases import build_aliases
+    from kggse.citations import BUILTIN_ALIASES, use_aliases
+    import yaml
+    from pathlib import Path
+    lc = yaml.safe_load((Path(__file__).resolve().parents[1] / "configs" / "law_classes.yaml").read_text(encoding="utf-8"))
+    t = build_aliases([], lc, BUILTIN_ALIASES)
+    use_aliases({a: (e["canonical"], e["flags"]) for a, e in t["entries"].items()})
+    try:
+        for raw, law in [("職業安全管理辦法第3條", "職業安全衛生管理辦法"), ("職業安全衛生管理辨法第3條", "職業安全衛生管理辦法"),
+                         ("職業安全衛生管理辦法第辦法第8條第2項", "職業安全衛生管理辦法"),
+                         ("營造業安全衛生設施標準第19條", "營造安全衛生設施標準"),
+                         ("營造安全衛生設施規則第18條", "營造安全衛生設施標準"),        # 不能被「設施規則」簡稱吃掉
+                         ("勞工安全健康保護規則第10條", "勞工健康保護規則"),
+                         ("職業全衛生法第6條", "職業安全衛生法"),
+                         ("固定式起重機安全構造標準第5條", "固定式起重機安全檢查構造標準")]:
+            r = parse_citation_block(f"({raw})")[0]
+            assert r.law == law and "TYPO_ALIAS" in r.flags, raw
+        assert parse_citation_block("(職業安全衛生規則第5條)")[0].law is None     # 維持無法解析
+    finally:
+        use_aliases()

@@ -126,13 +126,17 @@ def verify_case(case: dict, gold_refs, matcher: "ArticleMatcher", other_vids_of=
     """案件的對策 → (改寫句, 引用區塊) 配對；每個已解析的 SPECIFIC 引用一列。
     gold_refs: callable(block) → [(ref, 條 ID「<vid>/a<條>」)]（只含已解析的 SPECIFIC）。
     other_vids_of: callable(vid) → 同一法規的其他版本（SUSPECT_VERSION 用）。
-    回傳列：case_id、source、period、sentence、block、article_id、status、score、best_alt、best_score。"""
+    回傳列：case_id、source、period、sentence、block、article_id、status、score、best_alt、best_score。
+    同一（句, 條）只算一列：區塊寫「第18條第1項、第2項」會解析成兩個 ref，但都綁到同一條（suspect20 曾因此重複抽到）。"""
     th = thresholds or verify_thresholds()
-    rows = []
+    rows, seen = [], set()
     for sent, block in pair_sentences_with_blocks(case.get("measures_raw") or ""):
         if not block:
             continue
         for ref, art_id in gold_refs(block):
+            if (sent, art_id) in seen:
+                continue
+            seen.add((sent, art_id))
             vid, key = art_id.rsplit("/", 1)
             r = matcher.verify(sent, vid, key, other_vids=(other_vids_of(vid) if other_vids_of else ()), **th)
             status = r.status if r.status in STATUSES else "UNVERIFIABLE"     # NOT_FOUND（不應發生）歸入無法核對
