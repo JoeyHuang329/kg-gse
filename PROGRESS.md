@@ -1,14 +1,13 @@
 # PROGRESS（每個工作階段結束前由 Claude 更新；/handoff 會自動整理）
 
 ## 現在
-- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅（R1/R2 產物沿用；check_progress --deep 2026-12-07）；下一個：M3
-- 資料版本：無（data/interim/{laws,appendix,versions,alignment,kg} 可重建）
-- 最後一次全綠測試：2026-12-08，421 passed, 4 skipped（P5 3-4 凍結前）
+- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；下一個：M4
+- 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）
+- 最後一次全綠測試：2026-12-08，424 passed, 1 skipped（凍結 v1 後）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-0. M3 收尾：freeze v1 → check_progress --deep → git tag data-v1（本工作階段進行中）。
 1. M4（64 §4-1 起）。repo 改 Private 後再 push（V-14）。
 2. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 ## 待使用者確認（MVS 下可延後，不擋 M3）
@@ -53,7 +52,7 @@
   (a)(b) 圖譜原本就有項款節點文字與列舉沿用的邊；是 sample_align_check 沒帶出（只查到項層文字、依參照字串分組），已修，refers_check10 補 target_text／continuation_ids。
 - 漏寫「條」（「第25第1.2項」）：32 處；gold_specific +2（osha-104-002-125 設施規則 a292、taichung-108-001-01 營造標準 a18）、gold_basis +6 案。
 - check_progress --deep 的切分互斥原本讀不到 splits_v1.json（巢狀 "splits"）→ 修正並加 t3 前綴檢查。test_leakage 加凍結檢查（雜湊、cases_v1、圖譜禁邊）。
-- scripts/freeze_data.py；leakage-auditor 未跑（使用者裁決：M3 以 test_leakage＋--deep 為準，M6 /lock-final 再審）。
+- 凍結：inventory → pytest → scripts/freeze_data.py v1（12 檔）→ check_progress --deep 4 項全 ✅ → tag data-v1。leakage-auditor 未跑（使用者裁決：M3 以 test_leakage＋--deep 為準，M6 /lock-final 再審）。
 ### P5 3-3 裁決 2026-12-08｜CC-12～CC-14、核對器三項修正、人工檔
 - CC-12：article_effective_overrides.yaml status: final（產生器 --status；預設沿用現有 status）。條目不變（173／144）。
 - CC-13：data.yaml dedup.manual_same（3 組）＋ same_title_min_jaccard 0.5（同事故日＋正規化案名相同）。合併 26 → 31 組（跨來源 19 → 23）；
