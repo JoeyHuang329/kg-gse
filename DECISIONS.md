@@ -90,4 +90,6 @@
 | CC-2 | ✅ | period 一律依事故日（< 2019-01-01 → le2018）；source 另外記錄；taichung ≠ ge2019（臺中市有 104–107 年案件） |
 | CC-3 | ✅ | 去重兩步：區塊鍵（event_date, accident_type, 罹災人數）→ 區塊內 5-gram Jaccard > 0.8 合併；同區塊 Jaccard 0.5–0.8 列入 dedup_review.csv 給使用者看，不自動合併 |
 | CC-4 | ✅ | 分段鎖定：T1 設定與 eval.yaml 在 `configs/final/`（/lock-final t1），T3 設定在 `configs/final_t3/`（/lock-final t3）；兩次都在 M6，順序 t1 → T1 test → t3 → T3 test |
+| CC-5 | ✅ | 知識圖譜欄位（text_with_context 等）維持原樣（只轉相容字元 norm_compat，不做完整 NFKC）；M4 計算 BM25 與句向量時，案件與條文的輸入端一起做 NFKC（textnorm.norm_text）（2026-12-07） |
+| CC-6 | ✅ | 抓不到事故日的案件（182 案）維持排除，不用檔案年度或年月近似：版本綁定是核心（H2），近似日期會在版本界線上引入標籤錯誤；數量與類型寫進資料卡並列為限制。osha-103-002-143（只有死亡日期）亦排除（2026-12-07） |
 

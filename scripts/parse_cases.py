@@ -17,7 +17,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from kggse.cases import FORMATS, detect_format, pdf_pages_raw, period_of, split_cases, strip_running_lines  # noqa: E402
+from kggse.cases import (FORMATS, clean_pages, collect_type_names, detect_format, pdf_pages_raw, period_of,  # noqa: E402
+                         split_cases, strip_running_lines, type_tab_agrees, header_title)
 from kggse.textnorm import norm_text  # noqa: E402
 
 REPORTS = ROOT / "data" / "raw" / "os_docs" / "reports"
@@ -52,13 +53,20 @@ def main() -> int:
 
     files, kept, excluded, unknown = [], [], [], []
     seq = collections.Counter()
+    raw = {}   # (pub, Path) → 正規化後的逐頁文字
     for pub in PUBLISHERS:
         for p in sorted((REPORTS / pub).glob("*")):
-            if p.suffix.lower() != ".pdf":
-                continue
+            if p.suffix.lower() == ".pdf":
+                raw[(pub, p)] = [norm_text(x) for x in pdf_pages_raw(str(p))]
+    # 側欄災害類型標籤的名稱表：取自資料中「二、災害類型」實際出現過的值
+    type_names = collect_type_names("\n".join(pg) for pg in raw.values())
+    (OUT / "type_names.json").write_text(json.dumps(type_names, ensure_ascii=False, indent=1), encoding="utf-8")
+    clean_tot = collections.Counter()
+    for (pub, p), pages in raw.items():
             rel = p.relative_to(REPORTS.parent).as_posix()          # reports/<pub>/<file>
             yr = year_roc_of(p.name)
-            pages = [norm_text(x) for x in pdf_pages_raw(str(p))]
+            pages, cst = clean_pages(pages, type_names)             # 頁碼（每頁首末行）、側欄標籤、照片說明標題
+            clean_tot.update(cst)
             pages, removed = strip_running_lines(pages) if pub in SINGLE else (pages, [])   # 只對單案 PDF（彙編會誤刪條列）
             text = "\n".join(pages)
             fmt = detect_format(text)
@@ -77,11 +85,14 @@ def main() -> int:
             seq[(pub, yr)] += 1
             fno = seq[(pub, yr)]
             cases = split_cases(text, rel, "A", publisher=pub)
+            first_start = re.search(FORMATS["A"]["start"], text).start()
             row["n_cases"] = len(cases)
             for c in cases:
                 c.period = period_of(c.event_date, boundary)
                 if pub in SINGLE and len(cases) > 1:
                     c.flags.append("MULTI_CASE_IN_FILE")
+                if pub in SINGLE and c.idx == 0 and (ht := header_title(text, first_start)):
+                    c.title = ht                                   # 單案：檔頭全部案名行（避免斷行只取到後半）
                 if not c.title and pub in SINGLE:
                     c.title = re.sub(r"^\d{3}_", "", p.stem)
                     c.flags.append("TITLE_FROM_FILENAME")
@@ -92,7 +103,9 @@ def main() -> int:
                        "industry": c.fields.get("industry"), "accident_type": c.accident_type, "agent": c.agent,
                        "deaths": c.deaths, "codes": c.codes, "narrative": c.fields.get("narrative", ""),
                        "cause": c.fields.get("causes", ""), "measures_raw": c.fields.get("countermeasures", ""),
-                       "fields": c.fields, "flags": sorted(set(c.flags))}
+                       "type_tab": c.type_tab, "fields": c.fields, "flags": sorted(set(c.flags))}
+                if c.type_tab and type_tab_agrees(c.type_tab["name"], c.accident_type) is False:
+                    rec["flags"] = sorted(set(rec["flags"]) | {"TYPE_TAB_MISMATCH"})
                 if not c.event_date:
                     excluded.append({k: rec[k] for k in ("case_id", "source", "source_file", "title", "flags")} | {"reason": "NO_EVENT_DATE"})
                 elif c.event_date < start:
@@ -122,17 +135,23 @@ def main() -> int:
                                 else "有段落標題但起點「一、行業…」不符（標題寫法不同或缺第一段）"), ""]
     (OUT / "unknown_formats.md").write_text("\n".join(lines), encoding="utf-8")
 
-    # 隨機 10 案
-    rnd = random.Random(seed)
-    sample = rnd.sample(kept, min(10, len(kept)))
-    with (OUT / "sample10.csv").open("w", encoding="utf-8-sig", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["case_id", "source_file", "title", "event_date", "flags", "narrative_head", "narrative_tail",
-                    "cause_head", "measures_head", "measures_tail", "ok?", "note"])
-        for r in sample:
-            w.writerow([r["case_id"], r["source_file"], r["title"], r["event_date"], ";".join(r["flags"]),
-                        r["narrative"][:80], r["narrative"][-40:], r["cause"][:40], r["measures_raw"][:60],
-                        r["measures_raw"][-40:], "", ""])
+    # 隨機 10 案（全體）＋臺中市 10 案（ge2019 7、le2018 3）；同一 seed
+    def write_sample(path, rows):
+        with path.open("w", encoding="utf-8-sig", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["case_id", "source_file", "title", "event_date", "period", "type_tab", "flags", "narrative_head",
+                        "narrative_tail", "cause_head", "cause_tail", "measures_head", "measures_tail", "ok?", "note"])
+            for r in rows:
+                tt = f"{r['type_tab']['name']}{r['type_tab']['num']}" if r.get("type_tab") else ""
+                w.writerow([r["case_id"], r["source_file"], r["title"], r["event_date"], r["period"], tt, ";".join(r["flags"]),
+                            r["narrative"][:80], r["narrative"][-40:], r["cause"][:40], r["cause"][-40:],
+                            r["measures_raw"][:60], r["measures_raw"][-40:], "", ""])
+    write_sample(OUT / "sample10.csv", random.Random(seed).sample(kept, min(10, len(kept))))
+    tc = []
+    for per, k in (("ge2019", 7), ("le2018", 3)):
+        pool = [r for r in kept if r["source"] == "taichung" and r["period"] == per]
+        tc += random.Random(seed).sample(pool, min(k, len(pool)))
+    write_sample(OUT / "sample10_taichung.csv", tc)
 
     # 摘要
     tab = collections.Counter((r["source"], r["period"]) for r in kept)
@@ -151,6 +170,9 @@ def main() -> int:
     rep += ["", f"- 切出案件：{len(kept) + len(excluded)}；收錄（事故日 ≥ {start}）{len(kept)}",
             f"- 排除：NO_EVENT_DATE {no_date}、BEFORE_WINDOW {before}",
             f"- DATE_MISMATCH（收錄案件中，事故年與檔案年度差 > 1 年）：{mism}",
+            f"- 逐頁清理：頁碼 {clean_tot['page_numbers']}、側欄標籤 {clean_tot['type_tabs']}、照片說明標題 {clean_tot['captions']}"
+            f"（類型名稱表 {len(type_names)} 個 → type_names.json）",
+            f"- 有側欄標籤的收錄案件：{sum(1 for r in kept if r['type_tab'])}；TYPE_TAB_MISMATCH {sum(1 for r in kept if 'TYPE_TAB_MISMATCH' in r['flags'])}",
             "- 收錄案件旗標：" + "、".join(f"{k} {v}" for k, v in fl.most_common())]
     (OUT / "parse_report.md").write_text("\n".join(rep) + "\n", encoding="utf-8")
     print("\n".join(rep))

@@ -3,13 +3,13 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅（R1/R2 產物沿用；check_progress --deep 2026-12-07）；下一個：M3
 - 資料版本：無（data/interim/{laws,appendix,versions,alignment,kg} 可重建）
-- 最後一次全綠測試：2026-12-07，220 passed（P3 3-1 後）
+- 最後一次全綠測試：2026-12-07，247 passed（P3 3-1b 後）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
 0. **P0 批次二之二**：citations（只從對策＋原因分析抽）、labels 四層＋concept_id、引用核對、去重（CC-3）、切分、check_progress M3 項目。3-1 已完成（cases_raw.jsonl 1,402 案）。
-   你的人工：`data/interim/cases/sample10.csv`（10 案對照）。
+   你的人工：`data/interim/cases/sample10.csv`（同一 seed 重新產生，確認已修好）、`sample10_taichung.csv`（臺中市 ge2019 7＋le2018 3）。
 1. `/phase M3`：FORMAT_A 彙編 15 檔（osha/ 103–107 年，inventory 估約 1,287 案；事故日 ≥ 2014-07-03 後會再少一些）。
    注意：FORMAT_A 只到 107 年，時間切分的 test 會落在 106–107 年；108/109 為 FORMAT_B（各約 30 案）、pacs/ 10 檔 115 年單案（格式 UNKNOWN）。
 2. （選）臺中市單案報告補近年案件（docs/plans/60 §2.1）。
@@ -17,11 +17,6 @@
 4. （MVS 下非必要）spot_refers_to_20 等抽查勾選；M2 驗收「REFERS_TO 抽 10 條」可直接取 spot_refers_to_20 的前 10 條。
 
 ## 待使用者確認（MVS 下可延後，不擋 M3）
-- **text_with_context 的正規化**：完整 NFKC 會把全形標點（｜：，；）改半形，tests/test_build_kg.py 兩個測試失敗（期望值未改）。
-  目前改用 norm_compat（只轉相容字元，現有法規 JSON 中為 0 個 → 輸出不變）。建議：KG 欄位不動，M4 的 BM25／句向量輸入端再一律 norm_text（案件與條文同一正規化）。
-- **NO_EVENT_DATE 182 案**（排除，62 §1）：敘述完全沒有日期 137、遮蔽日期（○年○月○日）27（其中 2014-07/08 可知年月 3 案）、只有月日 7、敘述空 6、只有死亡日期 4、其他 1。
-  明細 `data/interim/cases/no_event_date.csv`。是否改用「檔案年度」或「年月」近似？（目前：不近似、排除）
-- osha-103-002-143：敘述只寫「延至 103年10月25日死亡」，事故日未知（可能在 2014-07-03 前後）→ 目前排除。
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
 - 條文部分尚未生效（36 條中 17 條只有某項／款／附表列未生效）：目前整條標 NOT_YET_EFFECTIVE＋EFFECTIVE_PARTIAL_SCOPE；要不要細到項／附表列？
@@ -32,6 +27,8 @@
 - 舊名「勞工安全衛生法」的引用 2 筆未自動連（OLD_NAME_RENUMBER_CHECK）。
 
 ## 已知問題／技術債
+- 案件文字已知雜訊（寫進資料卡）：跨頁時插在句中的照片說明內容（例：「斷掉之桃花心木樹幹」）無法可靠判斷，保留；TYPE_TAB_MISMATCH 59 案（側欄是彙編分章，例：「其他11」下的溺斃），只標旗標。
+- 類型名稱表 type_names.json（47 個）取自資料，含少數非類型值（例：「其他專門營造業」，來自欄位錯置），只用於整行比對側欄標籤，無害。
 - check_progress 的 M3「引用解析人工核對（50 筆）」目前誤配到 alignment/alignment_review.md（樣式太寬）；M3 產生 review50.csv 時再收窄樣式。
 - 歷史法規「所有條文」版面（COLUMNS，72 檔）內文無項號：項切分用行寬啟發式（旗標 PARA_SPLIT_HEURISTIC），交叉檢查一致率 99.8%（3977 條），項末行剛好滿行時會漏切（約 5%，見 format_notes.md §7）。
 - SCANNED 附表 33 個（機械設備器具安全標準 20、異常氣壓 11 等），未 OCR；other 仍 21 個（多為掃描檔）。
@@ -45,6 +42,14 @@
 - （空）
 
 ## 工作階段紀錄（新的寫在最上面）
+### P3 3-1b 2026-12-07 深夜｜頁碼、側欄標籤、案名修正（sample10 人工核對結果）
+- cases.clean_pages：逐頁只看第一與最後一個內容行的頁碼（「18」「- 18 -」「第3頁、共3頁」「3/5」）；側欄災害類型標籤（整行＝資料中出現過的類型名稱＋1–2 位數）→ type_tab 欄位並自文字移除；
+  照片說明標題行（說明照片／說明一…／說 明）刪除。彙編不做跨頁重複行刪除。案名：跳過（核備文號）行與側欄標籤；兩行案名只合併緊鄰行（第二行 ≤8 字也合併）；
+  單案 PDF 取檔頭全部案名行（header_title）。下一案案名起點切斷上一案（不再用 endswith）。照片段容許「七、」（缺對策段時）。
+- 結果（1,402 案不變、case_id 不變）：欄位有改變的案件 1,275（案名 946、對策 1,091、原因 286、發生經過 4、照片 1,232）；
+  「條\s*\d{2,4}\s*第」或「)\d{1,4}$」：對策 725 → 0、原因 1 → 0；頁碼刪除 4,146 行、側欄標籤 1,462、照片說明標題 1,974。
+- 決定：DECISIONS CC-5（KG 欄位不動，M4 輸入端 NFKC）、CC-6（NO_EVENT_DATE 182 案排除、列限制）。
+- 測試：247 passed。
 ### P3 3-1 2026-12-07 深夜｜正規化接線、FORMAT_A 變體、parse_cases
 - 接線：cases（pdf_text＝norm_text 後的逐頁文字；detect_format／split_cases 內部也 norm_text）、citations.normalize、citation_verify（ArticleMatcher 索引與查詢）、
   version_align._clean、linking（link 的句子、build_meta 的數值）、parse_laws.load_versions（norm_compat_obj：只轉相容字元、長度不變）、kg_builder text_with_context（norm_compat）。

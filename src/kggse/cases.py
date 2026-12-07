@@ -28,7 +28,7 @@ FORMATS = {
             ("narrative", r"五\s*[、.,，]\s*(?:災\s*害|事\s*故)?\s*(?:發\s*生)?\s*經\s*過"),
             ("causes", r"六\s*[、.,，]\s*(?:災\s*害|事\s*故)?\s*原\s*因\s*(?:分\s*析)?"),
             ("countermeasures", r"七\s*[、.,，]\s*(?:災\s*害)?\s*(?:防\s*止|防\s*災|預\s*防)\s*對\s*策"),
-            ("photos", r"八\s*[、.,，]\s*(?:現\s*場)?\s*(?:示\s*意\s*圖|照\s*片|相\s*片)"),
+            ("photos", r"[七八]\s*[、.,，]\s*(?:現\s*場)?\s*(?:示\s*意\s*圖|照\s*片|相\s*片)"),   # 缺對策段時照片是「七、」
         ],
     },
     "C": {   # 職安署「職災案例宣導／重大職業災害案例分享」單案格式：一、災害發生經過 二、肇災原因 三、防災對策（多半無條號）
@@ -96,10 +96,75 @@ def strip_running_lines(pages: list[str], min_pages: int = RUNNING_MIN_PAGES, wi
     return out, sorted(set(removed))
 
 
-def pdf_text(path: str, strip_running: bool = False) -> str:
+PAGE_NUM_RE = re.compile(r"^\s*(?:[-－]?\s*\d{1,4}\s*[-－]?|第\s*\d{1,4}\s*頁\s*(?:[、,，/]?\s*共\s*\d{1,4}\s*頁)?"
+                         r"|\d{1,4}\s*/\s*\d{1,4})\s*$")   # 「18」「- 18 -」「第3頁、共3頁」「3/5」
+CAPTION_RE = re.compile(r"^\s*(?:說明照片|說明\s*[一二三四五六七八九十]+|說\s+明)")    # 照片說明的單行標題
+DOCNO_RE = re.compile(r"^\s*核備文號")
+TAB_MARK = "⟦TAB:{name}|{num}⟧"
+TAB_MARK_RE = re.compile(r"⟦TAB:([^|⟧]+)\|(\d{1,2})⟧")
+
+
+def collect_type_names(texts) -> list[str]:
+    """資料中「二、災害類型：<名稱>(<代碼>)」實際出現過的名稱（側欄標籤表的來源；不憑記憶列）。"""
+    names = set()
+    pat = re.compile(r"二\s*[、.,，]\s*災\s*害\s*(?:類\s*型|類\s*別|種\s*類)\s*[:：]?\s*([^\n(（]{1,20}?)\s*[(（]\s*\d+\s*[)）]")
+    for t in texts:
+        for m in pat.finditer(norm_text(t)):
+            n = re.sub(r"\s+", "", m.group(1))
+            if n:
+                names.add(n)
+    return sorted(names, key=lambda x: (-len(x), x))
+
+
+def type_tab_agrees(tab_name: str | None, accident_type: str | None) -> bool | None:
+    """側欄標籤與「二、災害類型」是否一致（寬鬆：統一分隔符號後，一方包含另一方）。缺一方 → None。
+    註：側欄數字是彙編的章節序，不等於官方代碼，不比較。"""
+    if not tab_name or not accident_type:
+        return None
+    n = lambda x: re.sub(r"[;；,，/]", "、", re.sub(r"[\s。]", "", x))
+    a, b = n(tab_name), n(accident_type)
+    return a in b or b in a
+
+
+def _tab_re(type_names) -> re.Pattern | None:
+    if not type_names:
+        return None
+    alts = "|".join(re.escape(n) for n in sorted(type_names, key=len, reverse=True))
+    return re.compile(rf"^\s*({alts})\s*(\d{{1,2}})\s*$")
+
+
+def clean_pages(pages: list[str], type_names=None) -> tuple[list[str], dict]:
+    """逐頁清理（63／3-1b）：
+    1. 側欄災害類型標籤（整行＝「<類型名稱><1–2 位數>」）→ 標記 ⟦TAB:名稱|數字⟧（split_cases 取出成 type_tab 並從文字移除）；
+    2. 照片說明的單行標題（說明照片／說明一…／說 明）→ 刪除；
+    3. 每頁第一個與最後一個（非空、非標記）行若是頁碼 → 刪除。不做跨頁重複行刪除（彙編會誤刪括號引用）。"""
+    tab = _tab_re(type_names)
+    st = {"page_numbers": 0, "type_tabs": 0, "captions": 0}
+    out = []
+    for pg in pages:
+        lines = pg.split("\n")
+        keep = []
+        for l in lines:
+            if tab and (m := tab.match(l)):
+                keep.append(TAB_MARK.format(name=m.group(1), num=m.group(2))); st["type_tabs"] += 1
+            elif CAPTION_RE.match(l):
+                st["captions"] += 1
+            else:
+                keep.append(l)
+        content = [i for i, l in enumerate(keep) if l.strip() and not TAB_MARK_RE.fullmatch(l.strip())]
+        drop = set()
+        for i in (content[:1] + content[-1:]):
+            if PAGE_NUM_RE.match(keep[i]):
+                drop.add(i)
+        st["page_numbers"] += len(drop)
+        out.append("\n".join(l for i, l in enumerate(keep) if i not in drop))
+    return out, st
+
+
+def pdf_text(path: str, strip_running: bool = False, type_names=None) -> str:
     """抽取＋正規化（textnorm.norm_text）。strip_running 只用於單案 PDF：彙編的頁緣常是條列與括號引用，
     同一行跨頁重複（例：「(職業安全衛生法第23條第1項)」），刪除會丟內容。"""
-    pages = [norm_text(p) for p in pdf_pages_raw(path)]
+    pages, _ = clean_pages([norm_text(p) for p in pdf_pages_raw(path)], type_names)
     if strip_running:
         pages, _ = strip_running_lines(pages)
     return "\n".join(pages)
@@ -133,21 +198,41 @@ class Case:
     deaths: int | None = None
     accident_type: str | None = None   # 災害類型名稱（不含代碼）
     agent: str | None = None           # 媒介物名稱（不含代碼）
+    type_tab: dict | None = None       # 側欄災害類型標籤 {"name","num"}（可與 accident_type／codes 交叉檢查）
 
 
-_SKIP_TITLE = re.compile(r"\d{1,3}|照片說明|.*頁|[\d()（）\s\-－]+|第\s*\d+\s*頁.*")
+_SKIP_TITLE = re.compile(r"\d{1,3}|照片說明|.*頁|[\d()（）\s\-－]+|第\s*\d+\s*頁.*|[(（]?核備文號.*|⟦TAB:[^⟧]*⟧")
+
+
+def _title_span(text: str, pos: int) -> tuple[str, int]:
+    """起點 pos 之前 200 字內的案名與其起始位置（跳過頁碼、核備文號、側欄標籤等行）。找不到 → ("", pos)。"""
+    base = max(0, pos - 200)
+    lines, off = [], base
+    for j, l in enumerate(text[base:pos].split("\n")):
+        if l.strip() and not _SKIP_TITLE.fullmatch(l.strip()):
+            lines.append((l.strip(), off, j))
+        off += len(l) + 1
+    if not lines:
+        return "", pos
+    # FORMAT_B 的案名常斷成兩行（「從事模板物料整理作業」「發生墜落致死職業災害」）：只合併**緊鄰**的兩行
+    # （中間有空行、側欄標籤或頁碼 → 前一行多半是照片說明，不合併）
+    plain = lambda l: len(l) <= 20 and not re.search(r"[：:。；]|^[一二三四五六七八九十壹貳參肆]+、", l)
+    adjacent = len(lines) >= 2 and lines[-1][2] - lines[-2][2] == 1
+    if adjacent and ((plain(lines[-1][0]) and plain(lines[-2][0]))
+                     or (len(lines[-1][0]) <= 8 and not re.search(r"[。：:；;]$", lines[-2][0]))):   # 「…重大職」「業災害案例」
+        return lines[-2][0] + lines[-1][0], lines[-2][1]
+    return lines[-1][0], lines[-1][1]
 
 
 def _title_before(text: str, pos: int) -> str:
-    lines = [l.strip() for l in text[max(0, pos - 200):pos].split("\n") if l.strip()]
-    lines = [l for l in lines if not _SKIP_TITLE.fullmatch(l)]
-    if not lines:
-        return ""
-    # FORMAT_B 的案名常斷成兩行（「從事模板物料整理作業」「發生墜落致死職業災害」）
-    plain = lambda l: len(l) <= 20 and not re.search(r"[：:。；]|^[一二三四五六七八九十壹貳參肆]+、", l)
-    if len(lines) >= 2 and plain(lines[-1]) and plain(lines[-2]):
-        return lines[-2] + lines[-1]
-    return lines[-1]
+    return _title_span(text, pos)[0]
+
+
+def header_title(text: str, pos: int, max_chars: int = 90) -> str:
+    """單案 PDF：第一個「一、」之前的所有非跳過行（案名常斷成兩行以上）接起來；太長或沒有 → ""。"""
+    lines = [l.strip() for l in text[:pos].split("\n") if l.strip() and not _SKIP_TITLE.fullmatch(l.strip())]
+    t = "".join(lines)
+    return t if 0 < len(t) <= max_chars and len(lines) <= 3 else ""
 
 
 def event_date_candidates(narrative: str) -> list[dict]:
@@ -185,7 +270,7 @@ def _code(s: str) -> str | None:
 def _name(s: str) -> str | None:
     if not s:
         return None
-    t = re.sub(r"[（(]\s*\d+\s*[)）]", "", s).strip("：: ")
+    t = re.sub(r"[（(]\s*\d+\s*[)）]", "", s).strip("：: 。；;")
     return t or None
 
 
@@ -211,9 +296,18 @@ def split_cases(text: str, source: str, fmt: str | None = None, publisher: str |
     spec = FORMATS[fmt]
     starts = [m.start() for m in re.finditer(spec["start"], text)]
     sec_re = re.compile("(" + "|".join(p for _, p in spec["sections"]) + ")")
+    # 側欄標籤：案名區（起點前 200 字內）優先，否則案件本文中的第一個
+    marks = [(m.start(), {"name": m.group(1), "num": int(m.group(2))}) for m in TAB_MARK_RE.finditer(text)]
     out = []
     for i, s in enumerate(starts):
-        chunk = text[s: starts[i + 1] if i + 1 < len(starts) else len(text)]
+        end = starts[i + 1] if i + 1 < len(starts) else len(text)
+        # 下一案的案名（與其後的核備文號、側欄標籤）落在本案尾端 → 從案名起點切掉
+        cut = _title_span(text, starts[i + 1])[1] if i + 1 < len(starts) else end
+        cut = cut if cut > s else end
+        pre = [v for p, v in marks if s - 200 <= p < s and (i == 0 or p > starts[i - 1])]
+        inside = [v for p, v in marks if s <= p < end]
+        type_tab = pre[-1] if pre else (inside[0] if inside else None)
+        chunk = TAB_MARK_RE.sub("", text[s:cut])
         parts = sec_re.split(chunk)
         f = {}
         for j in range(1, len(parts) - 1, 2):
@@ -221,18 +315,12 @@ def split_cases(text: str, source: str, fmt: str | None = None, publisher: str |
             key = next(k for k, p in spec["sections"] if re.fullmatch(p, head))
             if key in f:          # 同一段標題第二次出現（例：對策條列中的「五、」不會符合；保險起見保留第一次）
                 continue
-            f[key] = re.sub(r"\s+", "", body.lstrip("：: "))
-        # 下一案的案名會落在本案最後一段尾端，裁掉（以下一案起點前的案名長度估計）
-        if i + 1 < len(starts):
-            nxt_title = _title_before(text, starts[i + 1])
-            last = list(f)[-1] if f else None
-            if last and nxt_title and f[last].endswith(re.sub(r"\s+", "", nxt_title)):
-                f[last] = f[last][: -len(re.sub(r"\s+", "", nxt_title))]
+            f[key] = re.sub(r"\s+", "", TAB_MARK_RE.sub("", body).lstrip("：: "))
         codes = {k: _code(f.get(k, "")) for k in ("industry", "accident_type", "medium")}
         ev = first_event_date(f.get("narrative", ""))
         c = Case(source=source, idx=i, fmt=fmt, title=_title_before(text, s), fields=f, codes=codes,
                  event_date=ev, publisher=publisher, period=period_of(ev), deaths=parse_deaths(f.get("casualty", "")),
-                 accident_type=_name(f.get("accident_type", "")), agent=_name(f.get("medium", "")))
+                 accident_type=_name(f.get("accident_type", "")), agent=_name(f.get("medium", "")), type_tab=type_tab)
         cands = event_date_candidates(f.get("narrative", ""))
         if ev is None:
             c.flags.append("NO_EVENT_DATE")

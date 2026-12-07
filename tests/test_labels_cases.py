@@ -184,3 +184,120 @@ def test_date_variants_xiatong_after_month_and_missing_ri():
     assert first_event_date("107年0月0日16時45分許") is None            # 遮蔽日期：不當事故日
     assert first_event_date("○年○月○日指派所僱勞工") is None
     assert first_event_date("工期 105年7月20 號") is None               # 沒有「日」也沒有逗號 → 不認
+
+
+# ---------------- P3 3-1b：頁碼、側欄標籤、案名、照片說明 ----------------
+from kggse.cases import clean_pages, collect_type_names, type_tab_agrees
+
+TYPES = ["墜落、滾落", "物體飛落", "物體倒塌、崩塌", "被撞"]
+
+
+def _case(title, body_tail="應設護欄。(營造安全衛生設施標準第19條)", typ="墜落、滾落(1)"):
+    return (f"{title}\n一、行業分類:其他專門營造業(4390)\n二、災害類型:{typ}\n三、媒介物:屋頂(415)\n四、罹災情形:死亡1人\n"
+            f"五、發生經過:\n107年8月13日罹災者墜落。\n六、原因分析:未設護欄。\n七、災害防止對策:\n{body_tail}\n")
+
+
+@pytest.mark.parametrize("pn", ["244", "- 18 -", "－18－", " 7 ", "1234"])
+def test_page_number_on_last_line_removed(pn):
+    pages = [_case("從事屋頂作業發生墜落致死災害") + pn, "\n" + pn.strip() + "\n下一頁內容"]
+    out, st = clean_pages(pages)
+    assert st["page_numbers"] == 2 and out[0].rstrip().endswith("第19條)") and out[1].strip() == "下一頁內容"
+
+
+def test_page_number_inside_citation_across_pages():
+    p1 = _case("從事屋頂作業發生墜落致死災害", body_tail="雇主應…,不在此\n224")
+    p2 = "限。(職業安全衛生教育訓練規則第16 條第1 項暨職業安全衛生法第32 條\n225"
+    p3 = "第1 項)\n226"
+    out, _ = clean_pages([p1, p2, p3])
+    c = _split("\n".join(out), "x.pdf")[0]
+    assert c.fields["countermeasures"].endswith("不在此限。(職業安全衛生教育訓練規則第16條第1項暨職業安全衛生法第32條第1項)")
+
+
+def test_page_number_only_at_page_edges():
+    page = "第一行\n雇主應設置 2 公尺以上護欄\n100\n最後一行"   # 中間的「100」不是首末行 → 保留
+    out, st = clean_pages([page])
+    assert out[0] == page and st["page_numbers"] == 0
+
+
+def test_type_tab_extracted_and_removed():
+    t = "八、現場照片:\n略\n\n物體飛落4 \n" + _case("從事吊掛作業發生物體飛落致死災害", typ="物體飛落(04)")
+    out, st = clean_pages([t], TYPES)
+    assert st["type_tabs"] == 1
+    c = _split("\n".join(out), "x.pdf")[0]
+    assert c.type_tab == {"name": "物體飛落", "num": 4} and c.title == "從事吊掛作業發生物體飛落致死災害"
+    assert "物體飛落4" not in "".join(c.fields.values())
+
+
+def test_type_tab_at_page_footer_between_cases():
+    p1 = _case("從事屋頂作業發生墜落致死災害") + "八、現場照片:\n照片一\n墜落、滾落1\n12"
+    p2 = "被撞6\n" + _case("從事模板物料整備作業發生被撞致死災害", typ="被撞(06)")
+    out, _ = clean_pages([p1, p2], TYPES)
+    cs = _split("\n".join(out), "x.pdf")
+    assert [c.title for c in cs] == ["從事屋頂作業發生墜落致死災害", "從事模板物料整備作業發生被撞致死災害"]
+    assert cs[1].type_tab == {"name": "被撞", "num": 6}
+    assert "墜落、滾落1" not in cs[0].fields["photos"] and "從事模板" not in cs[0].fields["photos"]
+
+
+def test_type_tab_requires_whole_line_and_known_name():
+    out, st = clean_pages(["墜落、滾落1次後送醫\n不明類型3\n墜落、滾落 1"], TYPES)
+    assert st["type_tabs"] == 1 and "墜落、滾落1次後送醫" in out[0] and "不明類型3" in out[0]
+
+
+def test_collect_type_names_from_data():
+    names = collect_type_names(["二、災害類型:墜落、滾落(01)\n", "二、災害類型 :物體倒塌、崩塌(5)", "二、災害種類:被撞(06)"])
+    assert set(names) == {"墜落、滾落", "物體倒塌、崩塌", "被撞"}
+
+
+def test_type_tab_agrees():
+    assert type_tab_agrees("墜落、滾落", "墜落") and type_tab_agrees("物體倒塌、崩塌", "倒塌、崩塌。")
+    assert type_tab_agrees("墜落;滾落", "墜落、滾落") and type_tab_agrees("其他", "溺斃") is False
+    assert type_tab_agrees(None, "墜落") is None
+
+
+def test_title_skips_docno_and_tab():
+    t = "說明二\n移動式起重機距離撞擊點約16公尺。\n\n351\n被撞6\n從事模板物料整備作業發生被撞致死災害\n核備文號:(104)1012007\n" \
+        + _case("").split("\n", 1)[1]
+    out, _ = clean_pages([t], TYPES)
+    assert _split("\n".join(out), "x.pdf")[0].title == "從事模板物料整備作業發生被撞致死災害"
+
+
+def test_title_does_not_merge_photo_caption_across_blank_line():
+    t = "八、現場照片:\n\n罹災者罹災前作業情況\n\n\n物體飛落4\n從事吊掛作業時遭滑落棧板及鋁板壓傷致死\n" + _case("").split("\n", 1)[1]
+    out, _ = clean_pages([t], TYPES)
+    assert _split("\n".join(out), "x.pdf")[0].title == "從事吊掛作業時遭滑落棧板及鋁板壓傷致死"
+
+
+@pytest.mark.parametrize("cap", ["說明照片", "說明一", "說明 二", "說 明", "說  明 三"])
+def test_photo_caption_heading_lines_removed(cap):
+    out, st = clean_pages([f"八、現場照片:\n{cap}\n罹災者位置\n"])
+    assert st["captions"] == 1 and cap not in out[0] and "罹災者位置" in out[0]   # 說明內容保留（已知雜訊）
+
+
+def test_caption_rule_keeps_normal_sentences():
+    out, st = clean_pages(["說明會已於當日召開。\n說明:依規定辦理"])
+    assert st["captions"] == 0
+
+
+@pytest.mark.parametrize("pn", ["第3頁、共3頁", "第 4 頁,共 5 頁", "第2頁", "3/5"])
+def test_page_footer_formats(pn):
+    out, st = clean_pages([_case("從事屋頂作業發生墜落致死災害") + pn])
+    assert st["page_numbers"] == 1 and out[0].rstrip().endswith("第19條)")
+
+
+def test_photos_numbered_seven_when_no_countermeasures():
+    t = _case("從事設備安裝作業發生跌倒致死").split("七、災害防止對策")[0] + "七、現場示意圖或照片:\n略\n"
+    c = _split(t, "x.pdf")[0]
+    assert "photos" in c.fields and c.fields["causes"] == "未設護欄。" and "MISSING_COUNTERMEASURES" in c.flags
+
+
+def test_title_wrapped_with_short_second_line():
+    t = "勞工駕駛預拌混凝土車運送過程中發生車輛滑落山谷致死重大職\n業災害案例 \n (105) 1050003827 \n" + _case("").split("\n", 1)[1]
+    assert _split(t, "x.pdf")[0].title == "勞工駕駛預拌混凝土車運送過程中發生車輛滑落山谷致死重大職業災害案例"
+
+
+def test_header_title_single_pdf_and_docno_variant():
+    from kggse.cases import header_title
+    t = "承攬○○公司加工品運輸之自營作業者廖○○發生墜\n落災害致死重大災害 \n(110)1100016996 \n一、行業分類:x(1)\n"
+    assert header_title(t, t.find("一、")) == "承攬○○公司加工品運輸之自營作業者廖○○發生墜落災害致死重大災害"
+    t2 = "從事吊掛作業發生被撞災害\n(核備文號):(104)0009087\n" + _case("").split("\n", 1)[1]
+    assert _split(t2, "x.pdf")[0].title == "從事吊掛作業發生被撞災害"
