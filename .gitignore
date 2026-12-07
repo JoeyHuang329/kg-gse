@@ -13,7 +13,10 @@ data/**
 !data/raw/os_docs/manifest_os_docs.csv
 # 產物
 runs/
-results/human_eval/*.xlsx
+results/human_eval/
+# V-14：含報告原文／案情段落／人工評估內容的檔案不進 git（原文一律放 data/ 下）
+results/**/*_cases_*.md
+results/**/examples_*.md
 *.npy
 *.pt
 *.safetensors

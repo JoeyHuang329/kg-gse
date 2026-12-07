@@ -4,8 +4,9 @@
 1. 寫入或刪改 data/raw/（原始 PDF 與 manifest 唯讀）
 2. 讀取或寫入 .env（.env.example 除外）
 3. git push、git add 到 .env 或 data/
-4. 沒有 results/TEST_LOCK.json 時執行任何帶 `--split test` / `split: test` 的指令
-5. TEST_LOCK 存在後修改 configs/final/
+4. 沒有 results/TEST_LOCK.json 時執行任何帶 `test` 開頭 split 的指令（`--split test`、`--split test_t3_150`、
+   `--split=test_t3_60`、`split: test…`；CC-1）
+5. TEST_LOCK 存在後修改 configs/final/ 或 configs/final_t3/（CC-4 分段鎖定）
 其餘一律放行（exit 0）。hook 本身出錯時也放行（不阻斷工作），permissions 的 deny 規則是第二道防線。
 """
 from __future__ import annotations
@@ -20,6 +21,19 @@ def block(msg: str) -> None:
 
 def norm(p: str) -> str:
     return p.replace("\\", "/")
+
+
+# `_` 是單字字元，舊的 `test\b` 攔不到 test_t3_150／test_t3_60 → 改成 test\w*（CC-1）
+TEST_SPLIT_RE = re.compile(r"""--split\s*[ =]\s*["']?test\w*|\bsplit\s*:\s*["']?test\w*""", re.I)
+LOCKED_DIRS = ("configs/final/", "configs/final_t3/")
+
+
+def runs_test_split(cmd: str) -> bool:
+    return bool(TEST_SPLIT_RE.search(norm(cmd)))
+
+
+def is_locked_config(rel_path: str) -> bool:
+    return norm(rel_path).startswith(LOCKED_DIRS)
 
 
 def main() -> None:
@@ -46,7 +60,7 @@ def main() -> None:
             block(f"{tool} {r}：.env 含金鑰，請改用環境變數（由使用者自行編輯 .env）")
         if tool != "Read" and r.startswith("data/raw/"):
             block(f"{tool} {r}：data/raw/ 是唯讀的原始資料；請把建議寫到 data/interim/ 並告知使用者")
-        if tool != "Read" and r.startswith("configs/final/") and lock.exists():
+        if tool != "Read" and is_locked_config(r) and lock.exists():
             block(f"{tool} {r}：test 已鎖定（results/TEST_LOCK.json），final 設定不可再改")
         sys.exit(0)
 
@@ -68,7 +82,7 @@ def main() -> None:
                     block("請明確列出要加入的檔案（避免誤加 .env 或資料）")
         if "data/raw" in c and re.search(r"(\brm\b|\bmv\b|\bdel\b|\bmove\b|\bsed\s+-i|\btruncate\b|>\s*\S*data/raw|\bcp\b[^;&|]*\s\S*data/raw\S*\s*$|Remove-Item|Set-Content|Out-File)", c):
             block("不可修改 data/raw/（唯讀）")
-        if re.search(r"--split[ =]+test\b|split:\s*test\b|--split[ =]+test_t3\b", c) and not lock.exists():
+        if runs_test_split(c) and not lock.exists():
             block("尚未鎖定 test（請先完成 val 調參並執行 /lock-final）")
         sys.exit(0)
     sys.exit(0)

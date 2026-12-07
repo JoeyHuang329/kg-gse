@@ -3,11 +3,12 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅（R1/R2 產物沿用；check_progress --deep 2026-12-07）；下一個：M3
 - 資料版本：無（data/interim/{laws,appendix,versions,alignment,kg} 可重建）
-- 最後一次全綠測試：2026-12-07，129 passed
+- 最後一次全綠測試：2026-12-07，184 passed（P0 批次一後）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
+0. **63 §7 P0 批次二（M3 主流程）**：cases.py（NFKC＋FORMAT_A 變體）、citations.py、labels.py、citation_verify.py、version_align.py、M3 腳本、check_progress 的 M3 項目。批次一已完成（見下方紀錄）。
 1. `/phase M3`：FORMAT_A 彙編 15 檔（osha/ 103–107 年，inventory 估約 1,287 案；事故日 ≥ 2014-07-03 後會再少一些）。
    注意：FORMAT_A 只到 107 年，時間切分的 test 會落在 106–107 年；108/109 為 FORMAT_B（各約 30 案）、pacs/ 10 檔 115 年單案（格式 UNKNOWN）。
 2. （選）臺中市單案報告補近年案件（docs/plans/60 §2.1）。
@@ -38,6 +39,15 @@
 - （空）
 
 ## 工作階段紀錄（新的寫在最上面）
+### M3-P0 批次一 2026-12-07 深夜｜63 §7
+- 完成：`src/kggse/textnorm.py`（norm_text、count_compat、compat_chars、load_fold、use_fold；內建折疊只收 5 個非簡化部首補充字，其餘待 compat_chars.json）；
+  `.claude/hooks/guard.py`（test 開頭的 split 一律攔：test_t3_150／test_t3_60／`=`／引號／yaml 寫法；鎖定後保護 configs/final/ 與 configs/final_t3/）；
+  `stages/common.py`（is_test_split、require_test_lock 改用 startswith("test")、open_run 寫 n_cases／config_path／config_sha256）；
+  `.gitignore`（results/human_eval/、results/**/*_cases_*.md、results/**/examples_*.md）；check_progress 的 test run 判定改 startswith("test")。
+- 測試：新增 tests/test_textnorm.py、tests/test_guard.py（55 個）；全部 184 passed。
+- check_progress：M1✅ M2✅ M3🟡（其餘 ⬜）；manifest_laws 的 ❌ 為既有狀態（manifest 由使用者維護，非本批次）。
+- data.yaml 舊鍵 split_rule.test_t3_n：程式中沒有任何讀取點（只有文件提到），不需改程式。
+- 函式名稱與 63 一致（require_test_lock、open_run、norm_text、count_compat）；textnorm 呼叫點（cases.pdf_text、citations.normalize、version_align._clean 等）屬批次二。
 ### M1 2026-12-07 晚｜MVS 起步
 - 完成：還原被 zip 覆蓋的 src/tests/configs/PROGRESS/README/docs/context 01、02 至 HEAD；DECISIONS 合併；刪根目錄舊版 check_progress.py；
   `data/interim/laws/manifest_laws_autofill.csv`（amended_on＝表頭日期、effective_from 空、EFFECTIVE_DATE_ASSUMED）。

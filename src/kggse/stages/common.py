@@ -4,7 +4,12 @@ import argparse, hashlib, json, os, platform, subprocess, time, datetime as dt
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-TEST_SPLITS = {"test", "test_t3"}
+TEST_SPLITS = {"test", "test_t3", "test_t3_150", "test_t3_60"}   # 已知名稱（文件用）；判定一律用 is_test_split
+
+
+def is_test_split(split: str | None) -> bool:
+    """CC-1：所有 `test` 開頭的 split（test、test_t3、test_t3_150、test_t3_60…）都受鎖定保護。"""
+    return bool(split) and str(split).strip().lower().startswith("test")
 
 
 def parse_args(desc: str, extra=None) -> argparse.Namespace:
@@ -34,7 +39,7 @@ def git_commit() -> str:
 
 def require_test_lock(cfg: dict, split: str, limit: int | None) -> None:
     """程式層的 test 保護（hook 之外的第二道）：test 只能用 LOCK 清單中的 config、不得 --limit、不得重跑。"""
-    if split not in TEST_SPLITS:
+    if not is_test_split(split):
         return
     lock = ROOT / "results" / "TEST_LOCK.json"
     if not lock.exists():
@@ -47,16 +52,19 @@ def require_test_lock(cfg: dict, split: str, limit: int | None) -> None:
         raise SystemExit("test 不允許 --limit")
 
 
-def open_run(cfg: dict, split: str) -> Path:
+def open_run(cfg: dict, split: str, n_cases: int | None = None) -> Path:
+    """建立／續用 runs/<run_id>/，寫 meta.json。meta 含 split、n_cases、設定檔路徑與雜湊（V-12 時間規則與 --deep 用）。"""
     run = ROOT / "runs" / cfg["run_id"]
     meta_f = run / "meta.json"
-    if split in TEST_SPLITS and meta_f.exists():
+    if is_test_split(split) and meta_f.exists():
         meta = json.loads(meta_f.read_text(encoding="utf-8"))
         if meta.get("status") == "done":
             raise SystemExit(f"{cfg['run_id']} 已完成；test 只跑一次")
     run.mkdir(parents=True, exist_ok=True)
     meta = json.loads(meta_f.read_text(encoding="utf-8")) if meta_f.exists() else {}
     meta.update({"run_id": cfg["run_id"], "split": split, "config": cfg, "git_commit": git_commit(),
+                 "config_path": cfg.get("_path"), "config_sha256": cfg.get("_sha256"),
+                 "n_cases": n_cases if n_cases is not None else meta.get("n_cases"),
                  "host": platform.node(), "python": platform.python_version(), "status": "running",
                  "started_at": meta.get("started_at") or dt.datetime.now().isoformat(timespec="seconds")})
     try:

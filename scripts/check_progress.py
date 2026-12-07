@@ -270,7 +270,7 @@ def runs_summary() -> dict:
         out["runs"].append((meta.parent.name, task, split, status))
         if split == "val_tune" and status == "done":
             out["val_t1" if task.startswith("T1") else "val_t3"] += 1
-        if split in ("test", "test_t3"):
+        if str(split).startswith("test"):   # CC-1：test、test_t3_150、test_t3_60…
             out["test_done" if status == "done" else "test_crashed" if status == "crashed" else "test_running"] += 1
     return out
 
@@ -343,7 +343,7 @@ def deep_checks() -> list[Check]:
             early, unlocked = [], []
             for meta in g("runs/*/meta.json"):
                 m = json.loads(meta.read_text(encoding="utf-8"))
-                if m.get("split") not in ("test", "test_t3"):
+                if not str(m.get("split", "")).startswith("test"):
                     continue
                 cname = Path(str((m.get("config") or {}).get("_path", ""))).name
                 if cname and cname not in (L.get("configs") or {}):
