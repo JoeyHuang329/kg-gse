@@ -46,6 +46,7 @@ BUILTIN_ALIASES: dict[str, tuple[str, list[str]]] = {   # 內建表：測試 fix
     "勞工作業場所容許濃度標準": ("勞工作業場所容許暴露標準", ["OLD_NAME", "RENUMBER_CHECK"]),
 }
 PARENT_LAWS = {"職業安全衛生法"}                         # 「暨」後的母法
+JI_IMPLICIT_PARENT = "職業安全衛生法"                      # 「暨」後沒寫法規名時的法規
 MANAGEMENT_LAWS = {"職業安全衛生管理辦法", "職業安全衛生教育訓練規則", "勞工健康保護規則"}  # 需由裁決清單確認
 MGMT_ARTS_IN_PARENT = {20, 21, 23, 25, 32, 34}             # 職安法中的管理類條文（B5-ext 已裁決；注意 2025 修法條號）
 BASIS_ARTS_IN_PARENT = {6, 51}                             # 職安法中的依據條文（第 6 條；第 51 條：B5-ext 已裁決）
@@ -197,8 +198,18 @@ def parse_citation_block(block: str) -> list[CitationRef]:
     parts = t.split("暨")
     out, carry = [], None
     for i, part in enumerate(parts):
-        refs, carry = parse_segment(part, carry)
         after_ji = i > 0
+        if after_ji:
+            # 「…暨第N條…」沒寫法規名 → 母法（職業安全衛生法）；不承接「暨」前的子法（3-3 核對器修正 1：
+            # osha-106-003-76「設施規則第33條暨第6條第1項」＝設施規則 a33 SPECIFIC＋職安法 a6 BASIS）
+            carry = JI_IMPLICIT_PARENT
+        refs, carry = parse_segment(part, carry)
+        if after_ji:
+            for r in refs:                       # 只標到這段第一次明寫法規名之前的引用
+                if "LAW_CARRIED" not in r.flags:
+                    break
+                if r.law == JI_IMPLICIT_PARENT:
+                    r.flags = [f for f in r.flags if f != "LAW_CARRIED"] + ["LAW_JI_IMPLICIT_PARENT"]
         for r in refs:
             r.role = assign_role(r, after_ji)
             if after_ji:

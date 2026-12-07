@@ -21,22 +21,53 @@ from .textnorm import norm_text
 ITEM_SPLIT_RE = re.compile(r"(?:^|\n|。)\s*(?:[（(][一二三四五六七八九十]+[)）]|[一二三四五六七八九十]+、|\d+[、.．])")
 
 
-def pair_sentences_with_blocks(countermeasures: str) -> list[tuple[str, str | None]]:
-    """把對策段落拆成 (改寫句, 括號引用區塊或 None)。"""
-    t = normalize(countermeasures)
-    t = re.sub(r"([。)）])", r"\1\n", t)
-    items = [x.strip() for x in ITEM_SPLIT_RE.split(t) if x and x.strip()]
+_BLOCK_RE = re.compile(r"\([^()]*?第\d+條[^()]*?\)")
+_MARK = r"(?:\([一二三四五六七八九十]+\)|[一二三四五六七八九十]+、|\d+[、.])"
+# 單句切分（3-3 修正 2）：空行（¶）；或「。；」之後緊接（列舉符號＋）「雇主」開頭的另一義務句
+_SENT_SPLIT_RE = re.compile(rf"¶+|(?<=[。;；])(?={_MARK}?雇主)")
+_LEAD_MARK_RE = re.compile(rf"^(?:{_MARK}|[.…]+)+")
+
+
+def _sentences(seg: str) -> list[str]:
     out = []
-    for it in items:
-        blocks = find_blocks(it)
-        sent = it
-        for b in blocks:
-            sent = sent.replace(b, "")
-        sent = sent.strip(" \n。；;")
-        if len(sent) < 6:
-            continue
-        out.append((sent, blocks[-1] if blocks else None))
+    for x in _SENT_SPLIT_RE.split(seg):
+        x = _LEAD_MARK_RE.sub("", x.replace("¶", "").strip(" 。；;,，")).strip(" 。；;,，")
+        if len(x) >= 6:
+            out.append(x)
     return out
+
+
+def pair_candidates(countermeasures: str) -> list[tuple[list[str], str | None]]:
+    """對策段落 → [(候選單句, 括號引用區塊或 None)]（3-3 修正 2）。
+    每個括號只和「上一個括號之後到它之前」的文字配對（原本整個列舉項的文字都配給最後一個括號，前面的括號沒被核對）；
+    那段文字再切成單句（空行、或多個「雇主…」開頭的義務句）。最後一個括號之後的文字 → 區塊為 None。
+    列舉符號不切（條文原文裡的「一、二、」各款常被報告整段照抄，切開會只剩最後一款）。"""
+    t = normalize(re.sub(r"\n[ \t\u3000]*\n", "¶", countermeasures or ""))
+    out, pos = [], 0
+    for m in _BLOCK_RE.finditer(t):
+        cands = _sentences(t[pos:m.start()])
+        pos = m.end()
+        if cands:
+            out.append((cands, m.group(0)))
+    tail = _sentences(t[pos:])
+    out += [([x], None) for x in tail]
+    return out
+
+
+def pair_sentences_with_blocks(countermeasures: str) -> list[tuple[str, str | None]]:
+    """相容介面：(改寫句, 區塊)；多個候選單句時取最後一句（緊鄰括號者）。核對請用 pair_candidates。"""
+    return [(c[-1], b) for c, b in pair_candidates(countermeasures)]
+
+
+def char_coverage(sentence: str, text: str, min_block: int = 4) -> float:
+    """句子在條文中逐字出現的比例（3-3 修正 3）：只算長度 ≥ min_block 的共同片段；忽略標點與空白。"""
+    import difflib
+    strip = lambda x: re.sub(r"[^\u4e00-\u9fff0-9A-Za-z]", "", norm_text(x or ""))
+    a, b = strip(sentence), strip(text)
+    if not a or not b:
+        return 0.0
+    sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    return sum(m.size for m in sm.get_matching_blocks() if m.size >= min_block) / len(a)
 
 
 @dataclass
@@ -142,10 +173,12 @@ class ArticleMatcher:
 
     def verify_units(self, sentence: str, vid: str, key: str, sel: list[str] | None = None, other_vids=(),
                      tau_ok: float = 0.30, margin: float = 0.12, min_len: int = 12,
-                     version_text_same: float = 0.90) -> VerifyResult:
+                     version_text_same: float = 0.90, coverage_ok: float = 0.90) -> VerifyResult:
         """引用寫到項、款 → 只和那些項、款（含項首句）比；只寫到條 → 各項取最大值。
         SUSPECT_NUMBER：同版本另一條（各項最大值）明顯更像。
-        SUSPECT_VERSION：其他版本同條（同一項款）明顯更像，且兩版本對應項款的文字明顯不同（相似度 < version_text_same）。"""
+        SUSPECT_VERSION：其他版本同條（同一項款）明顯更像，且兩版本對應項款的文字明顯不同（相似度 < version_text_same），
+          且句子僅見於其他版本（字元覆蓋率：cited < coverage_ok ≤ 其他版本）。
+        句子逐字見於 cited 的對應項款（覆蓋率 ≥ coverage_ok）→ CONSISTENT（不判 SUSPECT_NUMBER）。"""
         import difflib
         if (vid, key) not in self.pos:
             return VerifyResult("NOT_FOUND", 0.0, None, 0.0, notes=[f"{vid}/{key} 不在語料中"])
@@ -161,6 +194,13 @@ class ArticleMatcher:
                     b_key, s_b = k, sc
         if len(_clean(sentence)) < min_len:
             return VerifyResult("UNVERIFIABLE", s_c, b_key, s_b, notes=["TOO_SHORT"])
+        cov_c = None
+
+        def cited_cov():
+            nonlocal cov_c
+            if cov_c is None:
+                cov_c = char_coverage(sentence, self._unit_text(vid, key, sel))
+            return cov_c
         for ov in other_vids:
             if (ov, key) not in self.pos:
                 continue
@@ -168,12 +208,27 @@ class ArticleMatcher:
             if s_o - s_c >= margin and s_o >= tau_ok:
                 same = difflib.SequenceMatcher(None, self._unit_text(vid, key, sel), self._unit_text(ov, key, sel)).ratio()
                 if same < version_text_same:
-                    return VerifyResult("SUSPECT_VERSION", s_c, key, s_o, best_vid=ov, notes=[f"text_ratio={same:.2f}"])
+                    # 3-3 修正 3：句子已（近乎）逐字出現在 cited 版本 → 不是版本錯置；只有句子僅見於其他版本才判 SUSPECT_VERSION
+                    cov_o = char_coverage(sentence, self._unit_text(ov, key, sel))
+                    if cited_cov() < coverage_ok <= cov_o:
+                        return VerifyResult("SUSPECT_VERSION", s_c, key, s_o, best_vid=ov,
+                                            notes=[f"text_ratio={same:.2f}", f"cov_cited={cov_c:.2f}", f"cov_alt={cov_o:.2f}"])
         if max(s_c, s_b) < tau_ok * 0.5:
             return VerifyResult("UNVERIFIABLE", s_c, b_key, s_b, notes=["LOW_SIMILARITY"])
         if s_b - s_c >= margin and s_b >= tau_ok:
+            if cited_cov() >= coverage_ok:      # 句子逐字見於 cited 的對應項款（通用句「其他為維持…」常見於多條）→ 一致
+                return VerifyResult("CONSISTENT", s_c, b_key, s_b, notes=["VERBATIM_IN_CITED", f"cov_cited={cov_c:.2f}"])
             return VerifyResult("SUSPECT_NUMBER", s_c, b_key, s_b, best_vid=vid)
         return VerifyResult("CONSISTENT", s_c, b_key, s_b)
+
+    def cited_unit_score(self, sentence: str, vid: str, key: str, sel: list[str] | None = None) -> float:
+        """句子對 cited 條（項款單位）的分數——配對可信度用（3-3 修正 2）。"""
+        if (vid, key) not in self.pos:
+            return 0.0
+        q = self.vec.transform([_clean(sentence)])
+        s_art = (self.X @ q.T).toarray().ravel()
+        su = (self.U @ q.T).toarray().ravel() if self.U is not None else s_art
+        return self._unit_score(su, s_art, vid, key, sel)
 
     def infer_silver(self, sentence: str, vid_set: list[str], tau: float = 0.45, margin: float = 0.10):
         """沒有條號的改寫句 → (vid, key, score) 或 None。只在第一名明顯勝出時給答案。"""
@@ -189,7 +244,7 @@ class ArticleMatcher:
 
 
 # ---------------------------------------------------------------- 3-2（63 §1.5；V-02）
-STATUSES = ("CONSISTENT", "SUSPECT_NUMBER", "SUSPECT_VERSION", "UNVERIFIABLE")
+STATUSES = ("CONSISTENT", "SUSPECT_NUMBER", "SUSPECT_VERSION", "UNVERIFIABLE", "PAIRING_UNCERTAIN")
 
 
 def verify_thresholds(cfg: dict | None = None, path: str | None = None) -> dict:
@@ -200,7 +255,11 @@ def verify_thresholds(cfg: dict | None = None, path: str | None = None) -> dict:
         p = Path(path) if path else Path(__file__).resolve().parents[2] / "configs" / "data.yaml"
         cfg = yaml.safe_load(p.read_text(encoding="utf-8"))
     v = cfg.get("verify", {})
-    return {"tau_ok": float(v["tau_ok"]), "margin": float(v["margin"])}
+    out = {"tau_ok": float(v["tau_ok"]), "margin": float(v["margin"])}
+    for k in ("pair_min", "coverage_ok"):
+        if k in v:
+            out[k] = float(v[k])
+    return out
 
 
 def _sel_of(refs) -> list[str] | None:
@@ -221,31 +280,45 @@ def verify_case(case: dict, gold_refs, matcher: "ArticleMatcher", other_vids_of=
     other_vids_of: callable(vid) → 同一法規的其他版本（SUSPECT_VERSION 用）。
     matcher 有項款單位（units）→ 逐項逐款比對（verify_units）；沒有 → 整條比對（verify）。
     回傳列：case_id、source、period、sentence、block、article_id、units、status、score、best_alt、best_score。"""
-    th = thresholds or verify_thresholds()
+    th = dict(thresholds or verify_thresholds())
+    pair_min = th.pop("pair_min", 0.15)
+    coverage_ok = th.pop("coverage_ok", 0.90)
     rows, seen = [], set()
-    for sent, block in pair_sentences_with_blocks(case.get("measures_raw") or ""):
+    for cands, block in pair_candidates(case.get("measures_raw") or ""):
         if not block:
             continue
         grouped: dict[str, list] = {}
         for ref, art_id in gold_refs(block):
             grouped.setdefault(art_id, []).append(ref)
         for art_id, refs in grouped.items():
+            vid, key = art_id.rsplit("/", 1)
+            sel = _sel_of(refs)
+            notes = []
+            if len(cands) > 1:
+                # 括號前有多個單句：取與 cited 項款最像的一句；最像的也低於 pair_min → 配對不確定，不判 SUSPECT
+                sc = [matcher.cited_unit_score(x, vid, key, sel) for x in cands]
+                i = max(range(len(cands)), key=lambda j: (sc[j], j))
+                sent = cands[i]
+                notes.append(f"N_CANDIDATES={len(cands)}")
+            else:
+                sent, sc, i = cands[0], None, 0
             if (sent, art_id) in seen:
                 continue
             seen.add((sent, art_id))
-            vid, key = art_id.rsplit("/", 1)
             others = other_vids_of(vid) if other_vids_of else ()
-            sel = _sel_of(refs)
             if matcher.uindex:
-                r = matcher.verify_units(sent, vid, key, sel, other_vids=others, version_text_same=version_text_same, **th)
+                r = matcher.verify_units(sent, vid, key, sel, other_vids=others, version_text_same=version_text_same,
+                                         coverage_ok=coverage_ok, **th)
             else:
                 r = matcher.verify(sent, vid, key, other_vids=others, **th)
             status = r.status if r.status in STATUSES else "UNVERIFIABLE"     # NOT_FOUND（不應發生）歸入無法核對
+            if sc is not None and sc[i] < pair_min:
+                status = "PAIRING_UNCERTAIN"
             alt = f"{r.best_vid or vid}/{r.best_key}" if r.best_key else None
             rows.append({"case_id": case.get("case_id"), "source": case.get("source"), "period": case.get("period"),
                          "sentence": sent, "block": block, "article_id": art_id, "units": ";".join(sel or ["*"]),
                          "status": status, "score": round(r.s_cited, 4), "best_alt": alt, "best_score": round(r.s_best, 4),
-                         "notes": r.notes + ([r.status] if r.status not in STATUSES else [])})
+                         "notes": notes + r.notes + ([r.status] if r.status not in STATUSES else [])})
     return rows
 
 

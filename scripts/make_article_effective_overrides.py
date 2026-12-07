@@ -11,7 +11,8 @@
 綁定規則（kggse.labels.LawIndex.bind_ref）：版本 V 中某條（項）的施行日＝max(V.effective_from, 最具體的覆寫日)；
 事故日早於它 → 改綁前一版本；沒有前一版本 → UNRESOLVED_NO_VERSION。PDF 沒有施行條款 → 假設表頭修正日即施行日。
 
-用法：python scripts/make_article_effective_overrides.py
+用法：python scripts/make_article_effective_overrides.py [--status draft|final]
+  status 預設沿用現有檔案（CC-12：使用者已審，status＝final；重新產生不會把它改回 draft）。
 """
 from __future__ import annotations
 import json, re, sys
@@ -54,6 +55,15 @@ def paragraphs_after(clause: str, article: int, sub: int | None) -> list[int] | 
 
 
 def main() -> int:
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--status", choices=("draft", "final"), default=None)
+    args = ap.parse_args()
+    status = args.status
+    if status is None and OUT.exists():
+        import yaml as _y
+        status = (_y.safe_load(OUT.read_text(encoding="utf-8")) or {}).get("status")
+    status = status or "draft"
     reg = json.loads((INTERIM / "versions" / "registry.json").read_text(encoding="utf-8"))
     eff = {v["vid"]: v["effective_from"] for v in reg["versions"]}
     law_of = {v["vid"]: v["law"] for v in reg["versions"]}
@@ -116,11 +126,12 @@ def main() -> int:
                         ent.update(scope="unclear", applied=False)
                     entries.append(ent)
     import yaml
-    head = ("# CC-9 條文施行日覆寫（草稿；scripts/make_article_effective_overrides.py 自動產生，使用者看過後定案）\n"
+    head = ("# CC-9 條文施行日覆寫（scripts/make_article_effective_overrides.py 自動產生；CC-12：使用者已審定，status: final）\n"
             "# scope: version（整個版本）／article（該條）／paragraph（該條的這些項）／subpart（附表、款、目或「所定…」：不套用）／conditional（「…者，自…施行」：不套用）／unclear（不套用）\n"
             "# applied: true 的項目在綁版本時生效：施行日＝max(版本表頭日期, 最具體的覆寫日)；事故日早於它 → 前一版本；沒有 → UNRESOLVED_NO_VERSION\n"
-            "# PDF 沒有施行條款的版本：假設表頭修正日即施行日（下方 versions_without_enact_clause）\n")
-    body = {"status": "draft", "n_entries": len(entries),
+            "# PDF 沒有施行條款的版本：假設表頭修正日即施行日（下方 versions_without_enact_clause）\n"
+            "# CC-12：subpart 與 conditional 不套用——附表、款、目層級與依事業規模分段施行的條款未納入版本判定（寫進資料卡）\n")
+    body = {"status": status, "decided_by": "CC-12" if status == "final" else None, "n_entries": len(entries),
             "n_applied": sum(1 for x in entries if x["applied"]),
             "by_scope": {s: sum(1 for x in entries if x["scope"] == s) for s in ("version", "article", "paragraph", "subpart", "conditional", "unclear")},
             "entries": entries, "versions_without_enact_clause": no_clause}

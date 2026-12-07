@@ -118,7 +118,7 @@ def test_verify_case_and_summarize_sum_to_pairs():
 def test_verify_thresholds_from_config():
     assert verify_thresholds({"verify": {"tau_ok": 0.5, "margin": 0.2}}) == {"tau_ok": 0.5, "margin": 0.2}
     th = verify_thresholds()                         # 預設讀 configs/data.yaml
-    assert set(th) == {"tau_ok", "margin"}
+    assert set(th) == {"tau_ok", "margin", "pair_min", "coverage_ok"}   # 3-3 修正 2、3
 
 
 # ---------------- B5-ext（2026-12-08 使用者裁決） ----------------

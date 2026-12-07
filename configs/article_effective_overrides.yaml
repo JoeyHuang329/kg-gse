@@ -1,8 +1,10 @@
-# CC-9 條文施行日覆寫（草稿；scripts/make_article_effective_overrides.py 自動產生，使用者看過後定案）
+# CC-9 條文施行日覆寫（scripts/make_article_effective_overrides.py 自動產生；CC-12：使用者已審定，status: final）
 # scope: version（整個版本）／article（該條）／paragraph（該條的這些項）／subpart（附表、款、目或「所定…」：不套用）／conditional（「…者，自…施行」：不套用）／unclear（不套用）
 # applied: true 的項目在綁版本時生效：施行日＝max(版本表頭日期, 最具體的覆寫日)；事故日早於它 → 前一版本；沒有 → UNRESOLVED_NO_VERSION
 # PDF 沒有施行條款的版本：假設表頭修正日即施行日（下方 versions_without_enact_clause）
-status: draft
+# CC-12：subpart 與 conditional 不套用——附表、款、目層級與依事業規模分段施行的條款未納入版本判定（寫進資料卡）
+status: final
+decided_by: CC-12
 n_entries: 173
 n_applied: 144
 by_scope:

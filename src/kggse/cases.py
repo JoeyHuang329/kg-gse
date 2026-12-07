@@ -290,10 +290,24 @@ def _code(s: str) -> str | None:
     return m.group(1) if m else None
 
 
+_FIELD_HEAD = r"(?:災\s*害\s*)?(?:類\s*型|媒\s*介\s*物)"
+_NAME_NOISE = [
+    # 欄位值裡重複的段落標題（「災害類型災害類型災害類型:墜落、滾落」「災害類型(分類號碼):被夾、被捲」）
+    (re.compile(rf"^(?:{_FIELD_HEAD})+\s*(?:[（(][^()（）]{{0,6}}[)）])?\s*[:：]\s*"), ""),
+    # 括號註記「(含分類號碼)」「(分類號碼)」
+    (re.compile(r"[（(]\s*含?\s*分類號碼\s*[)）]"), ""),
+    # 下一段標題黏在欄位後面（「跌倒三’媒介物:營建物」「樑。四;罹災情形:死亡1人」）
+    (re.compile(r"[。]?\s*[一二三四五六七八九十]\s*[’'、,，;；.．]\s*(?:災害)?(?:媒介物|罹災情形|罹災情況|災害類型|發生經過).*$"), ""),
+]
+
+
 def _name(s: str) -> str | None:
     if not s:
         return None
-    t = re.sub(r"[（(]\s*\d+\s*(?:[,，、][^()（）]*)?[)）]", "", s)
+    t = s
+    for rx, rep in _NAME_NOISE:
+        t = rx.sub(rep, t)
+    t = re.sub(r"[（(]\s*\d+\s*(?:[,，、][^()（）]*)?[)）]", "", t)
     t = re.sub(r"(?<=[^\d])\d{1,3}\s*[。.]?\s*$", "", t).strip("：: 。；;.")
     return t or None
 

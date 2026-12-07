@@ -10,10 +10,12 @@
   data/interim/cases/splits_report.json       切分表、界線、比例、test 對 train 的 Jaccard 分布（只有數字）
 規則：
   去重兩步（CC-3）：區塊鍵（event_date, accident_type, deaths）→ 區塊內「發生經過＋原因分析」字元 5-gram Jaccard > 0.8 合併（傳遞閉包）。
+  另外（CC-13）：同 event_date＋正規化後案名相同＋Jaccard ≥ 0.5 → 直接合併；dedup.manual_same（使用者裁決）→ 合併。
   保留者：有明確條號（gold_specific 數多）> 欄位較完整 > 文字較長 > case_id（固定）。同一 dup_group 只保留一筆。
   切分單位：dup_group；review_band 的配對雖不合併，但視為同一切分單位（避免同一事故跨 val_tune／calib）。
   界線：依事故年份；test＝最新年份起、比例落在 test_frac 的界線（找不到 → 停止）；val＝其前、比例落在 val_frac
-  （62 §2「約」：沒有年份落在區間內 → 取最接近的年份並標 VAL_FRAC_OUTSIDE_RANGE）；val 依單位以 seed 對半分 val_tune／calib。
+  （62 §2「約」：沒有年份落在區間內 → 取最接近的年份並標 VAL_FRAC_OUTSIDE_RANGE；
+  該年份等於 split_rule.val_accepted 時不標旗標，改記 accepted（CC-14：val＝2017、20.02%））；val 依單位以 seed 對半分 val_tune／calib。
   test_t3_150：test 中依（period × accident_type）比例分層抽樣（最大餘數法）、seed；固定順序；前 60（test_t3_60）中
   ge2019 至少 min_ge2019_in_first（test 中 ge2019 不足時全取）。
 """
@@ -99,25 +101,65 @@ def keep_key(c: dict) -> tuple:
     return (-int(n_gold > 0), -n_gold, -filled, -len(dedup_text(c)), c["case_id"])
 
 
-def dedup(cases: list[dict], thr: float, band: tuple[float, float]):
+def norm_title(s: str | None) -> str:
+    """CC-13 用的案名正規化：去掉空白、標點、去識別化符號與尾端「案例」。"""
+    t = re.sub(r"[^\u4e00-\u9fff0-9A-Za-z]", "", DEID_RE.sub("", s or ""))
+    return re.sub(r"(之)?案例$", "", t)
+
+
+def dedup(cases: list[dict], thr: float, band: tuple[float, float], same_title_min: float | None = None,
+          manual_same=(), manual_different=()):
+    """回傳 (groups, uf_unit, review, merged_pairs)。merged_pairs＝(a, b, jaccard, rule)。
+    合併規則（任一）：①同區塊且 Jaccard > thr（CC-3）；②同 event_date、正規化後案名相同、Jaccard ≥ same_title_min（CC-13）；
+    ③manual_same（使用者裁決）。dedup_review 只列同區塊、Jaccard 在 band、且不符合以上規則也未經裁決的配對。"""
+    by_id = {c["case_id"]: c for c in cases}
+    pair_key = lambda a, b: tuple(sorted((a, b)))
+    same = {pair_key(*p) for p in manual_same if p[0] in by_id and p[1] in by_id}
+    diff = {pair_key(*p) for p in manual_different}
     blocks = collections.defaultdict(list)
+    by_date = collections.defaultdict(list)
     for c in cases:
         blocks[(c["event_date"], norm_type(c.get("accident_type")), c.get("deaths"))].append(c)
+        by_date[c["event_date"]].append(c)
     g = {c["case_id"]: grams(dedup_text(c)) for c in cases}
-    uf_dup, uf_unit = UF([c["case_id"] for c in cases]), UF([c["case_id"] for c in cases])
-    review, merged_pairs = [], []
+    uf_dup, uf_unit = UF(list(by_id)), UF(list(by_id))
+    review, merged_pairs, seen = [], [], set()
+
+    def merge(a, b, jac, rule):
+        uf_dup.union(a, b)
+        uf_unit.union(a, b)
+        merged_pairs.append((a, b, round(jac, 4), rule))
+        seen.add(pair_key(a, b))
+
+    for a, b in sorted(same):
+        merge(a, b, jaccard(g[a], g[b]), "manual_same")
+    if same_title_min is not None:
+        for mem in by_date.values():
+            for i in range(len(mem)):
+                for j in range(i + 1, len(mem)):
+                    a, b = mem[i]["case_id"], mem[j]["case_id"]
+                    if pair_key(a, b) in seen | diff:
+                        continue
+                    ta = norm_title(mem[i].get("title"))
+                    if ta and ta == norm_title(mem[j].get("title")):
+                        jac = jaccard(g[a], g[b])
+                        if jac >= same_title_min:
+                            merge(a, b, jac, "same_date_title")
     for key, mem in blocks.items():
         for i in range(len(mem)):
             for j in range(i + 1, len(mem)):
                 a, b = mem[i], mem[j]
+                k = pair_key(a["case_id"], b["case_id"])
+                if k in seen:
+                    continue
                 jac = jaccard(g[a["case_id"]], g[b["case_id"]])
-                if jac > thr:
-                    uf_dup.union(a["case_id"], b["case_id"])
-                    uf_unit.union(a["case_id"], b["case_id"])
-                    merged_pairs.append((a["case_id"], b["case_id"], round(jac, 4)))
-                elif band[0] <= jac <= band[1]:
+                if jac > thr and k not in diff:
+                    merge(a["case_id"], b["case_id"], jac, "jaccard")
+                elif band[0] <= jac <= band[1] and k not in diff:
                     uf_unit.union(a["case_id"], b["case_id"])
                     review.append((a, b, round(jac, 4)))
+    # 經傳遞閉包已在同一組的 review 配對不必再列
+    review = [(a, b, j) for a, b, j in review if uf_dup.find(a["case_id"]) != uf_dup.find(b["case_id"])]
     groups = collections.defaultdict(list)
     for c in cases:
         groups[uf_dup.find(c["case_id"])].append(c)
@@ -125,7 +167,7 @@ def dedup(cases: list[dict], thr: float, band: tuple[float, float]):
 
 
 # ---------------------------------------------------------------- 切分
-def choose_boundaries(units_by_year: dict[int, int], total: int, test_frac, val_frac):
+def choose_boundaries(units_by_year: dict[int, int], total: int, test_frac, val_frac, val_accepted: dict | None = None):
     """回傳 (test_start_year, val_start_year, 診斷表)。全部候選界線列入診斷；找不到 → None。"""
     years = sorted(units_by_year)
     diag, test_y, val_y = [], None, None
@@ -149,7 +191,10 @@ def choose_boundaries(units_by_year: dict[int, int], total: int, test_frac, val_
     if val_y is None and best is not None:
         # 62 §2 寫「約 15–20%」：沒有年份落在區間內 → 取最接近區間的年份界線，並在報告標 VAL_FRAC_OUTSIDE_RANGE
         val_y = best[1]
-        diag.append({"val_from": val_y, "flag": "VAL_FRAC_OUTSIDE_RANGE", "distance": round(best[0], 4)})
+        if val_accepted and int(val_accepted.get("val_from_year", -1)) == val_y:
+            diag.append({"val_from": val_y, "accepted": val_accepted.get("ref", "accepted"), "distance": round(best[0], 4)})
+        else:
+            diag.append({"val_from": val_y, "flag": "VAL_FRAC_OUTSIDE_RANGE", "distance": round(best[0], 4)})
     return test_y, val_y, diag
 
 
@@ -232,7 +277,13 @@ def main() -> int:
     seed, token = int(sr["seed"]), cfg.get("mask_token", "〔條號〕")
     cases = [json.loads(l) for l in (CASES / "cases_labeled.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
 
-    groups, uf_unit, review, merged_pairs = dedup(cases, float(dd["jaccard_5gram"]), tuple(dd["review_band"]))
+    groups, uf_unit, review, merged_pairs = dedup(
+        cases, float(dd["jaccard_5gram"]), tuple(dd["review_band"]), dd.get("same_title_min_jaccard"),
+        [tuple(p) for p in dd.get("manual_same") or []], [tuple(p) for p in dd.get("manual_different") or []])
+    rule_of = collections.defaultdict(set)
+    for a, b, _, r in merged_pairs:
+        rule_of[a].add(r)
+        rule_of[b].add(r)
     gid_of, keep, dropped, group_rows = {}, [], [], []
     for i, (root, mem) in enumerate(sorted(groups.items(), key=lambda kv: (kv[1][0]["event_date"], kv[0]))):
         gid = f"dg{i + 1:04d}"
@@ -250,6 +301,7 @@ def main() -> int:
                                "dropped": ";".join(c["case_id"] for c in mem[1:]),
                                "dropped_sources": ";".join(c["source"] for c in mem[1:]),
                                "cross_source": len({c["source"] for c in mem}) > 1, "reason": reason,
+                               "merge_rules": ";".join(sorted(set().union(*(rule_of[c["case_id"]] for c in mem)))),
                                "event_date": mem[0]["event_date"], "title_kept": mem[0].get("title"),
                                "n_gold_kept": len(mem[0]["labels"]["gold_specific"]),
                                "n_gold_dropped": ";".join(str(len(c["labels"]["gold_specific"])) for c in mem[1:])})
@@ -262,7 +314,8 @@ def main() -> int:
         y = int(c["event_date"][:4])
         unit_year[unit_of[c["case_id"]]] = max(unit_year.get(unit_of[c["case_id"]], 0), y)
     n_by_year = collections.Counter(unit_year[unit_of[c["case_id"]]] for c in pool)
-    test_y, val_y, diag = choose_boundaries(n_by_year, len(pool), sr["test_frac"], sr["val_frac"])
+    test_y, val_y, diag = choose_boundaries(n_by_year, len(pool), sr["test_frac"], sr["val_frac"],
+                                        sr.get("val_accepted"))
     if test_y is None or val_y is None:
         print(json.dumps({"error": "找不到符合比例的年份界線", "by_year": dict(sorted(n_by_year.items())), "diag": diag},
                          ensure_ascii=False, indent=1))
@@ -295,7 +348,7 @@ def main() -> int:
     (OUT / "splits_v1.json").write_text(json.dumps({"rule": rule, "splits": ids}, ensure_ascii=False, indent=1), encoding="utf-8")
 
     with (CASES / "dup_groups.csv").open("w", encoding="utf-8-sig", newline="") as f:
-        cols = ["dup_group", "kept", "kept_source", "dropped", "dropped_sources", "cross_source", "reason", "event_date",
+        cols = ["dup_group", "kept", "kept_source", "dropped", "dropped_sources", "cross_source", "reason", "merge_rules", "event_date",
                 "n_gold_kept", "n_gold_dropped", "title_kept"]
         w = csv.DictWriter(f, fieldnames=cols)
         w.writeheader()
@@ -315,6 +368,7 @@ def main() -> int:
     rep = {"n_cases_labeled": len(cases), "n_dup_groups_merged": len(group_rows),
            "n_cross_source_groups": sum(1 for r in group_rows if r["cross_source"]),
            "n_dropped_duplicates": len(dropped), "n_review_pairs": len(review),
+           "merged_pairs_by_rule": dict(collections.Counter(r for *_, r in merged_pairs)),
            "n_pool_included": len(pool), "excluded_not_included": sum(1 for c in keep if not c["included"]),
            "by_year_units": dict(sorted(n_by_year.items())), "boundaries": rule, "boundary_diag": diag,
            "split_table": {f"{s}|{src}|{p}": n for (s, src, p), n in sorted(table.items())},

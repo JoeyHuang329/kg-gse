@@ -8,6 +8,12 @@ dedup:                 # CC-3：兩步去重
   block_keys: [event_date, accident_type, deaths]
   jaccard_5gram: 0.8
   review_band: [0.5, 0.8]   # 同區塊、Jaccard 在此區間 → dedup_review.csv，不自動合併
+  same_title_min_jaccard: 0.5   # CC-13：同 event_date＋正規化後案名相同＋Jaccard ≥ 此值 → 直接合併（不進 dedup_review）
+  manual_same:                  # CC-13：使用者裁決「同一事故」（dedup_review 3 組，2026-12-08）
+    - [osha-104-002-162, taichung-104-007-01]
+    - [osha-107-003-05, taichung-107-006-01]
+    - [osha-103-001-02, osha-103-002-133]   # 同署兩本彙編
+  manual_different: []          # 使用者裁決「不同事故」的配對（不合併，也不再列入 dedup_review）
 normalize: {nfkc: true, radical_supplement_fold: data/interim/compat_chars.json}   # 61 §1.1；fold 表由 count_compat_chars.py 產生、人工確認
 period: {boundary: "2019-01-01", labels: [le2018, ge2019]}   # CC-2：依事故日；source 另外記錄
 inclusion: {min_resolved_specific: 1}                        # 至少一個 SPECIFIC 可在事故日版本解析
@@ -17,13 +23,17 @@ split_rule:            # docs/context/03 §6（事前固定）
   test_frac: [0.25, 0.30]
   val_frac: [0.15, 0.20]
   boundary: year       # 界線取在年份上
+  val_accepted: {val_from_year: 2017, ref: CC-14}   # CC-14：val＝2017（20.02%）已接受；界線不同時仍會標 VAL_FRAC_OUTSIDE_RANGE
   seed: 20261127
   test_t3:              # V-12、62 §2
     n: 150
     first_n: 60
     strata: [period, accident_type]
     min_ge2019_in_first: 30   # test 中 ge2019 不足 30 時全取
-verify: {tau_ok: 0.30, margin: 0.12, silver_tau: 0.45, silver_margin: 0.10, version_text_same: 0.90}   # CC-10：兩版本對應項款文字相似度 < 此值才算「明顯不同」
+verify: {tau_ok: 0.30, margin: 0.12, silver_tau: 0.45, silver_margin: 0.10, version_text_same: 0.90, pair_min: 0.15, coverage_ok: 0.90}
+# CC-10：version_text_same＝兩版本對應項款文字相似度 < 此值才算「明顯不同」
+# 3-3 修正 2：pair_min＝括號前有多個單句時，最像的一句對 cited 項款的分數 < 此值 → PAIRING_UNCERTAIN（不判 SUSPECT）
+# 3-3 修正 3：coverage_ok＝句子在 cited 項款的逐字覆蓋率 ≥ 此值 → CONSISTENT；SUSPECT_VERSION 另需句子在其他版本覆蓋率 ≥ 此值
 mask_token: "〔條號〕"
 event_window: {start: "2014-07-03"}   # 職安法施行日；之前的事故不納入（第四輪）
 law_classes: configs/law_classes.yaml

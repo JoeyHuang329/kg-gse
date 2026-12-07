@@ -3,24 +3,19 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅（R1/R2 產物沿用；check_progress --deep 2026-12-07）；下一個：M3
 - 資料版本：無（data/interim/{laws,appendix,versions,alignment,kg} 可重建）
-- 最後一次全綠測試：2026-12-08，394 passed, 1 skipped（P5 3-3 後）
+- 最後一次全綠測試：2026-12-08，410 passed, 1 skipped（P5 3-3 裁決後）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-0. **3-3**（64）：去重（CC-3）、切分、test_t3_150／60、洩漏測試、X_main。B5-ext／CC-8 已套用；review50、suspect20 已判定（重跑只更新 *_rerun 欄）。
-   開工前先看「待使用者確認」的施行條綁版本（管理辦法 2016 版等）。剩下的人工：`data/interim/cases/name_mask_sample20.csv`。
-1. `/phase M3`：FORMAT_A 彙編 15 檔（osha/ 103–107 年，inventory 估約 1,287 案；事故日 ≥ 2014-07-03 後會再少一些）。
-   注意：FORMAT_A 只到 107 年，時間切分的 test 會落在 106–107 年；108/109 為 FORMAT_B（各約 30 案）、pacs/ 10 檔 115 年單案（格式 UNKNOWN）。
-2. （選）臺中市單案報告補近年案件（docs/plans/60 §2.1）。
-3. 公開重現用 manifest：12/11 繳交後再整理；自動填草稿在 `data/interim/laws/manifest_laws_autofill.csv`（321 列；職安法 3 版無表頭日期→由 configs/version_overrides.yaml 決定，R4-10）。
-4. （MVS 下非必要）spot_refers_to_20 等抽查勾選；M2 驗收「REFERS_TO 抽 10 條」可直接取 spot_refers_to_20 的前 10 條。
-
+0. **等使用者回覆「三份已填」**：`data/interim/citations/suspect_v3.csv`（4 筆）、`data/interim/kg/align_check10.csv`（10 組）、
+   `data/interim/kg/refers_check10.csv`（10 組）。之後做 3-4：align_check10 錯 ≥3 組 → concept_min_score 0.7 重跑；
+   `python scripts/make_datacard.py`（重跑填入人工結果）→ inventory、pytest → `/freeze-data v1`（SHA256SUMS、cases_v1）→ check_progress --deep。
+1. M4（64 §4-1 起）。
+2. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 ## 待使用者確認（MVS 下可延後，不擋 M3）
-- **CC-9 覆寫表待你看過**：`configs/article_effective_overrides.yaml`（173 筆，套用 144；subpart 26、conditional 3 只列出）。
-- **dedup_review.csv 待填「同一事故？」**（3 對，Jaccard 0.56–0.74；先不合併，但已放在同一切分單位）。
-- **切分是否 OK**：test＝2018 以後（29.6%）、val＝2017（20.02%，略超過 20% → VAL_FRAC_OUTSIDE_RANGE，取最接近的年份）。
-- **suspect20_v2.csv 待判定**（19 筆：新 SUSPECT 只剩 20 筆，扣掉 1 筆 dev 配對）。
+- **3 份人工檔待填**（3-3 後產生）：suspect_v3.csv、align_check10.csv、refers_check10.csv（見「下一步」0）。
+- test_t3 分層用的 accident_type 是原文名稱：「墜落」「墜落、滾落」「墜落;其他」分成不同層。要不要改用正規化代碼（accident_code）分層？（會改變 test_t3_150／60 的組成；凍結前才能改）
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
 - 條文部分尚未生效（36 條中 17 條只有某項／款／附表列未生效）：目前整條標 NOT_YET_EFFECTIVE＋EFFECTIVE_PARTIAL_SCOPE；要不要細到項／附表列？
@@ -48,6 +43,26 @@
 - （空）
 
 ## 工作階段紀錄（新的寫在最上面）
+### P5 3-3 裁決 2026-12-08｜CC-12～CC-14、核對器三項修正、人工檔
+- CC-12：article_effective_overrides.yaml status: final（產生器 --status；預設沿用現有 status）。條目不變（173／144）。
+- CC-13：data.yaml dedup.manual_same（3 組）＋ same_title_min_jaccard 0.5（同事故日＋正規化案名相同）。合併 26 → 31 組（跨來源 19 → 23）；
+  自動規則新抓到 2 組（osha-104-003-65＝taichung-104-001-01、osha-107-003-20＝taichung-107-001-01；兩者災害類型欄寫法不同，所以不同區塊）。
+  dedup_review 0 對。切分：train 629 → 627、test 370 → 368（val 不變）；test 29.56%、val 20.08%；test_t3_60 ge2019 30。
+- CC-14：split_rule.val_accepted → 診斷改記 accepted: CC-14，不再標 VAL_FRAC_OUTSIDE_RANGE。
+- 欄位殘字（3-3 發現）：cases._name 去掉重複的段落標題、「(含分類號碼)」、黏在後面的下一段標題；改了 7 案的 accident_type／agent。
+- 核對器修正 1：「暨第N條」沒寫法規名 → 職安法（LAW_JI_IMPLICIT_PARENT）：3 筆引用（osha-106-003-76 ×2、osha-105-002-57）；
+  gold_specific 2955 → 2954（移除錯的「設施規則 a6」）。
+- 修正 2：每個括號只配「上一個括號之後」的文字（原本同一列舉項的文字全配給最後一個括號、前面的括號沒被核對；
+  而且條文原文的「一、二、」各款被當成報告列舉切掉，只剩最後一款）；再依空行與多個「雇主…」句切單句，取最像的一句；
+  最像的仍 < pair_min（0.15）→ PAIRING_UNCERTAIN（本次 0 筆）。
+- 修正 3：句子在 cited 項款的逐字覆蓋率 ≥ 0.9 → CONSISTENT；SUSPECT_VERSION 另需句子在其他版本覆蓋率 ≥ 0.9。
+- t1b：配對 2,929 → 3,021；CONSISTENT 96.4% → 99.6%；SUSPECT_NUMBER 14 → 4；SUSPECT_VERSION 6 → 1；UNVERIFIABLE 85 → 6。
+  主要來自修正 2（UNVERIFIABLE 78 筆原本是「...。」之類的殘句）；逐字覆蓋率只救回 3 筆。
+- suspect20_v2 → suspect20_v2_superseded.csv（判定保留；12 筆「一致」中 11 筆現在 CONSISTENT；4 筆「不一致」中 2 筆是 106-003-76 的解析錯誤、已修正，
+  另 2 筆（taichung-108-002-01 版本、osha-104-003-15 漏「之1」）仍 SUSPECT）。
+- 人工檔：suspect_v3.csv（4 筆，3 筆也在 v2）；scripts/sample_align_check.py → align_check10.csv（從 69 個 concept 中「內容有變」的 24 個抽 10）、
+  refers_check10.csv（internal 4、relative 3、external 3）。
+- 3-4 骨架：scripts/make_datacard.py（草稿 DATA_CARD.md，人工欄寫「待填」）；check_progress M3 加入 suspect_v3、align_check10、refers_check10、DATA_CARD。未 freeze。
 ### P5 3-3 2026-12-08｜去重、切分、洩漏測試
 - scripts/make_splits.py → data/processed/v1/{train,val_tune,calib,test,test_t3_150,test_t3_60}.jsonl、splits_v1.json；
   data/interim/cases/{dup_groups.csv,dedup_review.csv,splits_report.json}。

@@ -98,4 +98,7 @@
 | CC-9 | ✅（覆寫表待使用者看過定案） | 條文施行日以施行條款為準：scripts/make_article_effective_overrides.py 掃描所有版本（施行條＋一般條文中的「自…施行」）→ configs/article_effective_overrides.yaml（scope：version／article／paragraph 套用；subpart（附表、款、目、「所定…」、「已另定」）與 conditional（「…者，自…施行」）只列出不套用）。綁版本：該條（項）施行日＝max(版本表頭日期, 最具體覆寫日)；事故日早於它 → 前一版本；沒有前一版本 → UNRESOLVED_NO_VERSION（計數，不猜）。PDF 沒有施行條款 → 假設修正日即施行日（寫進資料卡）（2026-12-08） |
 | CC-10 | ✅ | 引用核對逐項逐款：引用寫到項、款 → 只和那些項、款（含項首句）比；只寫到條 → 各項取最大值；SUSPECT_VERSION 另需兩版本對應項款文字相似度 < verify.version_text_same（0.90）；同一（改寫句, 條）只算一次。舊 suspect20 改名 suspect20_dev.csv（開發樣本，不估精確度）；suspect20_v2.csv 由新 SUSPECT 抽樣（seed 20261128，排除 dev 配對）（2026-12-08） |
 | CC-11 | ✅ | 其餘法規名錯字加入 typo_aliases；非職安法體系（屋內線路裝置規則、用戶用電設備裝置規則、電業法、勞動基準法施行細則、就業保險法、勞動檢查法、吊籠作業通報自治條例）→ OUT_OF_SCOPE；勞工作業場所容許濃度標準＝2014 年前舊名（OLD_NAME）；「職業安全衛生規則」維持 UNRESOLVED。施行細則第 31 條沒有「暨」→ MANAGEMENT（B5-ext）（2026-12-08） |
+| CC-12 | ✅ | configs/article_effective_overrides.yaml 定案（status: final）：已套用的 144 筆照用；subpart（26）與 conditional（3）不套用。資料卡寫明「附表、款、目層級與依事業規模分段施行的條款未納入版本判定」（2026-12-08） |
+| CC-13 | ✅ | dedup_review 3 組皆「同一事故」（osha-104-002-162＝taichung-104-007-01、osha-107-003-05＝taichung-107-006-01、osha-103-001-02＝osha-103-002-133），寫入 data.yaml dedup.manual_same。新增自動規則：同 event_date＋正規化後案名相同＋Jaccard ≥ 0.5 → 直接合併；dedup_review 只列不符合此規則的配對（2026-12-08） |
+| CC-14 | ✅ | val＝2017（約 20%）接受；移除 VAL_FRAC_OUTSIDE_RANGE 警告（data.yaml split_rule.val_accepted），資料卡寫明實際比例（2026-12-08） |
 
