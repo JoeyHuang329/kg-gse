@@ -6,6 +6,8 @@ import re, unicodedata
 from pathlib import Path
 from dataclasses import dataclass, field, asdict
 
+from .textnorm import norm_text
+
 # ---- 1. 法規名稱別名表（實作時改由全國法規資料庫的沿革欄位 + 語料挖掘自動擴充） ----
 BUILTIN_ALIASES: dict[str, tuple[str, list[str]]] = {   # 內建表：測試 fixture／aliases.json 不存在時的後備
     # 別名: (正規名稱, 旗標)
@@ -68,7 +70,7 @@ def cn2int(s: str) -> int:
     return total + num
 
 def normalize(text: str) -> str:
-    t = unicodedata.normalize("NFKC", text)        # 全形數字/括號 → 半形
+    t = norm_text(text)                              # NFKC＋部首補充折疊（textnorm）；全形數字/括號 → 半形
     t = re.sub(r"\s+", "", t)                        # 去除換行與空白（PDF 斷行常把「第\n1 項」拆開）
     t = re.sub(r"第([零〇一二兩三四五六七八九十百千]+)(條|項|款|目)", lambda m: f"第{cn2int(m.group(1))}{m.group(2)}", t)
     t = re.sub(r"條之([零〇一二兩三四五六七八九十]+)", lambda m: f"條之{cn2int(m.group(1))}", t)

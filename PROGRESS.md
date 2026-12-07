@@ -3,12 +3,13 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅（R1/R2 產物沿用；check_progress --deep 2026-12-07）；下一個：M3
 - 資料版本：無（data/interim/{laws,appendix,versions,alignment,kg} 可重建）
-- 最後一次全綠測試：2026-12-07，184 passed（P0 批次一後）
+- 最後一次全綠測試：2026-12-07，220 passed（P3 3-1 後）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-0. **63 §7 P0 批次二（M3 主流程）**：cases.py（NFKC＋FORMAT_A 變體）、citations.py、labels.py、citation_verify.py、version_align.py、M3 腳本、check_progress 的 M3 項目。批次一已完成（見下方紀錄）。
+0. **P0 批次二之二**：citations（只從對策＋原因分析抽）、labels 四層＋concept_id、引用核對、去重（CC-3）、切分、check_progress M3 項目。3-1 已完成（cases_raw.jsonl 1,402 案）。
+   你的人工：`data/interim/cases/sample10.csv`（10 案對照）。
 1. `/phase M3`：FORMAT_A 彙編 15 檔（osha/ 103–107 年，inventory 估約 1,287 案；事故日 ≥ 2014-07-03 後會再少一些）。
    注意：FORMAT_A 只到 107 年，時間切分的 test 會落在 106–107 年；108/109 為 FORMAT_B（各約 30 案）、pacs/ 10 檔 115 年單案（格式 UNKNOWN）。
 2. （選）臺中市單案報告補近年案件（docs/plans/60 §2.1）。
@@ -16,6 +17,11 @@
 4. （MVS 下非必要）spot_refers_to_20 等抽查勾選；M2 驗收「REFERS_TO 抽 10 條」可直接取 spot_refers_to_20 的前 10 條。
 
 ## 待使用者確認（MVS 下可延後，不擋 M3）
+- **text_with_context 的正規化**：完整 NFKC 會把全形標點（｜：，；）改半形，tests/test_build_kg.py 兩個測試失敗（期望值未改）。
+  目前改用 norm_compat（只轉相容字元，現有法規 JSON 中為 0 個 → 輸出不變）。建議：KG 欄位不動，M4 的 BM25／句向量輸入端再一律 norm_text（案件與條文同一正規化）。
+- **NO_EVENT_DATE 182 案**（排除，62 §1）：敘述完全沒有日期 137、遮蔽日期（○年○月○日）27（其中 2014-07/08 可知年月 3 案）、只有月日 7、敘述空 6、只有死亡日期 4、其他 1。
+  明細 `data/interim/cases/no_event_date.csv`。是否改用「檔案年度」或「年月」近似？（目前：不近似、排除）
+- osha-103-002-143：敘述只寫「延至 103年10月25日死亡」，事故日未知（可能在 2014-07-03 前後）→ 目前排除。
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
 - 條文部分尚未生效（36 條中 17 條只有某項／款／附表列未生效）：目前整條標 NOT_YET_EFFECTIVE＋EFFECTIVE_PARTIAL_SCOPE；要不要細到項／附表列？
@@ -39,6 +45,18 @@
 - （空）
 
 ## 工作階段紀錄（新的寫在最上面）
+### P3 3-1 2026-12-07 深夜｜正規化接線、FORMAT_A 變體、parse_cases
+- 接線：cases（pdf_text＝norm_text 後的逐頁文字；detect_format／split_cases 內部也 norm_text）、citations.normalize、citation_verify（ArticleMatcher 索引與查詢）、
+  version_align._clean、linking（link 的句子、build_meta 的數值）、parse_laws.load_versions（norm_compat_obj：只轉相容字元、長度不變）、kg_builder text_with_context（norm_compat）。
+- textnorm 新增 norm_compat／norm_compat_obj；scripts/count_compat_chars.py → data/interim/compat_chars.json（法規 JSON 0 個；報告 compat_ideo 58 種 473 次；部首補充候選 0）。
+- cases.py：FORMAT_A 標題變體（行業分類／種類／別、疊字「行業行業…」、災害發生經過／災害經過／事故發生經過、原因分析、防災／預防對策、相片；、.，與空白）；
+  first_event_date 跳過「延至／送醫後／於…死亡」日期（同子句有事故動詞仍算）、「(下同)」、漏「日」接逗號；Case 加 publisher、period、deaths、accident_type、agent；
+  單案 PDF 頁首頁尾刪除（≥3 頁、頁緣 2 行；彙編不做：實測會刪掉跨頁重複的括號引用）；案名略過文號行「(104)1040001548」。
+- scripts/parse_cases.py → data/interim/cases/{cases_raw.jsonl, cases_excluded.jsonl, files.csv, unknown_formats.md, sample10.csv, parse_report.md}。
+- 結果：PDF 185（A 182、B 2、無條號 1、UNKNOWN 0）；切出 1,698 案；收錄 1,402（osha 1,248 全 le2018；taichung le2018 28／ge2019 126）；
+  NO_EVENT_DATE 182、BEFORE_WINDOW 114、DATE_MISMATCH 0（收錄中）。舊規則漏掉的「行業種類」案件約 200 件已收回。
+- 觀察：taichung 107_鏟土機未設置堅固頂蓬 與 osha 107 非營造業 有同一案（文字相同）→ 跨來源去重在下一步處理。
+- 測試：220 passed（新增 36 個 cases 測試）。
 ### M3-P0 批次一 2026-12-07 深夜｜63 §7
 - 完成：`src/kggse/textnorm.py`（norm_text、count_compat、compat_chars、load_fold、use_fold；內建折疊只收 5 個非簡化部首補充字，其餘待 compat_chars.json）；
   `.claude/hooks/guard.py`（test 開頭的 split 一律攔：test_t3_150／test_t3_60／`=`／引號／yaml 寫法；鎖定後保護 configs/final/ 與 configs/final_t3/）；

@@ -1,0 +1,162 @@
+"""報告 PDF → 案件（61 §1.3、63 §1.2；P3）。只讀 data/raw。
+
+用法：python scripts/parse_cases.py [--config configs/data.yaml]
+輸入：data/raw/os_docs/reports/{osha,taichung}/*.pdf（跳過 reports/pacs/、FORMAT_B／C、UNKNOWN、沒有任何條號的檔）
+輸出（data/interim/cases/）：
+  cases_raw.jsonl       事故日 ≥ event_window.start 的案件（每案：case_id、source、period、event_date、段落、旗標…）
+  cases_excluded.jsonl  被排除的案件（NO_EVENT_DATE／BEFORE_WINDOW），只有中繼資料與原因
+  files.csv             每個 PDF 的處理結果（格式、案件數、跳過原因）
+  unknown_formats.md    UNKNOWN 檔逐份原因（找到哪些段落標題、缺哪些）
+  sample10.csv          隨機 10 案（seed 20261127）供人工對照案名、事故日、段落邊界
+  parse_report.md       案件數 × source × period、NO_EVENT_DATE、DATE_MISMATCH
+case_id：<source>-<民國年>-<檔案序 3 碼>-<案序 2 碼>（docs/context/01）；民國年取檔名／檔案所屬年度。
+"""
+from __future__ import annotations
+import argparse, collections, csv, json, random, re, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from kggse.cases import FORMATS, detect_format, pdf_pages_raw, period_of, split_cases, strip_running_lines  # noqa: E402
+from kggse.textnorm import norm_text  # noqa: E402
+
+REPORTS = ROOT / "data" / "raw" / "os_docs" / "reports"
+OUT = ROOT / "data" / "interim" / "cases"
+PUBLISHERS = ("osha", "taichung")          # pacs：MVS 跳過（使用者 e）
+SINGLE = {"taichung"}                      # 單案報告的來源（一檔通常一案）
+CITE_RE = re.compile(r"第\s*\d+\s*條")
+
+
+def year_roc_of(name: str) -> int | None:
+    m = re.match(r"^(\d{3})_", name) or re.search(r"(?<!\d)(1[01]\d)\s*年", name)
+    return int(m.group(1)) if m else None
+
+
+def section_probe(text: str) -> dict:
+    """UNKNOWN 檔：每個 FORMAT 找到幾個段落標題，以及看起來像段落標題的行（前 12 個）。"""
+    found = {fmt: [k for k, p in spec["sections"] if re.search(p, text)] for fmt, spec in FORMATS.items()}
+    heads = re.findall(r"(?m)^\s*([一二三四五六七八九十壹貳參肆][、.,，]\s*\S{0,10})", text)
+    return {"found": found, "heads": heads[:12]}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default="configs/data.yaml")
+    args = ap.parse_args()
+    import yaml
+    cfg = yaml.safe_load((ROOT / args.config).read_text(encoding="utf-8"))
+    start = cfg.get("event_window", {}).get("start", "2014-07-03")
+    boundary = cfg.get("period", {}).get("boundary", "2019-01-01")
+    seed = cfg.get("split_rule", {}).get("seed", 20261127)
+    OUT.mkdir(parents=True, exist_ok=True)
+
+    files, kept, excluded, unknown = [], [], [], []
+    seq = collections.Counter()
+    for pub in PUBLISHERS:
+        for p in sorted((REPORTS / pub).glob("*")):
+            if p.suffix.lower() != ".pdf":
+                continue
+            rel = p.relative_to(REPORTS.parent).as_posix()          # reports/<pub>/<file>
+            yr = year_roc_of(p.name)
+            pages = [norm_text(x) for x in pdf_pages_raw(str(p))]
+            pages, removed = strip_running_lines(pages) if pub in SINGLE else (pages, [])   # 只對單案 PDF（彙編會誤刪條列）
+            text = "\n".join(pages)
+            fmt = detect_format(text)
+            row = {"file": rel, "source": pub, "year_roc": yr, "format": fmt or "UNKNOWN", "n_cases": 0, "n_kept": 0,
+                   "n_citations": len(CITE_RE.findall(text)), "running_lines_removed": len(removed), "skip": ""}
+            if fmt is None:
+                row["skip"] = "UNKNOWN_FORMAT"
+                unknown.append((rel, section_probe(text), len(text)))
+            elif fmt != "A":
+                row["skip"] = f"FORMAT_{fmt}"
+            elif not row["n_citations"]:
+                row["skip"] = "NO_CITATIONS"
+            files.append(row)
+            if row["skip"]:
+                continue
+            seq[(pub, yr)] += 1
+            fno = seq[(pub, yr)]
+            cases = split_cases(text, rel, "A", publisher=pub)
+            row["n_cases"] = len(cases)
+            for c in cases:
+                c.period = period_of(c.event_date, boundary)
+                if pub in SINGLE and len(cases) > 1:
+                    c.flags.append("MULTI_CASE_IN_FILE")
+                if not c.title and pub in SINGLE:
+                    c.title = re.sub(r"^\d{3}_", "", p.stem)
+                    c.flags.append("TITLE_FROM_FILENAME")
+                if c.event_date and yr and abs((int(c.event_date[:4]) - 1911) - yr) > 1:
+                    c.flags.append("DATE_MISMATCH")
+                rec = {"case_id": f"{pub}-{yr}-{fno:03d}-{c.idx + 1:02d}", "source": pub, "source_file": rel,
+                       "year_roc": yr, "fmt": c.fmt, "title": c.title, "event_date": c.event_date, "period": c.period,
+                       "industry": c.fields.get("industry"), "accident_type": c.accident_type, "agent": c.agent,
+                       "deaths": c.deaths, "codes": c.codes, "narrative": c.fields.get("narrative", ""),
+                       "cause": c.fields.get("causes", ""), "measures_raw": c.fields.get("countermeasures", ""),
+                       "fields": c.fields, "flags": sorted(set(c.flags))}
+                if not c.event_date:
+                    excluded.append({k: rec[k] for k in ("case_id", "source", "source_file", "title", "flags")} | {"reason": "NO_EVENT_DATE"})
+                elif c.event_date < start:
+                    excluded.append({k: rec[k] for k in ("case_id", "source", "source_file", "title", "event_date", "flags")} | {"reason": "BEFORE_WINDOW"})
+                else:
+                    kept.append(rec)
+                    row["n_kept"] += 1
+
+    with (OUT / "cases_raw.jsonl").open("w", encoding="utf-8") as f:
+        for r in kept:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    with (OUT / "cases_excluded.jsonl").open("w", encoding="utf-8") as f:
+        for r in excluded:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    with (OUT / "files.csv").open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(files[0])); w.writeheader(); w.writerows(files)
+
+    # UNKNOWN 逐份原因
+    lines = [f"# UNKNOWN 格式（{len(unknown)} 份）", ""]
+    for rel, pr, n in unknown:
+        best = max(pr["found"], key=lambda k: len(pr["found"][k]))
+        lines += [f"## `{rel}`（{n} 字）",
+                  f"- 最接近 FORMAT_{best}：找到 {pr['found'][best]}；"
+                  f"缺 {[k for k, _ in FORMATS[best]['sections'] if k not in pr['found'][best]]}",
+                  f"- 行首段落標題：{pr['heads'] or '（無）'}",
+                  "- 原因：" + ("沒有任何「一、二、…」段落標題（非 FORMAT_A 版面或掃描）" if not pr["heads"]
+                                else "有段落標題但起點「一、行業…」不符（標題寫法不同或缺第一段）"), ""]
+    (OUT / "unknown_formats.md").write_text("\n".join(lines), encoding="utf-8")
+
+    # 隨機 10 案
+    rnd = random.Random(seed)
+    sample = rnd.sample(kept, min(10, len(kept)))
+    with (OUT / "sample10.csv").open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["case_id", "source_file", "title", "event_date", "flags", "narrative_head", "narrative_tail",
+                    "cause_head", "measures_head", "measures_tail", "ok?", "note"])
+        for r in sample:
+            w.writerow([r["case_id"], r["source_file"], r["title"], r["event_date"], ";".join(r["flags"]),
+                        r["narrative"][:80], r["narrative"][-40:], r["cause"][:40], r["measures_raw"][:60],
+                        r["measures_raw"][-40:], "", ""])
+
+    # 摘要
+    tab = collections.Counter((r["source"], r["period"]) for r in kept)
+    no_date = sum(1 for r in excluded if r["reason"] == "NO_EVENT_DATE")
+    before = sum(1 for r in excluded if r["reason"] == "BEFORE_WINDOW")
+    mism = sum(1 for r in kept if "DATE_MISMATCH" in r["flags"])
+    skips = collections.Counter(r["skip"] or "OK" for r in files)
+    fl = collections.Counter(f for r in kept for f in r["flags"])
+    rep = ["# parse_cases 報告", "",
+           f"PDF：{len(files)} 份（" + "、".join(f"{k} {v}" for k, v in skips.items()) + "）", "",
+           "| source | le2018 | ge2019 | 合計 |", "|---|---|---|---|"]
+    for pub in PUBLISHERS:
+        rep.append(f"| {pub} | {tab[(pub, 'le2018')]} | {tab[(pub, 'ge2019')]} | {tab[(pub, 'le2018')] + tab[(pub, 'ge2019')]} |")
+    rep.append(f"| 合計 | {sum(v for (s, p), v in tab.items() if p == 'le2018')} | "
+               f"{sum(v for (s, p), v in tab.items() if p == 'ge2019')} | {len(kept)} |")
+    rep += ["", f"- 切出案件：{len(kept) + len(excluded)}；收錄（事故日 ≥ {start}）{len(kept)}",
+            f"- 排除：NO_EVENT_DATE {no_date}、BEFORE_WINDOW {before}",
+            f"- DATE_MISMATCH（收錄案件中，事故年與檔案年度差 > 1 年）：{mism}",
+            "- 收錄案件旗標：" + "、".join(f"{k} {v}" for k, v in fl.most_common())]
+    (OUT / "parse_report.md").write_text("\n".join(rep) + "\n", encoding="utf-8")
+    print("\n".join(rep))
+    print(f"UNKNOWN：{len(unknown)} 份 → {(OUT / 'unknown_formats.md').relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -275,8 +275,10 @@ def load_index(p: Path) -> dict[str, dict]:
 
 
 def load_versions(laws_dir: Path) -> dict[str, dict]:
-    """version_id → 版本 JSON（整份載入；約 130 檔）。"""
-    return {d["version_id"]: d for d in (json.loads(f.read_text(encoding="utf-8")) for f in sorted(laws_dir.glob("*@*.json")))}
+    """version_id → 版本 JSON（整份載入；約 130 檔）。字串值經 textnorm.norm_compat_obj（只轉相容字元、長度不變）。"""
+    from ..textnorm import norm_compat_obj
+    return {d["version_id"]: d for d in (norm_compat_obj(json.loads(f.read_text(encoding="utf-8")))
+                                         for f in sorted(laws_dir.glob("*@*.json")))}
 
 
 def run(cfg: dict, force: bool = False, only: str | None = None, workers: int = 8) -> dict:

@@ -19,9 +19,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .textnorm import norm_text
+
 
 def _clean(t: str) -> str:
-    t = re.sub(r"\s+", "", t)
+    t = re.sub(r"\s+", "", norm_text(t))
     t = re.sub(r"[，。、；：（）()「」]", "", t)
     return t
 

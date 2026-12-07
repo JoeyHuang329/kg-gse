@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .citations import find_blocks, normalize
+from .textnorm import norm_text
 
 ITEM_SPLIT_RE = re.compile(r"(?:^|\n|。)\s*(?:[（(][一二三四五六七八九十]+[)）]|[一二三四五六七八九十]+、|\d+[、.．])")
 
@@ -54,13 +55,13 @@ class ArticleMatcher:
     def __init__(self, corpus: dict[str, dict[str, str]]):
         from sklearn.feature_extraction.text import TfidfVectorizer
         self.index: list[tuple[str, str]] = [(v, k) for v, arts in corpus.items() for k in arts]
-        texts = [re.sub(r"\s+", "", corpus[v][k]) for v, k in self.index]
+        texts = [re.sub(r"\s+", "", norm_text(corpus[v][k])) for v, k in self.index]
         self.vec = TfidfVectorizer(analyzer="char", ngram_range=(2, 3), sublinear_tf=True, min_df=1)
         self.X = self.vec.fit_transform(texts)
         self.pos = {vk: i for i, vk in enumerate(self.index)}
 
     def scores(self, sentence: str) -> np.ndarray:
-        q = self.vec.transform([re.sub(r"\s+", "", sentence)])
+        q = self.vec.transform([re.sub(r"\s+", "", norm_text(sentence))])
         return (self.X @ q.T).toarray().ravel()
 
     def topk(self, sentence: str, vid: str | None = None, k: int = 5) -> list[tuple[str, str, float]]:

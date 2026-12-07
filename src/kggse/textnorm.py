@@ -79,3 +79,31 @@ def compat_chars(s: str) -> dict[str, int]:
         if any(lo <= o <= hi for lo, hi in RANGES.values()):
             out[ch] = out.get(ch, 0) + 1
     return out
+
+
+def norm_compat(s: str, fold: dict[str, str] | None = None) -> str:
+    """只轉三個相容區段（康熙部首、部首補充、相容表意字）的字元，其餘（全形標點、空白、換行）一律不動。
+    逐字 1→1（NFKC 後長度不是 1 的字保留原字），所以字元位移（例：refs 的 at）不變。法規端讀取時使用。"""
+    if not s:
+        return s or ""
+    tb = fold if fold is not None else _FOLD
+    out = []
+    for ch in s:
+        o = ord(ch)
+        if any(lo <= o <= hi for lo, hi in RANGES.values()):
+            r = tb.get(ch) or unicodedata.normalize("NFKC", ch)
+            out.append(r if len(r) == 1 else ch)
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def norm_compat_obj(o):
+    """遞迴套用 norm_compat 到 dict／list 中的所有字串值（不改 key）。"""
+    if isinstance(o, str):
+        return norm_compat(o)
+    if isinstance(o, dict):
+        return {k: norm_compat_obj(v) for k, v in o.items()}
+    if isinstance(o, list):
+        return [norm_compat_obj(v) for v in o]
+    return o

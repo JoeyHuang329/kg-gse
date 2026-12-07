@@ -27,6 +27,7 @@ from .basis_category import PARENT_LAW, ARTICLE_KEY, PARAGRAPH_NUM
 from .enactment import article_effective
 from .law_kg import (extract_numbers, extract_definitions, extract_formulas, extract_refs, extract_exceptions)
 from .text_corrections import apply_corrections
+from .textnorm import norm_compat
 from .versions import VersionRegistry
 
 UNRESOLVED_REASONS = {
@@ -792,7 +793,7 @@ class KGBuilder:
                             trunc = trunc or len(summ) > room
                         else:
                             trunc = True
-                n["text_with_context"] = ctx
+                n["text_with_context"] = norm_compat(ctx)   # 只轉相容字元；完整 NFKC 會把全形標點改半形（待使用者決定，見 PROGRESS）
                 if trunc:
                     n["flags"] = sorted(set(n["flags"]) | {"CONTEXT_TRUNCATED"})
 

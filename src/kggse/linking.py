@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 
 from .citation_verify import ArticleMatcher
 from .law_kg import extract_numbers
+from .textnorm import norm_text
 
 
 @dataclass
@@ -52,11 +53,12 @@ class ContentLinker:
             law = law_of_vid(vid)
             for k, t in arts.items():
                 out[(vid, k)] = ArticleMeta(law=law, law_class=law_class_of(law),
-                                            numbers=frozenset(n.key() for n in extract_numbers(t)))
+                                            numbers=frozenset(n.key() for n in extract_numbers(norm_text(t))))
         return out
 
     def link(self, sentence: str, vids_in_force: list[str], law_hint: set | None = None, basis_kuan: int | None = None,
              tau: float = 0.40, margin: float = 0.08, k: int = 5) -> LinkResult:
+        sentence = norm_text(sentence)
         s = self.m.scores(sentence)
         sent_nums = {n.key() for n in extract_numbers(sentence)}
         vset = set(vids_in_force)
