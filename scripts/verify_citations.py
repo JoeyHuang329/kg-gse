@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from kggse.citation_verify import ArticleMatcher, STATUSES, summarize, verify_case, verify_thresholds  # noqa: E402
+from kggse.citation_verify import ArticleMatcher, STATUSES, article_units, summarize, verify_case, verify_thresholds  # noqa: E402
 from kggse.citations import normalize, parse_citation_block  # noqa: E402
 from kggse.labels import LawIndex, resolve_ref, role_undecided, CONSISTENT  # noqa: E402
 from kggse.annotation import judged, read_rows, write_rows  # noqa: E402
@@ -27,34 +27,56 @@ TABLES = ROOT / "results" / "tables"
 SUSPECT_COLS = ["case_id", "source", "event_date", "status", "sentence", "block", "cited_id", "cited_text", "score",
                 "alt_id", "alt_text", "alt_score", "判定", "note"]
 RERUN_COLS = ["status_rerun", "cited_id_rerun", "alt_id_rerun", "changed_since_review"]
+SEED_V2 = 20261128          # CC-10：suspect20_v2 的抽樣種子（與 dev 樣本不同）
 
 
-def write_suspect20(rows: list[dict], full: dict, dates: dict, seed: int) -> None:
-    path = CIT / "suspect20.csv"
+def _key(case_id: str, sentence: str, block: str) -> tuple[str, str, str]:
+    return case_id, sentence, normalize(block)
+
+
+def write_suspect20_dev(rows: list[dict], dates: dict) -> None:
+    """舊的 suspect20（開發樣本：CC-10 依它修改核對器，所以不用來估計精確度）→ suspect20_dev.csv，保留判定、只更新 *_rerun。"""
+    path = CIT / "suspect20_dev.csv"
+    if not path.exists() and (CIT / "suspect20.csv").exists():
+        (CIT / "suspect20.csv").rename(path)
+    old = read_rows(path)
+    if not old:
+        return
+    by_key = {}
+    for r in rows:
+        by_key.setdefault(_key(r["case_id"], r["sentence"], r["block"]), r)
+    for o in old:
+        o["event_date"] = o.get("event_date") or dates.get(o["case_id"], "")
+        hit = by_key.get(_key(o["case_id"], o["sentence"], o["block"]))
+        o["status_rerun"] = hit["status"] if hit else "PAIR_GONE"
+        o["cited_id_rerun"] = hit["article_id"] if hit else ""
+        o["alt_id_rerun"] = (hit["best_alt"] or "") if hit else ""
+        o["changed_since_review"] = ("PAIR_GONE" if not hit else ",".join(
+            k for k, a, b in (("status", o["status"], hit["status"]), ("cited_id", o["cited_id"], hit["article_id"]))
+            if a != b))
+    write_rows(path, SUSPECT_COLS + RERUN_COLS, old)
+
+
+def write_suspect20_v2(rows: list[dict], full: dict, dates: dict, seed: int) -> None:
+    """CC-10 之後的新 SUSPECT 抽 20（排除 dev 樣本中的配對）→ suspect20_v2.csv；已判定就保留。"""
+    path = CIT / "suspect20_v2.csv"
     old = read_rows(path)
     if judged(old, ("判定", "note")):
-        by_key = {}
-        for r in rows:
-            by_key.setdefault((r["case_id"], r["sentence"], r["block"]), r)
+        by_key = {_key(r["case_id"], r["sentence"], r["block"]): r for r in rows}
         for o in old:
-            o.setdefault("event_date", "")
-            o["event_date"] = o["event_date"] or dates.get(o["case_id"], "")
-            hit = by_key.get((o["case_id"], o["sentence"], normalize(o["block"])))   # 區塊以目前的 normalize 比對
-            o["status_rerun"] = hit["status"] if hit else "NOT_SUSPECT_OR_GONE"
-            o["cited_id_rerun"] = hit["article_id"] if hit else ""
-            o["alt_id_rerun"] = (hit["best_alt"] or "") if hit else ""
-            o["changed_since_review"] = ("PAIR_GONE" if not hit else ",".join(
-                k for k, a, b in (("status", o["status"], hit["status"]), ("cited_id", o["cited_id"], hit["article_id"]))
-                if a != b))
-        write_rows(path, SUSPECT_COLS + RERUN_COLS, old)
+            hit = by_key.get(_key(o["case_id"], o["sentence"], o["block"]))
+            o["status_rerun"] = hit["status"] if hit else "PAIR_GONE"
+            o["changed_since_review"] = "" if hit and hit["status"] == o["status"] else "status"
+        write_rows(path, SUSPECT_COLS + ["status_rerun", "changed_since_review"], old)
         return
-    sus = [r for r in rows if r["status"].startswith("SUSPECT")]
+    dev = {_key(o["case_id"], o["sentence"], o["block"]) for o in read_rows(CIT / "suspect20_dev.csv")}
+    sus = [r for r in rows if r["status"].startswith("SUSPECT") and _key(r["case_id"], r["sentence"], r["block"]) not in dev]
     pick = random.Random(seed).sample(sus, min(20, len(sus)))
-    write_rows(path, SUSPECT_COLS, [{
+    write_rows(path, SUSPECT_COLS + ["units"], [{
         "case_id": r["case_id"], "source": r["source"], "event_date": dates.get(r["case_id"], ""), "status": r["status"],
         "sentence": r["sentence"], "block": r["block"], "cited_id": r["article_id"],
         "cited_text": full.get(r["article_id"], ""), "score": r["score"], "alt_id": r["best_alt"] or "",
-        "alt_text": full.get(r["best_alt"] or "", ""), "alt_score": r["best_score"]} for r in pick])
+        "alt_text": full.get(r["best_alt"] or "", ""), "alt_score": r["best_score"], "units": r["units"]} for r in pick])
 
 
 def main() -> int:
@@ -71,16 +93,18 @@ def main() -> int:
 
     # 語料：gold 用到的法規的所有版本（SUSPECT_VERSION 需要其他版本）
     laws = {a.split("@")[0] for c in cases for a in c["labels"]["gold_specific"]}
-    corpus, full = {}, {}
+    corpus, full, units = {}, {}, {}
     for f in sorted((interim / "laws").glob("*@*.json")):
         d = json.loads(f.read_text(encoding="utf-8"))
         if d["law"] in laws:
-            corpus[d["version_id"]] = {a["key"]: (a.get("text_flat") or a.get("text") or "")
-                                       for a in d["articles"] if not a.get("deleted")}
+            live = [a for a in d["articles"] if not a.get("deleted")]
+            corpus[d["version_id"]] = {a["key"]: (a.get("text_flat") or a.get("text") or "") for a in live}
+            units[d["version_id"]] = {a["key"]: article_units(a) for a in live}       # CC-10：逐項逐款
     for vid, arts in corpus.items():
         for k, t in arts.items():
             full[f"{vid}/{k}"] = " ".join(t.split())
-    matcher = ArticleMatcher(corpus)
+    matcher = ArticleMatcher(corpus, units)
+    same = float(cfg.get("verify", {}).get("version_text_same", 0.90))
     vids_by_law = collections.defaultdict(list)
     for vid in corpus:
         vids_by_law[vid.split("@")[0]].append(vid)
@@ -98,7 +122,8 @@ def main() -> int:
                 out.append((r, art_id))
             return out
         rows += verify_case(c, gold_refs, matcher,
-                            other_vids_of=lambda v: [x for x in vids_by_law[v.split("@")[0]] if x != v], thresholds=th)
+                            other_vids_of=lambda v: [x for x in vids_by_law[v.split("@")[0]] if x != v], thresholds=th,
+                            version_text_same=same)
 
     CIT.mkdir(parents=True, exist_ok=True)
     TABLES.mkdir(parents=True, exist_ok=True)
@@ -111,12 +136,14 @@ def main() -> int:
           f"門檻：tau_ok={th['tau_ok']}、margin={th['margin']}（configs/data.yaml verify；未調參）。"
           f"配對總數 {len(rows)}；四類加總 {sum(tot[s] for s in STATUSES)}。", "", table, "",
           "註：SUSPECT_NUMBER＝同法另一條更像改寫句；SUSPECT_VERSION＝同條號在其他版本更像；UNVERIFIABLE＝句子太短或相似度過低。"
-          "人工判定（SUSPECT 20 筆）見資料卡。"]
+          "比對單位：引用寫到項、款 → 只比那些項款（含項首句）；只寫到條 → 各項取最大值（CC-10）。同一（句, 條）只算一次。"
+          "人工判定：suspect20_v2（獨立抽樣）；suspect20_dev 為開發樣本，不用來估計精確度。"]
     (TABLES / "t1b_citation_verify.md").write_text("\n".join(md) + "\n", encoding="utf-8")
 
     # suspect20：已判定 → 保留原列（凍結），只更新 *_rerun 欄；未判定 → 重抽
     dates = {c["case_id"]: c["event_date"] for c in cases}
-    write_suspect20(rows, full, dates, seed)
+    write_suspect20_dev(rows, dates)
+    write_suspect20_v2(rows, full, dates, SEED_V2)
 
     # 回填 gold_specific_consistent（gold_specific 不改）
     st = collections.defaultdict(lambda: collections.defaultdict(list))

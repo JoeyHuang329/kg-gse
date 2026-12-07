@@ -3,7 +3,7 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅（R1/R2 產物沿用；check_progress --deep 2026-12-07）；下一個：M3
 - 資料版本：無（data/interim/{laws,appendix,versions,alignment,kg} 可重建）
-- 最後一次全綠測試：2026-12-08，365 passed, 2 skipped（P4 3-2 裁決後）
+- 最後一次全綠測試：2026-12-08，380 passed, 2 skipped（CC-9～11 後）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
@@ -17,15 +17,8 @@
 4. （MVS 下非必要）spot_refers_to_20 等抽查勾選；M2 驗收「REFERS_TO 抽 10 條」可直接取 spot_refers_to_20 的前 10 條。
 
 ## 待使用者確認（MVS 下可延後，不擋 M3）
-- **施行條綁版本（review50 2 列 VERSION 錯誤的根因；硬規則 7）**：版本綁定用 effective_from（多為表頭修正日），沒用 registry.enact 已解析的施行條日期。
-  例：職業安全衛生管理辦法@2016-02-19 依第 90 條其餘條文 2017-01-01 施行（第 6-1、12-7 條 2016-07-01）。
-  若改成「條文層級施行日」綁定：影響 486 個 MANAGEMENT 引用（管理辦法 414、教育訓練規則 47、勞工健康保護規則 a10 25 → 2014 版第 10 條 2015-01-01 才施行、語料無更早版本），**gold_specific 0 筆受影響**。要不要改？
-- **引用核對的條文太長問題（suspect20：16 筆 SUSPECT_NUMBER 中 13 筆人工判「一致」）**：改寫句逐字出自被引條的某項某款，但整條 TF-IDF 被長條文稀釋（營造標準 a18 vs a41）。
-  建議改成「與條內各項／款取最大相似度」；但要另抽一批新的 suspect20 驗證，不能用這 20 筆既調又驗。是否做？
-- 仍無法解析的法規名（31 筆，不在 CC-8 清單）：職業安全衛生設置規則、營造安全衛生設施通標準、職業安全衛生設施則、職業安全衛管理辦法、職業安全衛生管理辦法辦法、
-  職業安全衛生管理辬法、職業安全務生設施規則、職業安全衛生設施規、勞工健康保護工健康保護規則、職業勞工安全衛生法（新舊名混寫）；以及其他範圍外候選：屋內線路裝置規則 4、
-  勞動基準法施行細則 2、就業保險法 2、勞動檢查法、電業法、用戶用電設備裝置規則、吊籠作業通報自治條例。要不要比照 CC-8？
-- 施行細則沒有「暨」的 7 筆（全是第 31 條第 1 項第 7 款）：role_undecided。
+- **CC-9 覆寫表待你看過**：`configs/article_effective_overrides.yaml`（173 筆，套用 144；subpart 26、conditional 3 只列出）。
+- **suspect20_v2.csv 待判定**（19 筆：新 SUSPECT 只剩 20 筆，扣掉 1 筆 dev 配對）。
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
 - 條文部分尚未生效（36 條中 17 條只有某項／款／附表列未生效）：目前整條標 NOT_YET_EFFECTIVE＋EFFECTIVE_PARTIAL_SCOPE；要不要細到項／附表列？
@@ -53,6 +46,11 @@
 - （空）
 
 ## 工作階段紀錄（新的寫在最上面）
+### P4 3-2 裁決二 2026-12-08｜CC-9 施行日、CC-10 逐項核對、CC-11 名稱
+- CC-9：覆寫表＋LawIndex.bind_ref（條／項層級施行日）；影響 500 個 MANAGEMENT 引用（管理辦法 428、教育訓練規則 47＋2、健康保護規則 a10 25 → UNRESOLVED_NO_VERSION），gold_specific 0。
+- CC-10：citation_verify.article_units／verify_units；suspect20 → suspect20_dev.csv，新抽 suspect20_v2.csv。
+- 順帶修正：「第1項第3款、第2項」款之後的項被丟掉（dev 樣本 7 筆假 SUSPECT 的根因）。
+- 表 1b：2,929 配對，CONSISTENT 96.4%、SUSPECT_NUMBER 0.5%、SUSPECT_VERSION 0.2%、UNVERIFIABLE 2.9%。review50：修正前 44/50，6 列 N 的 *_rerun 都已符合核對者的更正。
 ### P4 3-2 裁決 2026-12-08｜B5-ext、CC-8、人工核對檔保存
 - citations：職安法 16、24＝SPECIFIC（labels.parent_direct 子集）、25＝MANAGEMENT、51＝BASIS；施行細則跟「暨」後母法條文角色（ROLE_FROM_JI_PARENT）；
   勞工保險條例／就業服務法／勞工職業災害保險及保護法 → OUT_OF_SCOPE；「第1項及第2項」「第1款至第3款」「第1至3款」展開（review50 的 3 列 MISSING）。

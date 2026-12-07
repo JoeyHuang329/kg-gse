@@ -77,9 +77,12 @@ class LawIndex:
     articles: dict[str, dict[str, bool]] = _field(default_factory=dict)   # vid → {akey: deleted}
     concepts: dict[str, dict[str, str]] = _field(default_factory=dict)    # vid → {akey: concept_id}
     law_class: dict[str, str] = _field(default_factory=dict)              # 法規 → obligation/structure/...
+    # CC-9 施行日覆寫（configs/article_effective_overrides.yaml，只收 applied）：
+    # vid → {"version": 日期, "articles": {akey: 日期}, "paragraphs": {(akey, 項): 日期}}
+    effective: dict[str, dict] = _field(default_factory=dict)
 
     @classmethod
-    def load(cls, interim, law_classes_path=None):
+    def load(cls, interim, law_classes_path=None, effective_path="configs/article_effective_overrides.yaml"):
         import json, yaml
         from pathlib import Path
         from .versions import VersionRegistry
@@ -96,11 +99,60 @@ class LawIndex:
             for k, v in (yaml.safe_load(Path(law_classes_path).read_text(encoding="utf-8")) or {}).items():
                 for law in v or []:
                     lc[law] = k
-        return cls(reg, arts, concepts, lc)
+        eff = load_effective_overrides(Path(__file__).resolve().parents[2] / effective_path
+                                       if effective_path and not Path(effective_path).is_absolute() else effective_path)
+        return cls(reg, arts, concepts, lc, eff)
 
-    def bind(self, law: str, date: str) -> str | None:
+    def effective_of(self, v, akey: str | None = None, paragraph: int | None = None) -> str:
+        """版本 v 中某條（項）的施行日＝max(表頭日期, 最具體的覆寫日)（CC-9）。"""
+        e = self.effective.get(v.vid) or {}
+        d = None
+        if akey and paragraph is not None:
+            d = (e.get("paragraphs") or {}).get((akey, paragraph))
+        if d is None and akey:
+            d = (e.get("articles") or {}).get(akey)
+        if d is None:
+            d = e.get("version")
+        return max(v.effective_from, d) if d else v.effective_from
+
+    def bind_ref(self, law: str, date: str, akey: str | None = None, paragraph: int | None = None):
+        """→ (vid, None) 或 (None, 原因)。事故日早於該條（項）在候選版本的施行日 → 改綁前一版本；
+        沒有前一版本 → UNRESOLVED_NO_VERSION；事故日早於最早版本表頭日期 → NO_VERSION_AT_DATE。"""
+        lst = self.registry.by_law.get(law, [])
         v = self.registry.version_at(law, date)
-        return v.vid if v else None
+        if v is None:
+            return None, "NO_VERSION_AT_DATE"
+        i = lst.index(v)
+        while i >= 0:
+            if self.effective_of(lst[i], akey, paragraph) <= date:
+                return lst[i].vid, None
+            i -= 1
+        return None, "UNRESOLVED_NO_VERSION"
+
+    def bind(self, law: str, date: str, akey: str | None = None, paragraph: int | None = None) -> str | None:
+        return self.bind_ref(law, date, akey, paragraph)[0]
+
+
+def load_effective_overrides(path) -> dict[str, dict]:
+    """configs/article_effective_overrides.yaml → LawIndex.effective（只收 applied: true）。檔不存在 → {}。"""
+    from pathlib import Path
+    import yaml
+    if not path or not Path(path).exists():
+        return {}
+    d = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    out: dict[str, dict] = {}
+    for e in d.get("entries") or []:
+        if not e.get("applied"):
+            continue
+        o = out.setdefault(e["version"], {"version": None, "articles": {}, "paragraphs": {}})
+        if e["scope"] == "version":
+            o["version"] = e["effective_from"]
+        elif e["scope"] == "article":
+            o["articles"][e["article"]] = e["effective_from"]
+        elif e["scope"] == "paragraph":
+            for p in e.get("paragraphs") or []:
+                o["paragraphs"][(e["article"], p)] = e["effective_from"]
+    return out
 
 
 def _akey(ref) -> str:
@@ -125,7 +177,8 @@ def role_undecided(ref, law_class: dict[str, str]) -> str | None:
     if ref.law == ENFORCEMENT_RULES:
         # B5-ext：跟著同一括號「暨」後的母法條文角色（citations.parse_citation_block 打 ROLE_FROM_JI_PARENT）；
         # 沒有「暨」（或暨後條文角色不一致）→ 未決
-        return None if "ROLE_FROM_JI_PARENT" in ref.flags else "B5_ENFORCEMENT_RULES_NO_JI"
+        decided = {"ROLE_FROM_JI_PARENT", "ROLE_ENFORCEMENT_DEFAULT"} & set(ref.flags)
+        return None if decided else "B5_ENFORCEMENT_RULES_NO_JI"
     if (ref.role == "SPECIFIC" and ref.law and ref.law != PARENT_LAW and law_class
             and law_class.get(ref.law) not in ("obligation", "structure", None)):
         return f"B5_CLASS_{law_class.get(ref.law)}"
@@ -142,11 +195,13 @@ def resolve_ref(ref, event_date: str, idx: LawIndex) -> tuple[str | None, str | 
         return None, "OLD_NAME"
     if ref.role == "OUT_OF_SCOPE":
         return None, "OUT_OF_SCOPE_LAW"
-    vid = idx.bind(ref.law, event_date)
-    if vid is None:
-        return None, "LAW_NOT_IN_CORPUS" if ref.law not in idx.registry.by_law else "NO_VERSION_AT_DATE"
-    arts = idx.articles.get(vid, {})
+    if ref.law not in idx.registry.by_law:
+        return None, "LAW_NOT_IN_CORPUS"
     k = _akey(ref)
+    vid, why = idx.bind_ref(ref.law, event_date, k, ref.paragraph)     # CC-9：條（項）層級施行日
+    if vid is None:
+        return None, why
+    arts = idx.articles.get(vid, {})
     if k not in arts:
         return None, "ARTICLE_NOT_IN_VERSION"
     if arts[k]:

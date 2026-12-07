@@ -18,7 +18,7 @@ def _idx():
             f"{SET}@2019-04-30": {"a21": False, "a224": False, "a281": False, "a21-1": False},
             f"{PAR}@2014-07-03": {f"a{i}": False for i in range(1, 55)},
             "營造安全衛生設施標準@2014-06-26": {"a19": False, "a11-1": False},
-            "職業安全衛生法施行細則@2014-07-03": {"a31": False}}
+            "職業安全衛生法施行細則@2014-07-03": {"a31": False, "a38": False}}
     concepts = {f"{SET}@2014-07-01": {"a281": "設施#c281"}, f"{SET}@2019-04-30": {"a281": "設施#c281"}}
     return LawIndex(reg, arts, concepts, {SET: "obligation", "營造安全衛生設施標準": "obligation", PAR: "parent",
                                           "職業安全衛生法施行細則": "parent", "勞工健康保護規則": "management"})
@@ -51,7 +51,7 @@ def test_consistent_layer_only_from_verify_status():
     ("(職業安全衛生設施規則第9條)", "2018-05-01", "ARTICLE_DELETED"),
     ("(勞工安全衛生設施規則第281條)", "2018-05-01", "OLD_NAME"),
     ("(勞動基準法第59條)", "2018-05-01", "OUT_OF_SCOPE_LAW"),
-    ("(勞動檢查法第14條)", "2018-05-01", "LAW_UNKNOWN_NAME"),   # 勞工保險條例改為 OUT_OF_SCOPE（3-2 裁決 4）
+    ("(職業安全衛生規則第14條)", "2018-05-01", "LAW_UNKNOWN_NAME"),   # 認不出是哪一部（CC-8）
     ("(第14條)", "2018-05-01", "LAW_MISSING"),
     ("(職業安全衛生設施規則第281條)", "2014-01-01", "NO_VERSION_AT_DATE"),
 ])
@@ -67,7 +67,7 @@ def test_article_sub_forms_bind_to_same_id():
 
 @pytest.mark.parametrize("block, why", [
     ("(職業安全衛生法第22條第1項)", "B5_PARENT_ARTICLE_22"),          # B5／B5-ext 都沒列的母法條文
-    ("(職業安全衛生法施行細則第31條)", "B5_ENFORCEMENT_RULES_NO_JI"),  # 施行細則沒有「暨」
+    ("(職業安全衛生法施行細則第38條)", "B5_ENFORCEMENT_RULES_NO_JI"),  # 施行細則沒有「暨」（第 31 條另有預設，CC-11）
 ])
 def test_role_undecided_not_in_gold(block, why):
     g = build_gold(refs(block), "2018-05-01", _idx())
@@ -148,3 +148,82 @@ def test_out_of_scope_laws_counted_apart_from_unknown():
     for b in ("(勞工保險條例第14條)", "(勞保條例第14條)", "(就業服務法第46條)", "(勞工職業災害保險及保護法第12條第1項)"):
         g = build_gold(refs(b), "2018-05-01", _idx())
         assert [w for _, w in g["unresolved"]] == ["OUT_OF_SCOPE_LAW"], b
+
+
+# ---------------- CC-11 ----------------
+def test_enforcement_rules_art31_defaults_to_management():
+    r = refs("(職業安全衛生法施行細則第31條第1項第7款)")[0]
+    assert r.role == "MANAGEMENT" and "ROLE_ENFORCEMENT_DEFAULT" in r.flags and role_undecided(r, _idx().law_class) is None
+
+
+@pytest.mark.parametrize("law", ["屋內線路裝置規則", "勞動基準法施行細則", "就業保險法", "勞動檢查法", "電業法", "用戶用電設備裝置規則"])
+def test_cc11_out_of_scope(law):
+    assert refs(f"({law}第5條)")[0].role == "OUT_OF_SCOPE"
+
+
+# ---------------- CC-9：條（項）層級施行日 ----------------
+def _idx_eff():
+    idx = _idx()
+    idx.effective = {f"{SET}@2019-04-30": {"version": "2019-07-01", "articles": {"a21-1": "2020-01-01"}, "paragraphs": {}},
+                     "營造安全衛生設施標準@2014-06-26": {"version": "2014-07-03", "articles": {},
+                                                    "paragraphs": {("a19", 2): "2015-07-03"}}}
+    return idx
+
+
+def test_cc9_version_level_effective_date_falls_back_to_previous_version():
+    idx = _idx_eff()
+    assert idx.bind_ref(SET, "2019-05-15", "a281") == (f"{SET}@2014-07-01", None)      # 2019-04-30 版 7/1 才施行
+    assert idx.bind_ref(SET, "2019-07-01", "a281") == (f"{SET}@2019-04-30", None)
+
+
+def test_cc9_article_and_paragraph_level():
+    idx = _idx_eff()
+    g = build_gold(refs("(職業安全衛生設施規則第21條之1)"), "2019-08-01", idx)          # a21-1 2020 才施行 → 綁 2014 版 → 該版沒有此條
+    assert [w for _, w in g["unresolved"]] == ["ARTICLE_NOT_IN_VERSION"]
+    g = build_gold(refs("(營造安全衛生設施標準第19條第2項)"), "2015-01-01", idx)        # 第 2 項 2015-07-03 施行、無前一版本
+    assert [w for _, w in g["unresolved"]] == ["UNRESOLVED_NO_VERSION"]
+    g = build_gold(refs("(營造安全衛生設施標準第19條第1項)"), "2015-01-01", idx)        # 第 1 項不受影響
+    assert g["gold_specific"] == ["營造安全衛生設施標準@2014-06-26/a19"]
+
+
+def test_cc9_overrides_file_loader(tmp_path):
+    from kggse.labels import load_effective_overrides
+    p = tmp_path / "o.yaml"
+    p.write_text("entries:\n- {version: V@1, scope: version, effective_from: '2017-01-01', applied: true}\n"
+                 "- {version: V@1, scope: article, article: a6-1, effective_from: '2016-07-01', applied: true}\n"
+                 "- {version: V@1, scope: paragraph, article: a18, paragraphs: [2], effective_from: '2015-07-03', applied: true}\n"
+                 "- {version: V@1, scope: subpart, article: a2, effective_from: '2018-01-01', applied: false}\n", encoding="utf-8")
+    e = load_effective_overrides(p)["V@1"]
+    assert e == {"version": "2017-01-01", "articles": {"a6-1": "2016-07-01"}, "paragraphs": {("a18", 2): "2015-07-03"}}
+
+
+# ---------------- CC-10：逐項逐款比對 ----------------
+UNIT_ART = {"key": "a18", "paragraphs": [
+    {"num": 1, "text": "雇主使勞工從事屋頂作業時，應指派專人督導，並依下列規定辦理：", "children": [
+        {"num": 3, "text": "三、於易踏穿材料構築之屋頂作業時，應先規劃安全通道，於屋架上設置踏板，並於下方裝設安全網。", "children": []}]},
+    {"num": 2, "text": "雇主應指派屋頂作業主管於現場辦理下列事項：", "children": [
+        {"num": 5, "text": "五、其他為維持作業勞工安全衛生所必要之設備及措施。", "children": []}]}]}
+
+
+def test_article_units_include_paragraph_head():
+    from kggse.citation_verify import article_units
+    u = article_units(UNIT_ART)
+    assert set(u) == {"p1", "p1/s3", "p2", "p2/s5"} and u["p1/s3"].startswith("雇主使勞工從事屋頂作業時")
+
+
+def test_verify_units_uses_cited_item_and_dedupes_pair():
+    from kggse.citation_verify import article_units
+    long_other = {"key": "a41", "paragraphs": [{"num": 1, "text": "雇主對於施工架之組配作業，應指派作業主管辦理下列事項：", "children": [
+        {"num": 1, "text": "一、決定作業方法，指揮勞工作業。", "children": []},
+        {"num": 2, "text": "二、其他為維持作業勞工安全衛生所必要之設備及措施。", "children": []}]}]}
+    V = "營造安全衛生設施標準@2014-06-26"
+    units = {V: {"a18": article_units(UNIT_ART), "a41": article_units(long_other)}}
+    corpus = {V: {k: "".join(us.values()) for k, us in units[V].items()}}
+    m = ArticleMatcher(corpus, units)
+    case = {"case_id": "x", "measures_raw": "(一)易踏穿材料構築之屋頂作業時，應先規劃安全通道，於屋架上設置踏板，並於下方裝設安全網。"
+                                            "(營造安全衛生設施標準第18條第1項第3款)"}
+
+    def gold_refs(block):
+        return [(r, f"{V}/a{r.article}") for r in parse_citation_block(block)]
+    rows = verify_case(case, gold_refs, m, thresholds={"tau_ok": 0.30, "margin": 0.12})
+    assert len(rows) == 1 and rows[0]["units"] == "p1/s3" and rows[0]["status"] == "CONSISTENT"

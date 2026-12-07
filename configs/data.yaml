@@ -23,7 +23,7 @@ split_rule:            # docs/context/03 §6（事前固定）
     first_n: 60
     strata: [period, accident_type]
     min_ge2019_in_first: 30   # test 中 ge2019 不足 30 時全取
-verify: {tau_ok: 0.30, margin: 0.12, silver_tau: 0.45, silver_margin: 0.10}
+verify: {tau_ok: 0.30, margin: 0.12, silver_tau: 0.45, silver_margin: 0.10, version_text_same: 0.90}   # CC-10：兩版本對應項款文字相似度 < 此值才算「明顯不同」
 mask_token: "〔條號〕"
 event_window: {start: "2014-07-03"}   # 職安法施行日；之前的事故不納入（第四輪）
 law_classes: configs/law_classes.yaml

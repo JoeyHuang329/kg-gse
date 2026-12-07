@@ -34,14 +34,27 @@ BUILTIN_ALIASES: dict[str, tuple[str, list[str]]] = {   # 內建表：測試 fix
     "就業服務法": ("就業服務法", []),
     "勞工職業災害保險及保護法": ("勞工職業災害保險及保護法", []),
     "職災保險法": ("勞工職業災害保險及保護法", ["ABBREV"]),
+    # CC-11：非職安法體系 → OUT_OF_SCOPE
+    "屋內線路裝置規則": ("屋內線路裝置規則", []),
+    "用戶用電設備裝置規則": ("用戶用電設備裝置規則", []),
+    "電業法": ("電業法", []),
+    "勞動基準法施行細則": ("勞動基準法施行細則", []),
+    "就業保險法": ("就業保險法", []),
+    "勞動檢查法": ("勞動檢查法", []),
+    "吊籠作業通報自治條例": ("吊籠作業通報自治條例", []),
+    # 2014 改名前的舊名（照 OLD_NAME 規則處理：UNRESOLVED）
+    "勞工作業場所容許濃度標準": ("勞工作業場所容許暴露標準", ["OLD_NAME", "RENUMBER_CHECK"]),
 }
 PARENT_LAWS = {"職業安全衛生法"}                         # 「暨」後的母法
 MANAGEMENT_LAWS = {"職業安全衛生管理辦法", "職業安全衛生教育訓練規則", "勞工健康保護規則"}  # 需由裁決清單確認
 MGMT_ARTS_IN_PARENT = {20, 21, 23, 25, 32, 34}             # 職安法中的管理類條文（B5-ext 已裁決；注意 2025 修法條號）
 BASIS_ARTS_IN_PARENT = {6, 51}                             # 職安法中的依據條文（第 6 條；第 51 條：B5-ext 已裁決）
 ENFORCEMENT_RULES = "職業安全衛生法施行細則"                # 角色跟著同一括號「暨」後的母法條文（B5-ext）
+ENFORCEMENT_DEFAULT_ROLE = {31: "MANAGEMENT"}              # 沒有「暨」時的預設（CC-11／B5-ext：第 31 條 → MANAGEMENT）
 PENALTY_ARTS_IN_PARENT = set(range(40, 50))
-OUT_OF_SCOPE_LAWS = {"勞動基準法", "勞工保險條例", "就業服務法", "勞工職業災害保險及保護法"}
+OUT_OF_SCOPE_LAWS = {"勞動基準法", "勞工保險條例", "就業服務法", "勞工職業災害保險及保護法",          # 3-2 裁決 4
+                     "屋內線路裝置規則", "用戶用電設備裝置規則", "電業法", "勞動基準法施行細則", "就業保險法",
+                     "勞動檢查法", "吊籠作業通報自治條例"}                                              # CC-11
 
 ALIASES: dict[str, tuple[str, list[str]]] = dict(BUILTIN_ALIASES)
 ALIASES_PATH = Path(__file__).resolve().parents[2] / "data" / "interim" / "laws" / "aliases.json"
@@ -121,6 +134,8 @@ def _expand(lst: str | None) -> list[int | None]:
         return [None]
     return [int(x) for x in re.split(r"[、,.及]", lst) if x]
 
+_CONT_RE = re.compile(r"(?:、|及|,|與)第(?P<para>[\d、,.及]+)項(?:第(?P<kuan>[\d、,.及]+)款)?(?!之)(?=[^條]|$)")
+
 # 條號前緊接的「看起來像法規名、但不在別名表」的字串（含錯字：辨法、規定）
 _UNKNOWN_LAW_RE = re.compile(r"[\u4e00-\u9fff]{2,}(?:法|條例|規則|標準|辦法|辨法|細則|準則|規定|規程)$")
 
@@ -145,12 +160,20 @@ def parse_segment(seg: str, carry_law: str | None) -> tuple[list[CitationRef], s
         paras, kuans = _expand(m.group("para")), _expand(m.group("kuan"))
         if len(kuans) > 1 and ("." in (m.group("kuan") or "")):
             flags.append("COMPRESSED_LIST")
-        for p in paras:
-            for k in kuans:
-                refs.append(CitationRef(raw=m.group(0), law=law, article=int(m.group("art")),
-                                        article_sub=int(m.group("sub")) if m.group("sub") else None,
-                                        paragraph=p, subparagraph=k,
-                                        item=int(m.group("mu")) if m.group("mu") else None, flags=list(flags)))
+        groups = [(paras, kuans, int(m.group("mu")) if m.group("mu") else None, m.group(0))]
+        # 同條的後續項：「第1項第3款、第2項」「第1項第1、3款及第2項第1款」（沒有再寫「第N條」）
+        while True:
+            cm = _CONT_RE.match(seg, prev_end)
+            if not cm:
+                break
+            groups.append((_expand(cm.group("para")), _expand(cm.group("kuan")), None, m.group(0) + cm.group(0)))
+            prev_end = cm.end()
+        for ps, ks, mu, raw in groups:
+            for p in ps:
+                for k in ks:
+                    refs.append(CitationRef(raw=raw, law=law, article=int(m.group("art")),
+                                            article_sub=int(m.group("sub")) if m.group("sub") else None,
+                                            paragraph=p, subparagraph=k, item=mu, flags=list(flags)))
     return refs, carry_law
 
 def assign_role(ref: CitationRef, after_ji: bool) -> str:
@@ -191,6 +214,11 @@ def parse_citation_block(block: str) -> list[CitationRef]:
             if r.law == ENFORCEMENT_RULES and "AFTER_JI" not in r.flags:
                 r.role = next(iter(parent_roles))
                 r.flags.append("ROLE_FROM_JI_PARENT")
+    for r in out:
+        if (r.law == ENFORCEMENT_RULES and "ROLE_FROM_JI_PARENT" not in r.flags
+                and r.article in ENFORCEMENT_DEFAULT_ROLE and not r.article_sub):
+            r.role = ENFORCEMENT_DEFAULT_ROLE[r.article]
+            r.flags.append("ROLE_ENFORCEMENT_DEFAULT")
     return out
 
 def find_blocks(text: str) -> list[str]:

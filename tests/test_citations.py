@@ -69,7 +69,7 @@ def test_find_blocks_only_cause_and_measures():
 
 
 def test_unknown_law_name_does_not_inherit_previous_law():
-    refs = parse_citation_block("(職業安全衛生設施規則第21條及勞動檢查法第14條第1項)")
+    refs = parse_citation_block("(職業安全衛生設施規則第21條及職業安全衛生規則第14條第1項)")
     assert [(r.law, r.article) for r in refs] == [("職業安全衛生設施規則", 21), (None, 14)]
     assert "LAW_UNKNOWN_NAME" in refs[1].flags
     # 已知法規名之後的「及第N條」仍承接
@@ -116,3 +116,14 @@ def test_typo_aliases_from_law_classes():
         assert parse_citation_block("(職業安全衛生規則第5條)")[0].law is None     # 維持無法解析
     finally:
         use_aliases()
+
+
+@pytest.mark.parametrize("block, ids", [
+    ("(營造安全衛生設施標準第18條第1項第3款、第2項)", ["營造安全衛生設施標準/a18/p1/s3", "營造安全衛生設施標準/a18/p2"]),
+    ("(營造安全衛生設施標準第18條第1項第1、3款及第2項)",
+     ["營造安全衛生設施標準/a18/p1/s1", "營造安全衛生設施標準/a18/p1/s3", "營造安全衛生設施標準/a18/p2"]),
+    ("(職業安全衛生設施規則第224條第1項、第225條第2項)", ["職業安全衛生設施規則/a224/p1", "職業安全衛生設施規則/a225/p2"]),
+])
+def test_paragraph_continuation_after_item(block, ids):
+    """suspect20_dev 發現：款之後再接「、第2項」原本被丟掉。"""
+    assert [r.canonical_id() for r in parse_citation_block(block)] == ids
