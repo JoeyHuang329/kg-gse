@@ -239,6 +239,10 @@ STAGES_MVS = [
         ("四層標籤 cases_labeled", ["data/interim/cases/cases_labeled.jsonl"], 1, True, 50),
         ("表 1b 引用核對（V-02）", ["results/tables/t1b_citation_verify.md"], 1, True, 0),
         ("SUSPECT 20 筆人工判定", ["data/interim/citations/suspect20_v2.csv"], 1, False, 0),
+        ("去重人工檢視 dedup_review", ["data/interim/cases/dedup_review.csv"], 1, False, 0),
+        ("切分檔 train／val_tune／calib／test", ["data/processed/v*/train.jsonl", "data/processed/v*/val_tune.jsonl",
+                                                "data/processed/v*/calib.jsonl", "data/processed/v*/test.jsonl"], 4, True, 50),
+        ("test_t3_150／test_t3_60", ["data/processed/v*/test_t3_150.jsonl", "data/processed/v*/test_t3_60.jsonl"], 2, True, 10),
     ]),
     ("M4", "T1：召回＋盒子＋圖聚合消融＋CRC（12/9 白天）", [
         ("句向量快取", ["data/interim/emb/**/*.npy", "data/interim/**/*.npy"], 1, True, 0),

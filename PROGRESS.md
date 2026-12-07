@@ -3,7 +3,7 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅（R1/R2 產物沿用；check_progress --deep 2026-12-07）；下一個：M3
 - 資料版本：無（data/interim/{laws,appendix,versions,alignment,kg} 可重建）
-- 最後一次全綠測試：2026-12-08，380 passed, 2 skipped（CC-9～11 後）
+- 最後一次全綠測試：2026-12-08，394 passed, 1 skipped（P5 3-3 後）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
@@ -18,6 +18,8 @@
 
 ## 待使用者確認（MVS 下可延後，不擋 M3）
 - **CC-9 覆寫表待你看過**：`configs/article_effective_overrides.yaml`（173 筆，套用 144；subpart 26、conditional 3 只列出）。
+- **dedup_review.csv 待填「同一事故？」**（3 對，Jaccard 0.56–0.74；先不合併，但已放在同一切分單位）。
+- **切分是否 OK**：test＝2018 以後（29.6%）、val＝2017（20.02%，略超過 20% → VAL_FRAC_OUTSIDE_RANGE，取最接近的年份）。
 - **suspect20_v2.csv 待判定**（19 筆：新 SUSPECT 只剩 20 筆，扣掉 1 筆 dev 配對）。
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
@@ -46,6 +48,15 @@
 - （空）
 
 ## 工作階段紀錄（新的寫在最上面）
+### P5 3-3 2026-12-08｜去重、切分、洩漏測試
+- scripts/make_splits.py → data/processed/v1/{train,val_tune,calib,test,test_t3_150,test_t3_60}.jsonl、splits_v1.json；
+  data/interim/cases/{dup_groups.csv,dedup_review.csv,splits_report.json}。
+- 去重文字先去掉去識別化寫法（罹災者／○○、民國、標點與列舉）：原本 osha-106-003-64 × taichung-106-003-01 只有 0.63（落在檢視帶），處理後合併為 dg0939。
+- 結果：合併 26 組（跨來源 19 組；保留 osha 14、taichung 5）；檢視帶 3 對；收錄 1,249 案（不含 SPECIFIC＝0 的 135 案）。
+  train 629、val_tune 125、calib 125、test 370（2018 以後 29.6%；ge2019 122）；test_t3_150 中 ge2019 49、test_t3_60 中 30。
+  test 對 train 最大 5-gram Jaccard 0.41（p95 0.23）。test gold 931 條中 concept 在 train 出現過 877（94.2%）。
+- review50（資料卡用）：修正前正確率 44/50（88%）；6 列 N 在重跑後（*_rerun）都符合核對者的更正（未重新人工確認）。
+- tests/test_leakage.py（切分互斥、t3 子集與前綴、X_main 無條號、Jaccard、period、身分證、統計只用 train、姓名改讀 name_decisions）、tests/test_make_splits.py。
 ### P4 3-2 裁決二 2026-12-08｜CC-9 施行日、CC-10 逐項核對、CC-11 名稱
 - CC-9：覆寫表＋LawIndex.bind_ref（條／項層級施行日）；影響 500 個 MANAGEMENT 引用（管理辦法 428、教育訓練規則 47＋2、健康保護規則 a10 25 → UNRESOLVED_NO_VERSION），gold_specific 0。
 - CC-10：citation_verify.article_units／verify_units；suspect20 → suspect20_dev.csv，新抽 suspect20_v2.csv。
