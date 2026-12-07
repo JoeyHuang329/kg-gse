@@ -235,7 +235,10 @@ STAGES_MVS = [
         ("splits", ["data/processed/v*/splits*.json"], 1, True, 0),
         ("SHA256SUMS", ["data/processed/v*/SHA256SUMS*"], 1, True, 0),
         ("tests/test_leakage.py", ["tests/test_leakage.py"], 1, True, 0),
-        ("引用解析人工核對（50 筆）", ["data/interim/**/*review*.csv", "data/interim/**/*review*.md"], 1, False, 0),
+        ("引用解析人工核對（50 筆）", ["data/interim/citations/review50.csv"], 1, False, 0),
+        ("四層標籤 cases_labeled", ["data/interim/cases/cases_labeled.jsonl"], 1, True, 50),
+        ("表 1b 引用核對（V-02）", ["results/tables/t1b_citation_verify.md"], 1, True, 0),
+        ("SUSPECT 20 筆人工判定", ["data/interim/citations/suspect20.csv"], 1, False, 0),
     ]),
     ("M4", "T1：召回＋盒子＋圖聚合消融＋CRC（12/9 白天）", [
         ("句向量快取", ["data/interim/emb/**/*.npy", "data/interim/**/*.npy"], 1, True, 0),

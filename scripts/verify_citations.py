@@ -1,0 +1,120 @@
+"""引用核對：名稱一致 vs 內容一致（61 §1.5、62 §1、63 §1.5；V-02）。只算數，不改 gold_specific。
+
+用法：python scripts/verify_citations.py [--config configs/data.yaml]（先跑 build_labels.py）
+輸入：data/interim/cases/cases_labeled.jsonl、data/interim/laws/*.json
+輸出：
+  results/tables/t1b_citation_verify.md        依 source × period 的四類分布（只有數字）
+  data/interim/citations/verify_rows.jsonl     每個（改寫句, 引用條文）一列（含原文，不進 git）
+  data/interim/citations/suspect20.csv         SUSPECT 隨機 20 筆（seed）＋判定欄（確實不一致／其實一致／無法判斷）
+  cases_labeled.jsonl 回填 labels.gold_specific_consistent；label_stats.json 補 verify 摘要
+門檻：configs/data.yaml 的 verify.tau_ok、verify.margin（不調參，62：用預設值）。
+"""
+from __future__ import annotations
+import argparse, collections, csv, json, random, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from kggse.citation_verify import ArticleMatcher, STATUSES, summarize, verify_case, verify_thresholds  # noqa: E402
+from kggse.citations import parse_citation_block  # noqa: E402
+from kggse.labels import LawIndex, resolve_ref, role_undecided, CONSISTENT  # noqa: E402
+
+CASES = ROOT / "data" / "interim" / "cases"
+CIT = ROOT / "data" / "interim" / "citations"
+TABLES = ROOT / "results" / "tables"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default="configs/data.yaml")
+    args = ap.parse_args()
+    import yaml
+    cfg = yaml.safe_load((ROOT / args.config).read_text(encoding="utf-8"))
+    th = verify_thresholds(cfg)
+    seed = cfg.get("split_rule", {}).get("seed", 20261127)
+    interim = ROOT / cfg.get("interim", "data/interim")
+    idx = LawIndex.load(interim, ROOT / cfg.get("law_classes", "configs/law_classes.yaml"))
+    cases = [json.loads(l) for l in (CASES / "cases_labeled.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+
+    # 語料：gold 用到的法規的所有版本（SUSPECT_VERSION 需要其他版本）
+    laws = {a.split("@")[0] for c in cases for a in c["labels"]["gold_specific"]}
+    corpus, full = {}, {}
+    for f in sorted((interim / "laws").glob("*@*.json")):
+        d = json.loads(f.read_text(encoding="utf-8"))
+        if d["law"] in laws:
+            corpus[d["version_id"]] = {a["key"]: (a.get("text_flat") or a.get("text") or "")
+                                       for a in d["articles"] if not a.get("deleted")}
+    for vid, arts in corpus.items():
+        for k, t in arts.items():
+            full[f"{vid}/{k}"] = " ".join(t.split())
+    matcher = ArticleMatcher(corpus)
+    vids_by_law = collections.defaultdict(list)
+    for vid in corpus:
+        vids_by_law[vid.split("@")[0]].append(vid)
+
+    rows = []
+    for c in cases:
+        def gold_refs(block, c=c):
+            out = []
+            for r in parse_citation_block(block):
+                if r.role != "SPECIFIC":
+                    continue
+                art_id, why = resolve_ref(r, c["event_date"], idx)
+                if why or role_undecided(r, idx.law_class):
+                    continue
+                out.append((r, art_id))
+            return out
+        rows += verify_case(c, gold_refs, matcher,
+                            other_vids_of=lambda v: [x for x in vids_by_law[v.split("@")[0]] if x != v], thresholds=th)
+
+    CIT.mkdir(parents=True, exist_ok=True)
+    TABLES.mkdir(parents=True, exist_ok=True)
+    with (CIT / "verify_rows.jsonl").open("w", encoding="utf-8") as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    tot = collections.Counter(r["status"] for r in rows)
+    table = summarize(rows, by=("source", "period"))
+    md = ["# 表 1b 引用核對：名稱一致 vs 內容一致（全部 gold_specific 引用的改寫句配對）", "",
+          f"門檻：tau_ok={th['tau_ok']}、margin={th['margin']}（configs/data.yaml verify；未調參）。"
+          f"配對總數 {len(rows)}；四類加總 {sum(tot[s] for s in STATUSES)}。", "", table, "",
+          "註：SUSPECT_NUMBER＝同法另一條更像改寫句；SUSPECT_VERSION＝同條號在其他版本更像；UNVERIFIABLE＝句子太短或相似度過低。"
+          "人工判定（SUSPECT 20 筆）見資料卡。"]
+    (TABLES / "t1b_citation_verify.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+
+    # suspect20
+    sus = [r for r in rows if r["status"].startswith("SUSPECT")]
+    pick = random.Random(seed).sample(sus, min(20, len(sus)))
+    with (CIT / "suspect20.csv").open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["case_id", "source", "status", "sentence", "block", "cited_article", "cited_text", "score",
+                    "alt_article", "alt_text", "alt_score", "判定（確實不一致／其實一致／無法判斷）", "note"])
+        for r in pick:
+            w.writerow([r["case_id"], r["source"], r["status"], r["sentence"], r["block"], r["article_id"],
+                        full.get(r["article_id"], ""), r["score"], r["best_alt"], full.get(r["best_alt"] or "", ""),
+                        r["best_score"], "", ""])
+
+    # 回填 gold_specific_consistent（gold_specific 不改）
+    st = collections.defaultdict(lambda: collections.defaultdict(list))
+    for r in rows:
+        st[r["case_id"]][r["article_id"]].append(r["status"])
+    for c in cases:
+        c["labels"]["gold_specific_consistent"] = sorted(a for a in c["labels"]["gold_specific"]
+                                                         if CONSISTENT in st[c["case_id"]].get(a, []))
+    with (CASES / "cases_labeled.jsonl").open("w", encoding="utf-8") as f:
+        for c in cases:
+            f.write(json.dumps(c, ensure_ascii=False) + "\n")
+    sp = CASES / "label_stats.json"
+    stats = json.loads(sp.read_text(encoding="utf-8")) if sp.exists() else {}
+    n_gold = sum(len(c["labels"]["gold_specific"]) for c in cases)
+    covered = sum(len(st[c["case_id"]]) for c in cases)
+    stats["verify"] = {"pairs": len(rows), "status": {s: tot[s] for s in STATUSES},
+                       "thresholds": th, "gold_specific_with_pair": covered, "gold_specific": n_gold,
+                       "gold_specific_consistent": sum(len(c["labels"]["gold_specific_consistent"]) for c in cases)}
+    sp.write_text(json.dumps(stats, ensure_ascii=False, indent=1), encoding="utf-8")
+    print("\n".join(md))
+    print(json.dumps(stats["verify"], ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

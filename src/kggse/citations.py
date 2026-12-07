@@ -74,6 +74,8 @@ def normalize(text: str) -> str:
     t = re.sub(r"\s+", "", t)                        # 去除換行與空白（PDF 斷行常把「第\n1 項」拆開）
     t = re.sub(r"第([零〇一二兩三四五六七八九十百千]+)(條|項|款|目)", lambda m: f"第{cn2int(m.group(1))}{m.group(2)}", t)
     t = re.sub(r"條之([零〇一二兩三四五六七八九十]+)", lambda m: f"條之{cn2int(m.group(1))}", t)
+    # 「第11之1條」（之在條前，臺中市寫法）、「第17-1條」→ 統一成「第11條之1」（＝a11-1）
+    t = re.sub(r"第(\d+)(?:之|-)(\d+)條", r"第\1條之\2", t)
     return t
 
 @dataclass
@@ -103,17 +105,27 @@ def _expand(lst: str | None) -> list[int | None]:
         return [None]
     return [int(x) for x in re.split(r"[、,.及]", lst) if x]
 
+# 條號前緊接的「看起來像法規名、但不在別名表」的字串（含錯字：辨法、規定）
+_UNKNOWN_LAW_RE = re.compile(r"[\u4e00-\u9fff]{2,}(?:法|條例|規則|標準|辦法|辨法|細則|準則|規定|規程)$")
+
+
 def parse_segment(seg: str, carry_law: str | None) -> tuple[list[CitationRef], str | None]:
     refs = []
+    prev_end = 0
     for m in _REF_RE.finditer(seg):
         flags = []
         if m.group("law"):
             law, fl = ALIASES[m.group("law")]
             flags += fl
             carry_law = law
+        elif _UNKNOWN_LAW_RE.search(seg[prev_end:m.start()]) and not re.search(r"(?:同|該|前|上開|前開)(?:法|規則|標準|辦法)$", seg[prev_end:m.start()]):
+            # 「…及勞工保險條例第14條」：前面緊接一個不認得的法規名 → 不承接上一部法規（否則會誤標成上一部的條號）
+            law, carry_law = None, None
+            flags.append("LAW_UNKNOWN_NAME")
         else:
             law = carry_law
             flags.append("LAW_CARRIED" if law else "LAW_MISSING")
+        prev_end = m.end()
         paras, kuans = _expand(m.group("para")), _expand(m.group("kuan"))
         if len(kuans) > 1 and ("." in (m.group("kuan") or "")):
             flags.append("COMPRESSED_LIST")
@@ -159,3 +171,15 @@ def find_blocks(text: str) -> list[str]:
     """從報告全文找出含「條」的括號區塊（PDF 斷行先在 normalize 中處理）。"""
     t = normalize(text)
     return [m.group(0) for m in re.finditer(r"\([^()]*?第\d+條[^()]*?\)", t)]
+
+
+SECTIONS_FOR_CITATIONS = ("cause", "measures_raw")   # 61 §1.4：只從原因分析＋對策抽引用，不得用全文
+
+
+def find_blocks_in_sections(case: dict) -> list[tuple[str, str]]:
+    """案件（cases_raw 的一列）→ [(段落名, 括號引用區塊)]。只看原因分析與對策；發生經過等其他段落不抽。"""
+    out = []
+    for sec in SECTIONS_FOR_CITATIONS:
+        for b in find_blocks(case.get(sec) or ""):
+            out.append((sec, b))
+    return out

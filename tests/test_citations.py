@@ -36,3 +36,48 @@ def test_law_carry_over_and_chinese_numerals():
 def test_find_blocks_in_report_text():
     txt = "雇主應…實施。（職業安全衛生教育訓練規則第 17 條第 2 項暨職業安全衛生法第 32條第 1項）\n(十二)雇主應…"
     assert len(find_blocks(txt)) == 1
+
+
+# ---- 3-2：之在條前、連字號、只從原因＋對策抽引用 ----
+import pytest
+from kggse.citations import parse_citation_block, find_blocks_in_sections
+
+
+@pytest.mark.parametrize("blk", ["(營造安全衛生設施標準第11之1條暨職業安全衛生法第6條第1項)",
+                                 "(營造安全衛生設施標準第11條之1暨職業安全衛生法第6條第1項)",
+                                 "(營造安全衛生設施標準第11-1條暨職業安全衛生法第6條第1項)",
+                                 "(營造安全衛生設施標準第十一條之一暨職業安全衛生法第6條第1項)"])
+def test_article_sub_forms(blk):
+    r = parse_citation_block(blk)[0]
+    assert (r.law, r.article, r.article_sub) == ("營造安全衛生設施標準", 11, 1)
+    assert r.canonical_id() == "營造安全衛生設施標準/a11-1"
+
+
+def test_article_sub_before_tiao_with_paragraph():
+    r = parse_citation_block("(職業安全衛生教育訓練規則第17之1條第1項第5款)")[0]
+    assert (r.article, r.article_sub, r.paragraph, r.subparagraph) == (17, 1, 1, 5)
+
+
+def test_find_blocks_only_cause_and_measures():
+    case = {"narrative": "罹災者依(職業安全衛生設施規則第281條)規定作業",
+            "cause": "未設護欄(營造安全衛生設施標準第19條)",
+            "measures_raw": "應使用安全帶。(職業安全衛生設施規則第281條第1項暨職業安全衛生法第6條第1項)",
+            "fields": {"photos": "(職業安全衛生法第37條)"}}
+    got = find_blocks_in_sections(case)
+    assert [s for s, _ in got] == ["cause", "measures_raw"]
+    assert all("第37條" not in b for _, b in got) and "依(職業" not in "".join(b for _, b in got)
+
+
+def test_unknown_law_name_does_not_inherit_previous_law():
+    refs = parse_citation_block("(職業安全衛生設施規則第21條及勞工保險條例第14條第1項)")
+    assert [(r.law, r.article) for r in refs] == [("職業安全衛生設施規則", 21), (None, 14)]
+    assert "LAW_UNKNOWN_NAME" in refs[1].flags
+    # 已知法規名之後的「及第N條」仍承接
+    refs2 = parse_citation_block("(職業安全衛生設施規則第21條及第224條)")
+    assert [(r.law, r.article) for r in refs2] == [("職業安全衛生設施規則", 21), ("職業安全衛生設施規則", 224)]
+    assert "LAW_CARRIED" in refs2[1].flags
+
+
+def test_same_law_reference_still_carries():
+    refs = parse_citation_block("(職業安全衛生設施規則第21條及同規則第224條)")
+    assert [(r.law, r.article) for r in refs] == [("職業安全衛生設施規則", 21), ("職業安全衛生設施規則", 224)]

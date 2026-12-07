@@ -105,3 +105,63 @@ class ArticleMatcher:
         if s[top] >= tau and s[top] - second >= margin:
             return (*self.index[top], float(s[top]))
         return None
+
+
+# ---------------------------------------------------------------- 3-2（63 §1.5；V-02）
+STATUSES = ("CONSISTENT", "SUSPECT_NUMBER", "SUSPECT_VERSION", "UNVERIFIABLE")
+
+
+def verify_thresholds(cfg: dict | None = None, path: str | None = None) -> dict:
+    """門檻從 configs/data.yaml 的 verify 讀取（不寫死）：tau_ok、margin。"""
+    if cfg is None:
+        import yaml
+        from pathlib import Path
+        p = Path(path) if path else Path(__file__).resolve().parents[2] / "configs" / "data.yaml"
+        cfg = yaml.safe_load(p.read_text(encoding="utf-8"))
+    v = cfg.get("verify", {})
+    return {"tau_ok": float(v["tau_ok"]), "margin": float(v["margin"])}
+
+
+def verify_case(case: dict, gold_refs, matcher: "ArticleMatcher", other_vids_of=None, thresholds: dict | None = None) -> list[dict]:
+    """案件的對策 → (改寫句, 引用區塊) 配對；每個已解析的 SPECIFIC 引用一列。
+    gold_refs: callable(block) → [(ref, 條 ID「<vid>/a<條>」)]（只含已解析的 SPECIFIC）。
+    other_vids_of: callable(vid) → 同一法規的其他版本（SUSPECT_VERSION 用）。
+    回傳列：case_id、source、period、sentence、block、article_id、status、score、best_alt、best_score。"""
+    th = thresholds or verify_thresholds()
+    rows = []
+    for sent, block in pair_sentences_with_blocks(case.get("measures_raw") or ""):
+        if not block:
+            continue
+        for ref, art_id in gold_refs(block):
+            vid, key = art_id.rsplit("/", 1)
+            r = matcher.verify(sent, vid, key, other_vids=(other_vids_of(vid) if other_vids_of else ()), **th)
+            status = r.status if r.status in STATUSES else "UNVERIFIABLE"     # NOT_FOUND（不應發生）歸入無法核對
+            alt = f"{r.best_vid or vid}/{r.best_key}" if r.best_key else None
+            rows.append({"case_id": case.get("case_id"), "source": case.get("source"), "period": case.get("period"),
+                         "sentence": sent, "block": block, "article_id": art_id, "status": status,
+                         "score": round(r.s_cited, 4), "best_alt": alt, "best_score": round(r.s_best, 4),
+                         "notes": r.notes + ([r.status] if r.status not in STATUSES else [])})
+    return rows
+
+
+def summarize(rows: list[dict], by=("source", "period")) -> str:
+    """t1b 表（只有數字）：每組 n 與四類計數（比例）。最後一列為合計。四類加總＝n。"""
+    import collections
+    groups = collections.defaultdict(collections.Counter)
+    for r in rows:
+        groups[tuple(r.get(k) for k in by)][r["status"]] += 1
+    head = "| " + " | ".join(by) + " | n | " + " | ".join(STATUSES) + " |"
+    sep = "|" + "---|" * (len(by) + 1 + len(STATUSES))
+    lines = [head, sep]
+
+    def row(key, c):
+        n = sum(c.values())
+        cells = [f"{c[s]} ({c[s] / n:.1%})" if n else "0" for s in STATUSES]
+        return "| " + " | ".join(str(x) for x in key) + f" | {n} | " + " | ".join(cells) + " |"
+    for key in sorted(groups, key=lambda k: tuple(str(x) for x in k)):
+        lines.append(row(key, groups[key]))
+    tot = collections.Counter()
+    for c in groups.values():
+        tot.update(c)
+    lines.append(row(("合計",) + ("",) * (len(by) - 1), tot))
+    return "\n".join(lines)

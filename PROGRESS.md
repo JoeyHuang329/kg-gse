@@ -3,14 +3,13 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅（R1/R2 產物沿用；check_progress --deep 2026-12-07）；下一個：M3
 - 資料版本：無（data/interim/{laws,appendix,versions,alignment,kg} 可重建）
-- 最後一次全綠測試：2026-12-08，323 passed, 2 skipped（P3 3-1d 後）
+- 最後一次全綠測試：2026-12-08，348 passed, 2 skipped（P4 3-2 後）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-0. **P0 批次二之二**：citations（只從對策＋原因分析抽）、labels 四層＋concept_id、引用核對、去重（CC-3）、切分、check_progress M3 項目。3-1 已完成（cases_raw.jsonl 1,402 案）。
-   你的人工：`data/interim/cases/name_mask_sample20.csv`（自動遮蔽的 20 筆前後文抽查）；name_scan.csv 剩 2 筆（石採取，非人名）。
-   3-2 注意：臺中市有「第11之1條」寫法（之在條前），citations 需支援。
+0. **3-3**（64）：去重（CC-3）、切分、test_t3_150／60、洩漏測試、X_main。先等使用者裁決 B5 未涵蓋角色（見「待使用者確認」），裁決後重跑 build_labels → verify_citations。
+   你的人工：`data/interim/citations/review50.csv`（osha 35、taichung 15）、`data/interim/citations/suspect20.csv`、`data/interim/cases/name_mask_sample20.csv`。
 1. `/phase M3`：FORMAT_A 彙編 15 檔（osha/ 103–107 年，inventory 估約 1,287 案；事故日 ≥ 2014-07-03 後會再少一些）。
    注意：FORMAT_A 只到 107 年，時間切分的 test 會落在 106–107 年；108/109 為 FORMAT_B（各約 30 案）、pacs/ 10 檔 115 年單案（格式 UNKNOWN）。
 2. （選）臺中市單案報告補近年案件（docs/plans/60 §2.1）。
@@ -18,6 +17,13 @@
 4. （MVS 下非必要）spot_refers_to_20 等抽查勾選；M2 驗收「REFERS_TO 抽 10 條」可直接取 spot_refers_to_20 的前 10 條。
 
 ## 待使用者確認（MVS 下可延後，不擋 M3）
+- **B5 沒涵蓋的角色（3-2，硬規則 7；目前 ROLE_UNDECIDED，不進 gold，共 68 筆）**：清單 `data/interim/citations/role_undecided.csv`
+  - 職安法第 25 條（22 筆／16 案）、第 24 條（14／14）、第 16 條（6／6）、第 51 條（1／1）：SPECIFIC、MANAGEMENT 或其他？
+  - 職安法施行細則第 31 條（21）、第 38 條（2）、第 41 條（2）：角色？
+  - 程式常數（非 B5）：職安法第 23、32、34 條＝MANAGEMENT（第 34 條單獨引用 693 筆）。是否確認？
+- **法規名錯字別名（目前 UNRESOLVED）**：職業安全管理辦法 5、職業安全衛生管理辦法第辦法 4、職業安全衛教育訓練規則 2、營造業安全衛生設施標準 2、
+  職業安全衛生管理辨法 1、職業安全衛生設施規定 1、職業安全衛生設置規則 1、營造安全衛生設施通標準 1、固定式起重機安全構造標準 2、「暨職業(全)衛生法」4＋2＋1；
+  「職業安全衛生規則」5 不確定是哪一部。是否加入別名表？
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
 - 條文部分尚未生效（36 條中 17 條只有某項／款／附表列未生效）：目前整條標 NOT_YET_EFFECTIVE＋EFFECTIVE_PARTIAL_SCOPE；要不要細到項／附表列？
@@ -45,6 +51,13 @@
 - （空）
 
 ## 工作階段紀錄（新的寫在最上面）
+### P4 3-2 2026-12-08｜四層標籤、引用核對
+- citations：find_blocks_in_sections（只原因＋對策）；「第11之1條」「第17-1條」→ a11-1；不認得的法規名不再承接上一部法規（LAW_UNKNOWN_NAME；原本會把「勞工保險條例第14條」標成上一部的 a14）。
+- labels：LawIndex（registry＋條文鍵／刪除＋concepts）、resolve_ref、role_undecided（B5 沒涵蓋 → 不進 gold）、build_gold（四層＋concepts＋other_roles）。
+- citation_verify：verify_thresholds（data.yaml）、verify_case、summarize。scripts/build_labels.py、scripts/verify_citations.py。
+- 結果：1,410 案中 1,274 案有 SPECIFIC（osha 1,124／1,256；taichung ge2019 124／126、le2018 26／28）；gold_specific 2,925 條次、每案平均 2.30；
+  寫到項款的條 1,916（65.5%）、細粒度 ID 2,389；gold_basis 覆蓋 94.0%；concept 缺 0。表 1b：3,268 配對，CONSISTENT 92.9%、SUSPECT_NUMBER 2.2%、SUSPECT_VERSION 0.7%、UNVERIFIABLE 4.1%。
+- check_progress：M3 review50 樣式收窄；加入 cases_labeled、t1b、suspect20。
 ### P3 3-1d 2026-12-08｜人名遮蔽定案、commit 規則
 - CLAUDE.md「工作方式」：commit 前 pytest exit code 必須為 0，不得事後 amend 補救；回報附 pytest 最後一行。
 - 人名規則（CC-7）：(0) 角色詞＋2–4 字＋陳述動詞、姓名(下稱X員)；(a) 角色詞＋姓氏開頭 3 字＋[、及與和於在之等,。(]／稱；(a2) 目擊者／證人＋3 字不限結尾；
