@@ -11,7 +11,7 @@
 | | 項目 | 說明 |
 |---|---|---|
 | ✅ | Python ≥ 3.10 | 3.14.4 |
-| ✅ | kggse 模組（第四輪版本） | 27 個模組 |
+| ✅ | kggse 模組（第四輪版本） | 28 個模組 |
 | ✅ | stages/ 已實作的 CLI（建議） | align_versions、build_kg、build_registry、law_parse_report、parse_laws、spot_checks |
 | ➖ | pytest（加 --tests 才執行）（建議） | 略過 |
 | ✅ | .env 存在（金鑰）（建議） | 存在（內容不檢查） |
@@ -20,9 +20,9 @@
 
 | | 項目 | 說明 |
 |---|---|---|
-| ❌ | 工作目錄乾淨（無未 commit 變更）（建議） | 8 個變更（先 commit 或請 Claude /handoff） |
+| ❌ | 工作目錄乾淨（無未 commit 變更）（建議） | 33 個變更（先 commit 或請 Claude /handoff） |
 | ✅ | 沒有把 .env 或原始資料 commit 進 git | OK |
-| ➖ | 最後一次 commit（建議） | 2026-11-29 Update Index of Project Folder |
+| ➖ | 最後一次 commit（建議） | 2026-12-07 taichung cases added |
 | ✅ | docs/plans 沒有亂碼檔名（建議） | OK |
 | ✅ | docs/plans 有第四輪文件（建議） | OK |
 
@@ -36,7 +36,7 @@
 | ❌ | manifest_laws：來源網址（公開重現用）（建議） | 0/0 |
 | ❌ | manifest_laws：「# 沿革」缺版本檢查列（建議） | 0 部法規有沿革列 |
 | ✅ | 公開網 JSON（D-frame） | 9 個檔 |
-| ✅ | **勞檢報告 PDF（D-rep，主任務必要）** | reports/ 下 27 個 |
+| ✅ | **勞檢報告 PDF（D-rep，主任務必要）** | reports/ 下 195 個 |
 | ❌ | 處分紀錄（D-pen，T1-meta 必要）（建議） | 沒有（最低限度版不使用；完整版的 T1-meta 才需要） |
 
 ## 階段
@@ -91,12 +91,6 @@
 | ❌ | results/tables | 找不到：results/tables/*.md | results/tables/*.csv |
 | ❌ | results/figures（建議） | 找不到：results/figures/* |
 | ❌ | 結果草稿 | 找不到：results/draft_*.md |
-
-## 深度檢查（--deep）
-
-| | 項目 | 說明 |
-|---|---|---|
-| ✅ | 輸出中沒有身分證格式字串（52） | OK |
 
 ## 預算
 

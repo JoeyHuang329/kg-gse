@@ -1,5 +1,16 @@
 # 05 生成：骨幹、G1、項款子選擇、要件與事實、驗證器、外部 API（P9–P11）
 
+> ## MVS v2（2026-12-07；本區塊優先於下文，規格細節見 docs/plans/62 §5）
+> - **骨幹（§1）**：Qwen3-8B（bf16、Colab L4、`enable_thinking=False`），**不做試點**（V-13）。
+> - **證據卡（§2）**：條文全文（含項款編號）＋表格摘要；**沒有要件清單**；不顯示 q；2 個 train few-shot（固定 ID）。
+> - **G1（§3）**：只做 citation-only 第 1 階段；η ∈ {0.5, 1, 2}（val_tune 20 案）、q_end=0.5、PMI on。
+>   第 2 階段（項款）為**選做**（V-03）：`gen_select.select_children`，子節點 q 均勻（等於只用 PMI）。要件、事實、理由不做；
+>   唯一例外是 qual_3：3 個 test_t3_60 案件在 G1 之後生成 3–5 句理由，只供質性分析（V-04）。
+> - **§4 抽取、§5 驗證器**：不做。
+> - **Baselines（§6）**：只做 B8、B11、B12。B12＝`claude-sonnet-5-5`，提示同 B8，temperature 0，`CLAUDE_BUDGET_USD=5`，先跑 5 案 val 確認花費；test 跑 test_t3_60（時間允許才到 150）（V-08）。不做 B7、G3、B13、G2。
+> - **Colab（§7）**：前 60 案依序 G1 → B8 → B11，有餘裕再續跑 61–150；每 10 案寫檔，可續跑。T3 設定放 `configs/final_t3/`（CC-4）。
+
+
 ## 1. 骨幹模型（C1 重新評估：不因前期研究而選；前期實際用的是 Qwen2.5-7B）
 G1 需要逐 token log-prob → **只能用本地／Colab 的 HF 模型**（API 模型只能當自由生成 baseline）。
 P9 先做 1 小時以內的試點（pilot），在 val_tune 的 40 案、以「oracle 候選」（gold ∪ 召回前 10）跑 G1 citation-only：

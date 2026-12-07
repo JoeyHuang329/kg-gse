@@ -1,57 +1,65 @@
-# TASKS — 最低限度衝刺（MVS）：12/7 晚 → 12/10 完成實驗；12/11 寫報告並繳交
+# TASKS — 最低限度衝刺 v2（MVS）：12/7 晚 → 12/10 完成實驗；12/11 寫報告並繳交
 
-> 學生組成果報告期限 **2026-12-11**。完整設計見 docs/plans/15；本檔只列最低限度版要做的事。詳細理由與提示詞：docs/plans/60。
+> 學生組成果報告期限 **2026-12-11**。範圍與裁決：`DECISIONS.md` 的 V、CC 系列。
+> 每階段「為什麼、怎麼做」見 `docs/plans/61`；精確規格（標籤、切分、超參數、指標、表格、設定檔）見 `docs/plans/62`；程式修改清單見 `docs/plans/63`。
 > 進度以 `python scripts/check_progress.py`（或 `/progress`）為準。`/phase M1` … `/phase M7` 讀本檔對應段落。
-> **不做**：項／款子選擇、要件與事實約束、驗證器、T2、T1-meta 與處分紀錄、正式人工盲評、骨幹試點、RGAT（改為簡化圖聚合）、
-> 版本對齊的人工確認、2014 改名、附表抽表（只分類）、參數掃描（只試 2–3 組）、多種子。這些全部寫進「研究限制與未來規劃」。
+> **不做**（寫進「研究限制與未來規劃」）：要件與事實約束、驗證器、T2、T1-meta 與處分紀錄、X_hard、正式三人盲評（改 h3_40）、
+> 骨幹試點、bge-m3 對照、B3 重排序、B4、B7、G3、RGAT（改簡化關係聚合）、2014 改名、附表抽表（只分類）、大型參數掃描（每法 ≤3 組）、多種子。
+> **選做**（有時間才做）：G1 項款第 2 階段（V-03）、用詞展開消融（V-11）。
 
-## M1｜12/7 晚｜法規解析（law-parser，effort medium）
-- [ ] `pip install -e ".[dev]"`、`python -m pytest -q`（54）；`python scripts/inventory.py`
-- [ ] manifest_laws 自動填：用 `manifest_suggestions_laws.csv` 的 PDF 表頭日期當 amended_on、effective_from 留空（旗標 EFFECTIVE_DATE_ASSUMED）——**不做人工日期登錄**
-- [ ] `stages/parse_laws.py`：133 版本 → `data/interim/laws/*.json`；附表只做 `classify_appendix` 分類＋計數
-- 驗收：每版本條數合理；5 條人工對照（含 1 條表格、1 條公式）
+## M1 ✅｜法規解析
+- [x] 133 版本 → `data/interim/laws/*.json`；188 附表分類
+- [ ] （補）`scripts/count_compat_chars.py`：法規 JSON 的康熙部首／部首補充／相容表意字統計 → 產生 `RADICAL_SUPPLEMENT_FOLD` 候選（61 §1.1）
 
-## M2｜12/8 上午｜法規圖譜（law-parser）
-- [ ] VersionRegistry（自動日期）；`version_align` 自動產生 concept_id（不人工確認，score < 0.5 的配對不連）
-- [ ] 節點：版本、條、項款、附表（只有中繼資料）、用詞、數值門檻、公式（`law_kg`）；邊：HAS_PART、DELEGATED_BY、REFERS_TO、SAME_CONCEPT、CITES_APPENDIX、DEFINES/USES_TERM
-- [ ] `legal_nodes.jsonl`、`legal_edges.jsonl`、`text_with_context`（用詞展開）；`results/tables/kg_stats.md`（各類節點與邊的數量；附表類型分布；公式／表格條數）
-- 驗收：kg_stats 有數字；REFERS_TO 抽 10 條正確
+## M2 ✅｜法規圖譜
+- [x] VersionRegistry、concept_id、`legal_nodes/edges.jsonl`、`text_with_context`
+- [ ] 👤 REFERS_TO 抽 10 條人工勾選
+- [ ] （凍結後）`kg_stats` → `results/tables/t1_kg.md`；`export_fig2.py` → `results/figures/fig2_formula_appendix.{json,md}`（V-11）
 
-## M3｜12/8 下午–晚上｜案例、標籤、切分、凍結 v1（case-curator）
-- [ ] 報告切分（FORMAT_A；有條號者）；event_date ≥ 2014-07-03；去重
-- [ ] 引用 → SPECIFIC（只到「條」）＋角色（B5/B9 規則）；以事故日綁定版本，不存在者標 UNRESOLVED（不進評估）
-- [ ] 50 個引用區塊人工核對清單（`data/interim/citations/review50.csv`）
-- [ ] 時間切分（最新約 25% test、其前約 15% val＝val_tune＋calib、其餘 train）；X_main 遮條號
-- [ ] 最小洩漏測試（切分互斥、輸入無條號、統計只用 train）；`/freeze-data v1`（審查可略過，改由 check_progress --deep）
-- [ ] （有空再做）引用核對 `ContentLinker` 對報告改寫句：CONSISTENT／SUSPECT 分布 → `results/tables/citation_verify.md`
-- 驗收：check_progress M3 ✅、`--deep` 全過
+## M3｜12/8｜案例、標籤、核對、切分、凍結 v1（case-curator）
+- [ ] P0 程式修改批次一、二（docs/plans/63 §7）：textnorm、guard、common、.gitignore；cases、citations、labels、citation_verify、version_align
+- [ ] `parse_cases.py`：全文 NFKC＋部首折疊 → 格式偵測（含 FORMAT_A 變體）→ 切案 → event_date → source、period（CC-2）
+  - 驗收：UNKNOWN ≤ 3 並逐份列原因；👤 `sample10.csv` 對照 10 案
+- [ ] `build_labels.py`：只從原因分析＋對策的括號區塊解析；四層標籤（V-03）；UNRESOLVED 計數；`review50.csv`
+  - 驗收：👤 50 筆解析正確率 ≥ 95%
+- [ ] `verify_citations.py`（**必做**，V-02）：`results/tables/t1b_citation_verify.md`（來源 × 時期）；`suspect20.csv`
+  - 驗收：👤 SUSPECT 20 筆判定
+- [ ] `make_splits.py`：兩步去重（CC-3）＋`dedup_review.csv`（👤 看 0.5–0.8 的配對）；依 62 §2 切分；test_t3_150／test_t3_60
+- [ ] `sample_align_check.py`：👤 10 組版本對齊（V-07）；錯 ≥3 → `concept_min_score: 0.7`
+- [ ] `tests/test_leakage.py`（62 §2、63 §5 的條件）；`make_datacard.py`（61 §1.8，不含原文）
+- [ ] `/freeze-data v1`
+- 驗收：`check_progress` M3 ✅、`--deep` 全過
 
-## M4｜12/9 白天｜T1（geo-modeler）
-- [ ] 句向量（Qwen3-Embedding-0.6B；條文用 text_with_context）——寫成 CLI 由使用者在終端機跑
-- [ ] B0 頻率、B1 BM25、B2 稠密、RRF（K=50）；val Recall@{20,50}
-- [ ] 盒子適用度（主）、A1 點向量、A15 無圖聚合；圖聚合＝1 層關係平均聚合（HAS_PART、REFERS_TO、DELEGATED_BY、SAME_CONCEPT；簡化版 R-GCN，不用 PyG）
-- [ ] 每個模型 1 個種子、最多 3 組超參數（只看 val_tune）；Platt＋CRC（α=0.1，不可行 0.2）
-- [ ] candidates_{val_tune,calib}.jsonl；`configs/final/t1_*.yaml`
-- 驗收：val 表（Recall、example-F1、tail-F1、FNR、集合大小）
+## M4｜12/9 白天｜表示、召回、T1（geo-modeler）
+- [ ] P1 程式修改：graph_agg、geo（PointApplicability、母法依據共用編碼器）、metrics（tail_f1、比例型 bootstrap、Wilson、κ）
+- [ ] `embed.py`：條文（text_with_context；選做 text_plain）＋train／val 案件（**test 案件向量鎖定後才算**，CC-1）——使用者在終端機跑
+- [ ] `retrieve.py`：B0、B1、B2、concept 共現、RRF（K ∈ {30, 50}）；val_tune Recall@{20,50}（頭／尾／新條文）
+- [ ] 包含對統計 `data/interim/hier_pairs.jsonl`（V-01）
+- [ ] `train_t1.py`：BOX、A1、A15 各 ≤3 組（62 §4）；BOX-topk；`calibrate_crc.py`（α=0.1→0.2）
+- [ ] `configs/final/t1_*.yaml`（≥7 個）＋`configs/final/eval.yaml`（62 §7、§10；含時間規則）
+- 驗收：val 表（Recall、ex-F1、tail-F1、FNR、集合大小、包含對數與包含機率）
 
 ## M5｜12/9 晚上｜T3 val（gen-engineer，Colab L4）
-- [ ] Qwen3-8B（bf16，thinking 關閉）；證據卡（條文＋表格摘要）；G1 **citation-only**（PMI_DC＋η·log q，結束選項）
-- [ ] B11（η=0）、B8（同骨幹 RRF 前 10 條＋自由生成，輸出用 citations.py 解析）
-- [ ] val_tune 20 案：η ∈ {0.5, 1, 2} 選一；`configs/final/t3_*.yaml`
-- 驗收：val 表（H1、H2、引用 P/R/F1、每案秒數）
+- [ ] P1 程式修改：gen_select（select_children，選做用）、llm_client（B12）
+- [ ] `run_t3.py`：G1（η ∈ {0.5, 1, 2}，val_tune 20 案）、B11、B8；B12 先跑 5 案確認花費
+- [ ] `configs/final_t3/t3_{g1,b11,b8,b12,qual}.yaml`（CC-4）；（選）`t3_g1_fine.yaml`
+- 驗收：val 表（H1、H2、引用 P/R/F1、不在 gold 引用率、解析失敗、每案秒數、B12 花費）
 
 ## M6｜12/10 上午｜鎖定＋test
-- [ ] `/lock-final`（審查可由 check_progress --deep 取代；使用者親自回覆「鎖定」）
-- [ ] T1 test（本機，全部方法）；T3 test（Colab，test_t3＝60 案：G1、B11、B8）；（選）B12 Claude Sonnet 5.5 同 60 案（先 5 案確認花費）
-- 驗收：check_progress M6 ✅、`--deep` 全過
+- [ ] P2 程式修改：apply_time_rule、sample_h3、merge_h3
+- [ ] `/lock-final t1`（leakage-auditor 審查一次；👤 回覆「鎖定」）→ T1 test（本機）→ test 案件句向量 → T1 test 候選與 CRC 集合
+- [ ] `/lock-final t3` → T3 test（Colab）：前 60 案依序 G1 → B8 → B11；B12（API）；有餘裕續跑到 150
+- [ ] 12:00 `apply_time_rule.py` → `results/t3_sample_decision.json`（V-12）；qual_3（V-04）
+- [ ] `sample_h3.py` → `data/interim/human_eval/h3_40.csv`＋`key.csv`（不進 git）；👤 交給法律系同學（V-06）
+- 驗收：`check_progress` M6 ✅、`--deep` 全過
 
 ## M7｜12/10 下午–晚上｜評估、表格、草稿（evaluator＋report-writer）
-- [ ] 表 1 資料與圖譜；表 2 T1；表 3 T1 消融（點 vs 盒、有無圖聚合、CRC vs top-k）；表 4 T3；圖：架構圖、η 或集合大小圖、錯誤例
-- [ ] bootstrap 95% CI；三項主要比較（docs/plans/60 §1.3）成對 bootstrap＋Holm
-- [ ] H3 人工抽查：G1 與 B8 不在 gold 的引用各 20 筆（使用者或隊友）
-- [ ] （選）代表性：test 的災害類型分布 vs 公開網 107–115（weighting.tvd）
+- [ ] P2 程式修改：representativeness、make_tables
+- [ ] 表 1（圖譜＋資料）、1b（引用核對）、2（T1）、3（消融＋2×2）、4（T3）、5（h3_40）、6（代表性）；圖 2
+- [ ] 四項主要比較（62 §7）：成對 bootstrap＋Holm；比較 3 用比例型 bootstrap、越低越好
+- [ ] 同期來源比較（V-09）；錯誤案例 3 例（只寫摘要）
 - [ ] `git tag v1.0-results`；report-writer → `results/draft_results.md`、`results/draft_method.md`
-- 驗收：check_progress M7 ✅
+- 驗收：`check_progress` M7 ✅
 
 ## （參考）完整版 R1–R10
 

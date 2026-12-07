@@ -1,5 +1,17 @@
 # 04 召回、法規圖 RGAT、盒子適用度、校準、Conformal（P6–P8）
 
+> ## MVS v2（2026-12-07；本區塊優先於下文，規格細節見 docs/plans/62 §4）
+> - **編碼器（§1）**：只用 Qwen3-Embedding-0.6B，不比 bge-m3。test 案件向量在 `/lock-final t1` 之後才算（CC-1）。
+> - **召回（§2）**：RRF K ∈ {30, 50}；共現特徵以 concept 計數，再映射到事故日版本條文。
+> - **圖結構（§3）**：**不用 RGAT／PyG**。改 `kggse.graph_agg.RelMeanAgg`：1 層關係平均聚合，關係＝HAS_PART、REFERS_TO、DELEGATED_BY、SAME_CONCEPT（不含 CO_CITED、HAS_APPENDIX）；報告稱「簡化的 R-GCN 式關係聚合」（V-05）。不算 Dirichlet energy。
+> - **盒子（§4）**：只有條層級盒子，**不做子盒子**。包含對只有一種：train 中「SPECIFIC 條文 ⊑ 同案母法依據款」（共現 ≥2）；母法依據款節點與條文共用編碼器，不進候選（V-01）。λ1=0.1、λ2=0.01；負例＝召回非 gold＋同章兄弟，每正例 8 個。不用 silver。超參數每法 ≤3 組、1 種子。
+> - **A1**：`geo.PointApplicability`，同特徵、同聚合，用鄰近損失取代包含損失。**A15**：BOX 去掉聚合。
+> - **CRC（§5）**：主設定 α=0.1（不可行 → 0.2）；另報 BOX-topk 對照。α∈{0.05,0.1,0.2} 的曲線為選做。
+> - **Baselines（§6）**：只做 B0、B1、B2、RRF、A1、A15、BOX-topk；不做 B3、B4、A2、A3、A15b、X_hard、多種子。
+> - **輸出（§7）**：candidates 不需要 `children`（G1 項款第 2 階段若做，直接讀圖譜的子節點）。
+> - **§8**：T1-meta、款別 q 不做。
+
+
 ## 0. 標籤空間
 - 預測單位：SPECIFIC 角色的**條**（版本內條文 ID）。候選全集 U(x)＝事故日有效版本中、範圍內法規的全部條文，
   扣掉 MANAGEMENT 法規與職安法的 BASIS／MANAGEMENT／PENALTY 條文。

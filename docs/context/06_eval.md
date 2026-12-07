@@ -1,5 +1,21 @@
 # 06 評估：任務、指標、執行矩陣、test 只跑一次、統計（P11–P13）
 
+> ## MVS v2（2026-12-07；本區塊優先於下文，規格細節見 docs/plans/62 §6–§9）
+> - **鎖定（§1）**：分段鎖定（CC-4）。`/lock-final t1` 鎖 `configs/final/`（t1_*.yaml＋eval.yaml）；`/lock-final t3` 鎖 `configs/final_t3/`。順序：t1 → T1 test → t3 → T3 test，都在 M6。
+> - **任務（§2）**：只有 T1 與 T3。T1 細粒度（項款）只在 G1-fine 有做時報告。T2、H4、裸條號率、棄權率、人工盲評不做。
+> - **T3 樣本**：時間規則（V-12）——12/10 12:00 前 G1、B11、B8、B12 都完成 test_t3_150 才用 150，否則用 test_t3_60。
+> - **主要比較（§3），取代原四項**，Holm 校正：
+>   1. BOX vs val 上最佳的 baseline（B0／B1／B2／RRF，鎖定時寫死）— T1 example-F1
+>   2. BOX vs A15（無聚合）— T1 example-F1
+>   3. G1 vs B8 — T3「不在 gold 的引用率」（越低越好；比例型成對 bootstrap `paired_bootstrap_ratio`）
+>   4. BOX vs A1（點向量）— T1 tail-F1（train 頻率後 50%，含 0 次）
+> - **執行矩陣（§4）**：T1：B0、B1、B2、RRF、BOX、A1、A15、BOX-topk（＋選做 B2-plain）；T3：G1、B11、B8、B12、qual_3（＋選做 G1-fine）。各 1 種子。
+> - **分析**：所有指標做「source × period」2×2（V-09）；同期（104–107）來源比較只用 train＋val；敏感度＝gold_specific_consistent。
+> - **人工評估（§7），取代原設計**：h3_40（G1、B8 不在 gold 的引用各 20 筆，系統盲化）；三類判定（真的誤用／可辯護的合理引用／無法判斷）；評分者＝外部法律系學生（主）、隊友（若有，Cohen's κ）；Wilson 95% CI（V-06）。
+> - **代表性（§9）**：只做表 6（tvd、coverage_gaps），不加權主結果（V-10）。T1-meta、連結器評估不做。
+> - **錯誤分析（§8）**：3 個案例（只寫摘要），不做三段錯誤分解與 η 曲線。
+
+
 ## 1. 原則
 1. **test 只跑一次**：P11 結束時把所有最終設定寫進 `configs/final/*.yaml`，執行 `/lock-final` 產生
    `results/TEST_LOCK.json`（含每個 final config 的 SHA-256 與 git commit）。之後 hook 會擋住對 `configs/final/` 的修改；

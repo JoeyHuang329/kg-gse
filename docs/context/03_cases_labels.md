@@ -1,5 +1,20 @@
 # 03 案件、引用、標籤、核對、切分、洩漏（P3–P5）
 
+> ## MVS v2（2026-12-07；本區塊優先於下文，規格細節見 docs/plans/62 §1–§3）
+> - **來源**：只用 FORMAT_A（職安署彙編＋臺中市單案）；不用 D-frame／D-pen、FORMAT_B／C、silver、X_meta、X_hard。
+> - **正規化**：報告全文先 `textnorm.norm_text`（NFKC＋部首補充折疊）再偵測格式；法規端在讀取時正規化。FORMAT_A 加入「一、行業種類」「五、災害發生經過」等變體。
+> - **每案欄位**：另加 `source`（osha／taichung）、`period`（依事故日：< 2019-01-01 → le2018，否則 ge2019；CC-2）、`deaths`。
+> - **納入**：event_date ≥ 2014-07-03，且至少一個 SPECIFIC 可在事故日版本解析；無條號者排除。
+> - **去重（§1）**：維持兩步規則；另把同區塊 Jaccard 0.5–0.8 的配對寫進 `dedup_review.csv` 給使用者看，不自動合併（CC-3）。
+> - **引用（§2）**：只從原因分析與對策的括號區塊解析（不得用全文）；角色規則不變。
+> - **標籤（§3）**：四層 `gold_specific`（條，主評估）、`gold_specific_fine`（條＋項款）、`gold_basis`（母法依據款，供 V-01 包含對）、`gold_specific_consistent`（敏感度）；舊名 → UNRESOLVED（V-03）。
+> - **核對（§4）**：M3 必做（V-02）。門檻用 data.yaml 預設值、不調參；SUSPECT 抽 **20** 筆（非 50）給使用者判定，結果只用於估計比例與核對器精確度，**不產生 corrections.csv、不改 gold**。
+> - **輸入（§5）**：只有 X_main。
+> - **切分（§6）**：規則不變；`test_t3_150` 依（period × 災害類型）分層，固定順序；`test_t3_60`＝前 60，ge2019 至少 30（data.yaml `split_rule.test_t3`）。
+> - **洩漏（§7）**：刪去 X_hard、silver、共現邊以外的項目照做；另加 test_t3_60 ⊂ test_t3_150 ⊂ test、period 與 event_date 一致、衍生資料無身分證格式字串。
+> - **資料卡（§8）**：另加 來源 × 時期 × 切分案件數、項款比例、引用核對分布與 SUSPECT 判定、版本對齊抽查 10 組、dedup_review 處理結果（docs/plans/61 §1.8）。
+
+
 > **第四輪（優先）**：資料分三層（`docs/plans/15` §3）——D-frame 公開網（母體、連結鍵、X_meta；`kggse.pacs`）、
 > D-pen 處分紀錄（違反法規法條＝母法款別精確標籤；違反法規內容 → `kggse.linking.ContentLinker` 推具體條文）、
 > D-rep 勞檢報告（主任務 gold）。連結：`kggse.join.join_frame_penalties`（名稱 NFKC＋後綴正規化、處分日 ≥ 事故日、縣市、地點）。

@@ -4,13 +4,25 @@ raw_docs: data/raw/os_docs
 interim: data/interim
 processed: data/processed
 version: v1
-dedup: {jaccard_5gram: 0.8}
+dedup:                 # CC-3：兩步去重
+  block_keys: [event_date, accident_type, deaths]
+  jaccard_5gram: 0.8
+  review_band: [0.5, 0.8]   # 同區塊、Jaccard 在此區間 → dedup_review.csv，不自動合併
+normalize: {nfkc: true, radical_supplement_fold: data/interim/compat_chars.json}   # 61 §1.1；fold 表由 count_compat_chars.py 產生、人工確認
+period: {boundary: "2019-01-01", labels: [le2018, ge2019]}   # CC-2：依事故日；source 另外記錄
+inclusion: {min_resolved_specific: 1}                        # 至少一個 SPECIFIC 可在事故日版本解析
+labels: [gold_specific, gold_specific_fine, gold_basis, gold_specific_consistent]   # V-03
+concept_min_score: 0.5   # V-07：版本對齊抽查錯 ≥3 組 → 0.7（鎖定前一次）
 split_rule:            # docs/context/03 §6（事前固定）
   test_frac: [0.25, 0.30]
   val_frac: [0.15, 0.20]
   boundary: year       # 界線取在年份上
   seed: 20261127
-  test_t3_n: 150
+  test_t3:              # V-12、62 §2
+    n: 150
+    first_n: 60
+    strata: [period, accident_type]
+    min_ge2019_in_first: 30   # test 中 ge2019 不足 30 時全取
 verify: {tau_ok: 0.30, margin: 0.12, silver_tau: 0.45, silver_margin: 0.10}
 mask_token: "〔條號〕"
 event_window: {start: "2014-07-03"}   # 職安法施行日；之前的事故不納入（第四輪）
