@@ -301,3 +301,123 @@ def test_header_title_single_pdf_and_docno_variant():
     assert header_title(t, t.find("一、")) == "承攬○○公司加工品運輸之自營作業者廖○○發生墜落災害致死重大災害"
     t2 = "從事吊掛作業發生被撞災害\n(核備文號):(104)0009087\n" + _case("").split("\n", 1)[1]
     assert _split(t2, "x.pdf")[0].title == "從事吊掛作業發生被撞災害"
+
+
+# ---------------- P3 3-1c：省略編號的段落標題、人名遮蔽、對策混入原因、代碼 ----------------
+from kggse.cases import mask_names, scan_names, cause_contains_measures, _code, _name
+
+
+def _tc(head7="七、災害防止對策", head8="八、現場示意圖或照片", head2="二、災害類型", head3="三、媒介物", head1="一、行業分類"):
+    return (f"從事設備安裝作業發生跌倒致死重大職業災害\n(113)1130001234\n{head1}:機電(4390)\n{head2}:墜落、滾落(1)\n"
+            f"{head3}:屋頂(415)\n四、罹災情形:死亡1人\n五、發生經過:\n113年8月8日罹災者跌倒。\n"
+            f"六、原因分析:\n(一)直接原因:跌倒。\n{head7}:\n(一)雇主對於工作場所應保持安全。(職業安全衛生設施規則第21條暨職業安全衛生法第6條第1項)\n"
+            f"{head8}:\n略\n")
+
+
+@pytest.mark.parametrize("head7", ["災害防止對策", "七、災害防止對策", "七、 災害防止對策", "防災對策", "  災害防止對策"])
+def test_countermeasures_heading_without_number(head7):
+    c = _split(_tc(head7=head7, head8="七、現場示意圖或照片"), "x.pdf")[0]
+    assert "countermeasures" in c.fields and "職業安全衛生設施規則第21條" in c.fields["countermeasures"]
+    assert "第21條" not in c.fields["causes"] and "MISSING_COUNTERMEASURES" not in c.flags
+    assert c.fields["photos"] == "略"
+
+
+@pytest.mark.parametrize("head", [("head1", "一、 行業分類"), ("head1", "行業分類"), ("head2", "災害類型"),
+                                  ("head2", "二、災害類型(分類號碼)"), ("head2", "二、災害類型（分類號碼）"),
+                                  ("head3", "三、災害媒介物(分類號碼)"), ("head3", "媒介物"), ("head8", "現場示意圖或照片")])
+def test_other_headings_without_number_or_with_note(head):
+    c = _split(_tc(**{head[0]: head[1]}), "x.pdf")[0]
+    assert c.accident_type == "墜落、滾落" and c.accident_code == 1 and c.agent == "屋頂" and c.agent_code == 415
+    assert c.codes["industry"] == "4390" and "countermeasures" in c.fields and c.fields["photos"] == "略"
+
+
+def test_bare_heading_needs_line_start_and_colon():
+    t = _tc().replace("(一)直接原因:跌倒。", "(一)直接原因:未依災害防止對策辦理,原因分析如下。")
+    c = _split(t, "x.pdf")[0]
+    assert "災害防止對策辦理" in c.fields["causes"] and c.fields["countermeasures"].startswith("(一)雇主對於")
+
+
+def test_unnumbered_case_start_in_compilation():
+    t = _tc() + "物體飛落4\n從事吊掛作業發生物體飛落致死災害\n行業分類:其他專門營造業(4390)\n災害類型:物體飛落(04)\n" \
+        "媒介物:吊籠(222)\n罹災情形:死亡1人\n發生經過:\n104年3月1日罹災者被擊中。\n原因分析:未管制。\n災害防止對策:\n應管制。(營造安全衛生設施標準第8條)\n"
+    out, _ = clean_pages([t], ["物體飛落", "墜落、滾落"])
+    cs = _split("\n".join(out), "x.pdf")
+    assert len(cs) == 2 and cs[1].title == "從事吊掛作業發生物體飛落致死災害" and cs[1].accident_code == 4
+    assert cs[1].type_tab == {"name": "物體飛落", "num": 4}
+    assert "從事吊掛作業" not in cs[0].fields["photos"]
+
+
+@pytest.mark.parametrize("s, code, name", [("墜落、滾落(1)", "1", "墜落、滾落"), ("墜落(01)", "01", "墜落"),
+                                           ("屋頂(415,採光浪板)", "415", "屋頂"), ("物體飛落4.", "4", "物體飛落"),
+                                           ("墜落", None, "墜落"), ("其他專門營造業(4390)", "4390", "其他專門營造業")])
+def test_code_and_name(s, code, name):
+    assert _code(s) == code and _name(s) == name
+
+
+@pytest.mark.parametrize("t, out, names", [
+    ("依據目擊者林泳龍稱述:「罹災者", "依據目擊者○○○稱述:「罹災者", ["林泳龍"]),
+    ("據工地負責人陳大文稱", "據工地負責人○○○稱", ["陳大文"]),
+    ("勞工王小明(下稱王員)從事", "勞工○○○(下稱王員)從事", ["王小明"]),
+    ("證人張三表示", "證人○○○表示", ["張三"]),
+    ("據現場勞工稱", "據現場勞工稱", []), ("依據雇主表示", "依據雇主表示", []), ("據甲君稱", "據甲君稱", []),
+    ("據廠長林○○稱", "據廠長林○○稱", []), ("目擊者李O O稱", "目擊者李O O稱", []), ("據警方表示", "據警方表示", []),
+])
+def test_mask_names(t, out, names):
+    assert mask_names(t) == (out, names)
+
+
+def test_scan_names_context_and_action():
+    rows = scan_names("前文很長很長很長。依據目擊者林泳龍稱述:「罹災者當時在屋頂上作業」。據現場勞工稱")
+    assert [r["action"] for r in rows] == ["MASKED", "SKIP_STOPWORD"] and all(len(r["ctx"]) <= 40 for r in rows)
+
+
+def test_cause_contains_measures():
+    cause = ("(一)直接原因:墜落。(二)雇主對於高度二公尺以上之處所應設護欄。(職業安全衛生設施規則第224條)"
+             "(三)雇主應使勞工使用安全帶。(職業安全衛生設施規則第281條暨職業安全衛生法第6條第1項)")
+    assert cause_contains_measures(cause)
+    assert not cause_contains_measures("(一)直接原因:墜落。(二)間接原因:未設護欄。(三)基本原因:未訂定工作守則。")
+    assert not cause_contains_measures("雇主應設護欄。(職業安全衛生設施規則第224條)")   # 各只有 1 → 不標
+
+
+@pytest.mark.parametrize("t, names", [
+    ("罹災者妹妹稱:「", []), ("羅罹災者就跟我說他會修理", []), ("據屋主表示", []), ("據罹災者配偶稱", []),
+    ("罹災者鞋子說明", []), ("罹災者墜落照片說明", []), ("勞工何逸晨稱,當時", ["何逸晨"]),
+    ("邱鴻明(下稱邱員)與所僱勞工江文杰(下稱江員)至", ["邱鴻明", "江文杰"]), ("林大明(下稱王員)", []),
+    ("據勞工歐陽小華表示", ["歐陽小華"]),
+])
+def test_mask_names_false_positives_and_alias(t, names):
+    assert mask_names(t)[1] == names
+
+
+def test_misnumbered_industry_heading_starts_new_case():
+    t = _tc() + "勞工從事車棚屋頂拆除作業時發生墜落致死災害\n核備文號:(104)1043849\n" + \
+        _tc(head1="五、行業種類").split("\n", 2)[2]
+    cs = _split(t, "x.pdf")
+    assert len(cs) == 2 and cs[1].title == "勞工從事車棚屋頂拆除作業時發生墜落致死災害"
+    assert "核備文號" not in cs[0].fields["photos"]
+
+
+@pytest.mark.parametrize("kw", [dict(head1="一、行業行類"), dict(head2="三、災害類型"), dict(head2="二、職災類型"),
+                                dict(head3="九、媒介物"), dict(head7="七、災害災害防止對策"), dict(head7="七、災敗防止對策"),
+                                dict(head7="七、防止對筞"), dict(head7="七、防治對策"), dict(head7="八、 災害防止對策"),
+                                dict(head7="七、依勞工法令應辦理事項"), dict(head8="八、災害示意圖"), dict(head8="八、現場示意或照片"),
+                                dict(head8="九、現場示意圖或照片")])
+def test_heading_variants_from_data(kw):
+    c = _split(_tc(**kw), "x.pdf")[0]
+    assert c.accident_code == 1 and c.agent_code == 415 and c.codes["industry"] == "4390"
+    assert c.fields["countermeasures"].startswith("(一)雇主對於") and c.fields["photos"] == "略"
+    assert "第21條" not in c.fields["causes"]
+
+
+def test_casualty_variant():
+    c = _split(_tc().replace("四、罹災情形", "四、罹災情況"), "x.pdf")[0]
+    assert c.deaths == 1
+
+
+def test_mask_known_names_and_suspect_scan():
+    from kggse.cases import mask_known_names
+    t = "由員工江玉枝及何逸晨於B4碼頭上方作業。據勞工何逸晨稱,當時"
+    _, found = mask_names(t)
+    assert found == ["何逸晨"] and "何逸晨" not in mask_known_names(t, found)
+    acts = {r["name"]: r["action"] for r in scan_names(t)}
+    assert acts["何逸晨"] == "MASKED" and acts.get("江玉枝") == "SUSPECT_NOT_MASKED"

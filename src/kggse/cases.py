@@ -18,18 +18,11 @@ from dataclasses import dataclass, field
 from .textnorm import norm_text
 
 FORMATS = {
-    "A": {   # 段落標題變體（行業分類／種類／別、災害發生經過…）；序號後容許「、」「.」「,」與空白（NFKC 後）
-        "start": r"一\s*[、.,，]\s*行\s*業\s*(?:行\s*業\s*)*(?:分\s*類|種\s*類|別)",   # 「行業」重複：文字層疊字
-        "sections": [
-            ("industry", r"一\s*[、.,，]\s*行\s*業\s*(?:行\s*業\s*)*(?:分\s*類|種\s*類|別)"),
-            ("accident_type", r"二\s*[、.,，]\s*災\s*害\s*(?:類\s*型|類\s*別|種\s*類)"),
-            ("medium", r"三\s*[、.,，]\s*媒\s*介\s*物"),
-            ("casualty", r"四\s*[、.,，]\s*罹\s*災\s*情\s*形"),
-            ("narrative", r"五\s*[、.,，]\s*(?:災\s*害|事\s*故)?\s*(?:發\s*生)?\s*經\s*過"),
-            ("causes", r"六\s*[、.,，]\s*(?:災\s*害|事\s*故)?\s*原\s*因\s*(?:分\s*析)?"),
-            ("countermeasures", r"七\s*[、.,，]\s*(?:災\s*害)?\s*(?:防\s*止|防\s*災|預\s*防)\s*對\s*策"),
-            ("photos", r"[七八]\s*[、.,，]\s*(?:現\s*場)?\s*(?:示\s*意\s*圖|照\s*片|相\s*片)"),   # 缺對策段時照片是「七、」
-        ],
+    # 段落標題：編號（一、…八、）可省略；省略時必須在行首且後接冒號（避免本文中的同名字樣被當成段落）。
+    # 序號後容許「、」「.」「,」與空白；標題後容許「（分類號碼）」之類的括號註記（臺中市寫法）。
+    "A": {
+        "start": None,      # 由 _a_heading("industry") 填入
+        "sections": [],
     },
     "C": {   # 職安署「職災案例宣導／重大職業災害案例分享」單案格式：一、災害發生經過 二、肇災原因 三、防災對策（多半無條號）
         "start": r"一、\s*災害發生經過",
@@ -46,6 +39,30 @@ FORMATS = {
     },
 }
 _XT = r"(?:[(（]\s*下\s*同\s*[)）])?"   # 「(下同)」可出現在年或月之後
+_N = "[一二三四五六七八九十]"   # 原文常誤編號（「三、災害類型」「八、災害防止對策」「九、媒介物」）→ 編號一律不限
+_A_NAMES = [   # (欄位, 編號, 標題本體)；變體取自 104–115 年 PDF 實際出現的寫法（含錯字）
+    ("industry", _N, r"行\s*業\s*(?:行\s*業\s*)*(?:分\s*類|種\s*類|行\s*類|別)"),     # 「行業行業…」疊字、「行業行類」
+    ("accident_type", _N, r"(?:災\s*害|職\s*災)\s*(?:類\s*型|類\s*別|種\s*類)"),
+    ("medium", _N, r"(?:災\s*害\s*)?媒\s*介\s*物"),
+    ("casualty", _N, r"罹\s*災\s*情\s*[形況]"),
+    ("narrative", _N, r"(?:災\s*害|事\s*故)?\s*(?:發\s*生)?\s*經\s*過"),
+    ("causes", _N, r"(?:災\s*害|事\s*故)?\s*原\s*因\s*(?:分\s*析)?"),
+    ("countermeasures", _N, r"(?:(?:災\s*[害敗]\s*)*(?:防\s*止|防\s*災|預\s*防|防\s*治)\s*對\s*[策筞]"
+                            r"|依\s*\S{0,6}?法\s*令\s*應\s*辦\s*理\s*事\s*項)"),
+    ("photos", _N, r"(?:現\s*場|災\s*害)?\s*(?:示\s*意(?:\s*圖)?(?:\s*[或及、]\s*(?:照\s*片|相\s*片))?|照\s*片|相\s*片)"),
+]
+_NOTE = r"(?:\s*[(（][^()（）\n]{1,8}[)）])?"   # 「（分類號碼）」
+
+
+def _a_heading(num: str, body: str) -> str:
+    numbered = rf"{num}\s*[、.,，]\s*{body}{_NOTE}"
+    bare = rf"(?<![^\n])[ \t]*{body}{_NOTE}(?=[ \t]*[:：])"     # 省略編號：行首＋冒號
+    return rf"(?:{numbered}|{bare})"
+
+
+FORMATS["A"]["sections"] = [(k, _a_heading(n, b)) for k, n, b in _A_NAMES]
+FORMATS["A"]["start"] = FORMATS["A"]["sections"][0][1]
+
 ROC_IN_TEXT = re.compile(r"(?:民國)?\s*(\d{2,3})\s*年\s*" + _XT + r"\s*(\d{1,2})\s*月\s*" + _XT +
                          r"\s*(\d{1,2})\s*(?:日|(?=\s*[,，]))")   # 漏「日」但後接逗號：「105年7月20,高雄市」
 # 「延至 3月14日死亡」「送醫後於…」「嗣於…」：日期前的這些字樣表示是後續（死亡）日期，不是事故日
@@ -199,6 +216,8 @@ class Case:
     accident_type: str | None = None   # 災害類型名稱（不含代碼）
     agent: str | None = None           # 媒介物名稱（不含代碼）
     type_tab: dict | None = None       # 側欄災害類型標籤 {"name","num"}（可與 accident_type／codes 交叉檢查）
+    accident_code: int | None = None   # 災害類型代碼（整數：「(1)」與「(01)」同類）
+    agent_code: int | None = None      # 媒介物代碼（整數）
 
 
 _SKIP_TITLE = re.compile(r"\d{1,3}|照片說明|.*頁|[\d()（）\s\-－]+|第\s*\d+\s*頁.*|[(（]?核備文號.*|⟦TAB:[^⟧]*⟧")
@@ -263,14 +282,19 @@ def first_event_date(narrative: str) -> str | None:
 
 
 def _code(s: str) -> str | None:
-    m = re.search(r"[（(]\s*(\d+)\s*[)）]", s or "")
+    """欄位中的分類代碼：「(4390)」「(01)」「(415,採光浪板)」；沒有括號時取名稱後緊接的 1–3 位數（「物體飛落4.」）。"""
+    t = s or ""
+    m = (re.search(r"[（(]\s*(\d+)\s*(?:[,，、][^()（）]*)?[)）]\s*[。.]?\s*$", t)
+         or re.search(r"[（(]\s*(\d+)\s*(?:[,，、][^()（）]*)?[)）]", t)
+         or re.search(r"^[^\d()（）]{1,20}?(\d{1,3})\s*[。.]?\s*$", t))
     return m.group(1) if m else None
 
 
 def _name(s: str) -> str | None:
     if not s:
         return None
-    t = re.sub(r"[（(]\s*\d+\s*[)）]", "", s).strip("：: 。；;")
+    t = re.sub(r"[（(]\s*\d+\s*(?:[,，、][^()（）]*)?[)）]", "", s)
+    t = re.sub(r"(?<=[^\d])\d{1,3}\s*[。.]?\s*$", "", t).strip("：: 。；;.")
     return t or None
 
 
@@ -295,7 +319,7 @@ def split_cases(text: str, source: str, fmt: str | None = None, publisher: str |
         return []
     spec = FORMATS[fmt]
     starts = [m.start() for m in re.finditer(spec["start"], text)]
-    sec_re = re.compile("(" + "|".join(p for _, p in spec["sections"]) + ")")
+    sec_re = re.compile("|".join(f"(?P<{k}>{p})" for k, p in spec["sections"]))
     # 側欄標籤：案名區（起點前 200 字內）優先，否則案件本文中的第一個
     marks = [(m.start(), {"name": m.group(1), "num": int(m.group(2))}) for m in TAB_MARK_RE.finditer(text)]
     out = []
@@ -308,19 +332,23 @@ def split_cases(text: str, source: str, fmt: str | None = None, publisher: str |
         inside = [v for p, v in marks if s <= p < end]
         type_tab = pre[-1] if pre else (inside[0] if inside else None)
         chunk = TAB_MARK_RE.sub("", text[s:cut])
-        parts = sec_re.split(chunk)
-        f = {}
-        for j in range(1, len(parts) - 1, 2):
-            head, body = parts[j], parts[j + 1]
-            key = next(k for k, p in spec["sections"] if re.fullmatch(p, head))
-            if key in f:          # 同一段標題第二次出現（例：對策條列中的「五、」不會符合；保險起見保留第一次）
+        ms = list(sec_re.finditer(chunk))
+        f, cur = {}, None
+        for j, mm in enumerate(ms):
+            key, head = mm.lastgroup, mm.group(0)
+            body = chunk[mm.end(): ms[j + 1].start() if j + 1 < len(ms) else len(chunk)]
+            if key in f:          # 同一段標題再次出現（例：照片段中的「照片:」）→ 視為本文，接回目前段落
+                f[cur] += re.sub(r"\s+", "", TAB_MARK_RE.sub("", head + body))
                 continue
             f[key] = re.sub(r"\s+", "", TAB_MARK_RE.sub("", body).lstrip("：: "))
+            cur = key
         codes = {k: _code(f.get(k, "")) for k in ("industry", "accident_type", "medium")}
         ev = first_event_date(f.get("narrative", ""))
         c = Case(source=source, idx=i, fmt=fmt, title=_title_before(text, s), fields=f, codes=codes,
                  event_date=ev, publisher=publisher, period=period_of(ev), deaths=parse_deaths(f.get("casualty", "")),
-                 accident_type=_name(f.get("accident_type", "")), agent=_name(f.get("medium", "")), type_tab=type_tab)
+                 accident_type=_name(f.get("accident_type", "")), agent=_name(f.get("medium", "")), type_tab=type_tab,
+                 accident_code=int(codes["accident_type"]) if codes["accident_type"] else None,
+                 agent_code=int(codes["medium"]) if codes["medium"] else None)
         cands = event_date_candidates(f.get("narrative", ""))
         if ev is None:
             c.flags.append("NO_EVENT_DATE")
@@ -335,3 +363,90 @@ def split_cases(text: str, source: str, fmt: str | None = None, publisher: str |
             c.flags.append("NO_EXPLICIT_CITATIONS")
         out.append(c)
     return out
+
+
+# ---------------- 人名遮蔽（3-1c）----------------
+# 「目擊者林泳龍稱述」→「目擊者○○○稱述」。只在「角色詞＋2–4 個中文字（不含遮蔽符號）＋陳述動詞」時遮蔽；
+# 中間字串含角色／職稱／代稱時不視為人名（例：「據現場勞工稱」「依據雇主表示」「據甲君稱」）。
+NAME_PRE = r"目擊者|證人|依據|據|勞工|罹災者|雇主|負責人|員工"
+NAME_POST = r"稱述|稱|表示|說|指出|[(（]\s*下稱"
+NAME_RE = re.compile(rf"(?P<pre>{NAME_PRE})(?P<name>[\u4e00-\u9fff]{{2,4}}?)(?P<post>{NAME_POST})")
+# 「邱鴻明(下稱邱員)」：前面沒有角色詞，但括號內代稱的姓與前面 2–3 字的第一字相同
+ALIAS_RE = re.compile(r"(?P<pre>)(?P<name>[\u4e00-\u9fff]{2,3})(?P<post>[(（]\s*下稱\s*(?P<s>[\u4e00-\u9fff])[員君])")
+# 常見姓氏（含複姓）：人名的第一個字必須是姓，以排除「妹妹」「屋主」「跟我」等誤判
+SURNAMES = set("陳林黃張李王吳劉蔡楊許鄭謝洪郭邱曾廖賴徐周葉蘇莊呂江何蕭羅高潘簡朱鍾游彭詹胡施沈余盧梁趙顏柯翁魏孫戴范方宋"
+               "鄧杜傅侯曹薛丁卓阮馬董温唐藍石蔣古紀姚連馮歐程湯黃田康姜白汪鄒尤巫鐘黎涂龔嚴韓袁金童陸夏柳凃邵錢伍倪溫于譚"
+               "駱熊任甘秦顧毛章史官萬俞雷粘饒張闕凌崔尹孔辛易麥")
+COMPOUND_SURNAMES = ("歐陽", "司馬", "上官", "諸葛", "張簡", "范姜", "周黃")
+NAME_STOP = re.compile(
+    r"勞工|雇主|現場|公司|罹災|目擊|同事|工地|主任|經理|廠長|領班|負責|人員|師傅|員工|證人|家屬|司機|監工|工頭|老闆|主管|"
+    r"所僱|承攬|業主|屋主|股份|企業|工程|單位|事業|作業|當日|當時|事後|事發|調查|資料|了解|瞭解|訪談|陳述|說明|檢查|機構|"
+    r"醫院|警方|消防|筆錄|口述|轉述|描述|照片|配偶|妹妹|姊姊|姐姐|哥哥|弟弟|太太|丈夫|兒子|女兒|家人|親屬|突然|準備|"
+    r"[員君者等及與之於在向對亦均皆曾已即再又則並另稱跟我你他她們其該本所]|^[甲乙丙丁戊己庚辛壬癸]")
+
+
+def _is_name(name: str) -> bool:
+    if NAME_STOP.search(name):
+        return False
+    return name[0] in SURNAMES or name.startswith(COMPOUND_SURNAMES)
+
+
+def _name_matches(text: str):
+    for m in NAME_RE.finditer(text or ""):
+        yield m
+    for m in ALIAS_RE.finditer(text or ""):
+        if m.group("name")[0] == m.group("s"):
+            yield m
+
+
+def mask_names(text: str) -> tuple[str, list[str]]:
+    """回傳（遮蔽後文字、被遮蔽的姓名清單）。規則：角色詞＋2–4 字（姓氏開頭、不含遮蔽符號與停用詞）＋陳述動詞；
+    或「姓名(下稱X員)」且 X 與姓名首字相同。"""
+    t, found = text or "", []
+    spans = sorted({(m.start("name"), m.end("name"), m.group("name")) for m in _name_matches(t) if _is_name(m.group("name"))},
+                   reverse=True)
+    for a, b, name in spans:
+        t = t[:a] + "○○○" + t[b:]
+        found.append(name)
+    return t, found[::-1]
+
+
+def mask_known_names(text: str, names) -> str:
+    """同一案件中已偵測到的姓名，其他位置（不符合規則的句型）也一併遮蔽。"""
+    for n in sorted(set(names), key=len, reverse=True):
+        text = (text or "").replace(n, "○○○")
+    return text
+
+
+# 寬鬆掃描（只列出、不遮蔽）：角色詞＋姓氏開頭的 2–3 字＋連接詞／動作（「員工江玉枝及何逸晨於…」）
+SUSPECT_RE = re.compile(r"(?:員工|勞工|罹災者|工人|司機|負責人|及|與|、)(?P<name>[\u4e00-\u9fff]{3})(?=及|與|、|於|在|從事|等[人2-9])")
+SUSPECT_STOP = re.compile(r"施|連|高|周|石|馬|戴|白|毛|工|架|度|續|溫|接|油|速|型|處|軸|採|取|器|帶|機|料|物|業|場|作|設|備|安|全|衛|生|教|育|訓|練|線|電|車")
+
+
+def scan_names(text: str, width: int = 14) -> list[dict]:
+    """疑似人名的前後文（含被規則略過者），供人工抽看；ctx ≤ 40 字。"""
+    out = []
+    for m in _name_matches(text):
+        name = m.group("name")
+        ctx = text[max(0, m.start() - width): m.end() + width][:40]
+        act = "MASKED" if _is_name(name) else ("SKIP_STOPWORD" if NAME_STOP.search(name) else "SKIP_NOT_SURNAME")
+        out.append({"name": name, "action": act, "ctx": ctx})
+    seen = {r["name"] for r in out}
+    for m in SUSPECT_RE.finditer(text or ""):
+        name = m.group("name")
+        if name in seen or not _is_name(name) or SUSPECT_STOP.search(name[1:]):
+            continue
+        seen.add(name)
+        out.append({"name": name, "action": "SUSPECT_NOT_MASKED",
+                    "ctx": text[max(0, m.start() - width): m.end() + width][:40]})
+    return out
+
+
+# ---------------- 原因分析中混入對策（3-1c）----------------
+CAUSE_CIT_RE = re.compile(r"[(（][^()（）]*(?:法|規則|標準|辦法|細則|準則)[^()（）]*第\s*\d+\s*條[^()（）]*[)）]")   # 子法（設施規則等）也算
+EMPLOYER_SENT_RE = re.compile(r"(?:^|[。;；:：)）]|[(（][一二三四五六七八九十\d]{1,2}[)）]|[一二三四五六七八九十\d]{1,2}[、.])\s*雇主(?:應|對於|不得)")
+
+
+def cause_contains_measures(cause: str) -> bool:
+    """原因分析中有 ≥2 個法規括號引用且 ≥2 句「雇主應／對於／不得」開頭 → 疑似對策被併入（標籤洩漏風險）。"""
+    return len(CAUSE_CIT_RE.findall(cause or "")) >= 2 and len(EMPLOYER_SENT_RE.findall(cause or "")) >= 2

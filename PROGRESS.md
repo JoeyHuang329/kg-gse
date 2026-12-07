@@ -3,13 +3,15 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅（R1/R2 產物沿用；check_progress --deep 2026-12-07）；下一個：M3
 - 資料版本：無（data/interim/{laws,appendix,versions,alignment,kg} 可重建）
-- 最後一次全綠測試：2026-12-07，247 passed（P3 3-1b 後）
+- 最後一次全綠測試：2026-12-08，307 passed（P3 3-1c 後）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
 0. **P0 批次二之二**：citations（只從對策＋原因分析抽）、labels 四層＋concept_id、引用核對、去重（CC-3）、切分、check_progress M3 項目。3-1 已完成（cases_raw.jsonl 1,402 案）。
-   你的人工：`data/interim/cases/sample10.csv`（同一 seed 重新產生，確認已修好）、`sample10_taichung.csv`（臺中市 ge2019 7＋le2018 3）。
+   你的人工：`data/interim/cases/name_scan.csv`（135 筆；先看 SUSPECT_NOT_MASKED 18 筆，約 15 個真實全名，例：江玉枝、鄭世益；
+   確認為姓名者在 confirmed? 填 y → 重跑 parse_cases 會全面遮蔽並保留勾選；test_leakage 檢查 processed）。
+   3-2 注意：臺中市有「第11之1條」寫法（之在條前），citations 需支援。
 1. `/phase M3`：FORMAT_A 彙編 15 檔（osha/ 103–107 年，inventory 估約 1,287 案；事故日 ≥ 2014-07-03 後會再少一些）。
    注意：FORMAT_A 只到 107 年，時間切分的 test 會落在 106–107 年；108/109 為 FORMAT_B（各約 30 案）、pacs/ 10 檔 115 年單案（格式 UNKNOWN）。
 2. （選）臺中市單案報告補近年案件（docs/plans/60 §2.1）。
@@ -27,6 +29,8 @@
 - 舊名「勞工安全衛生法」的引用 2 筆未自動連（OLD_NAME_RENUMBER_CHECK）。
 
 ## 已知問題／技術債
+- case_id 是檔內序號：3-1c 收回漏切的案件後，osha 有 229 個 case_id 位移（對照表 data/interim/cases/case_id_map_3-1c.csv；你核對過的 osha-104-003-131 → osha-104-003-132）。凍結 v1 後不再變動。
+- NO_EVENT_DATE 由 182 → 186（新收回的案件中 4 案無日期；CC-6 照常排除）。
 - 案件文字已知雜訊（寫進資料卡）：跨頁時插在句中的照片說明內容（例：「斷掉之桃花心木樹幹」）無法可靠判斷，保留；TYPE_TAB_MISMATCH 59 案（側欄是彙編分章，例：「其他11」下的溺斃），只標旗標。
 - 類型名稱表 type_names.json（47 個）取自資料，含少數非類型值（例：「其他專門營造業」，來自欄位錯置），只用於整行比對側欄標籤，無害。
 - check_progress 的 M3「引用解析人工核對（50 筆）」目前誤配到 alignment/alignment_review.md（樣式太寬）；M3 產生 review50.csv 時再收窄樣式。
@@ -42,6 +46,15 @@
 - （空）
 
 ## 工作階段紀錄（新的寫在最上面）
+### P3 3-1c 2026-12-08｜對策段落變體、人名遮蔽、欄位抽取率（臺中市 sample10 核對結果）
+- 段落標題：編號可省略（省略時須行首＋冒號）、編號一律不限一～十（原文常誤編：「五、行業種類」「八、災害防止對策」「九、媒介物」）、標題後容許「（分類號碼）」；
+  變體取自全部 PDF 的實際寫法：行業行類、職災類型、災害媒介物、罹災情況、災害災害／災敗防止對策、對筞、防治對策、依勞工法令應辦理事項、災害示意圖、現場示意或照片。
+  同一標題重複出現時接回目前段落（不再丟棄）。段落解析改用具名群組（finditer）。
+- 代碼：accident_code／agent_code 整數（「(1)」＝「(01)」；「(415,採光浪板)」「物體飛落4.」）；TYPE_CODE_MISMATCH（名稱的代碼≠資料中該名稱的眾數，眾數 ≥3）14 案。
+- 人名遮蔽（mask_names）：角色詞＋2–4 字（常見姓氏開頭、無遮蔽符號、非停用詞）＋稱／稱述／表示／說／指出／(下稱；以及「姓名(下稱X員)」X＝姓。套用所有文字欄位；name_scan.csv。
+- CAUSE_CONTAINS_MEASURES（原因中 ≥2 個法規括號引用且 ≥2 句「雇主應／對於／不得」；引用含子法）：7 → 0。MISSING_COUNTERMEASURES：9 → 0（不再需要排除）。
+- 同案同名全部遮蔽（mask_known_names）；寬鬆掃描 SUSPECT_NOT_MASKED（角色詞／及／與＋3 字姓氏開頭）只列不遮；使用者勾選 confirmed?＝y 的姓名在重跑時全面遮蔽（已實測）。
+- 收錄 1,402 → 1,410（漏切案件收回）；docno／頁尾殘留 0；tests/test_leakage.py 新增（人名）。307 passed、1 skipped。
 ### P3 3-1b 2026-12-07 深夜｜頁碼、側欄標籤、案名修正（sample10 人工核對結果）
 - cases.clean_pages：逐頁只看第一與最後一個內容行的頁碼（「18」「- 18 -」「第3頁、共3頁」「3/5」）；側欄災害類型標籤（整行＝資料中出現過的類型名稱＋1–2 位數）→ type_tab 欄位並自文字移除；
   照片說明標題行（說明照片／說明一…／說 明）刪除。彙編不做跨頁重複行刪除。案名：跳過（核備文號）行與側欄標籤；兩行案名只合併緊鄰行（第二行 ≤8 字也合併）；
