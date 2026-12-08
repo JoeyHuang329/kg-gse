@@ -14,7 +14,12 @@
   "t1_b5.yaml": "4c7fe2f7da80e27a891bf7f7b3a719a9a441ad1d4afb8dbec692f40e2bd3f05c",
   "t1_box_nophi.yaml": "881f0d52c485573c40f19d9baf3c4a4138fa805dc59a802944d8ceb665b99ad5",
   "t1_box_phi.yaml": "4eba00585b20bee7fd5bb37708f36fb35560741d1426e672ba228eba6528eca1",
-  "t1_rrf.yaml": "08894e3b9bb5b01ac1c2ffbb0be3c925b9dcd3bb61d7798ff2728ebe81ed7740"
+  "t1_rrf.yaml": "08894e3b9bb5b01ac1c2ffbb0be3c925b9dcd3bb61d7798ff2728ebe81ed7740",
+  "t3_b11.yaml": "e9ec7b0bd9da5b6dfe51f85007c251ca001dc2aa0f9e11b45f6a8d0c93f05f27",
+  "t3_b12.yaml": "8a0a847db421ed37f2c504ad4b003b16b75254cf691b53af9d42c39aef6399ec",
+  "t3_b8.yaml": "383b38e69f32fb5c12eac480f59a0972d321973e4f5b47ecf734d622b1f997c5",
+  "t3_g1.yaml": "097e3897a7fac24f752daac5031663f6eb22c0f6c6828c59d3c6f21e541b0e2b",
+  "t3_qual.yaml": "7fb62289cc23e7a06da888fb8c09037b4b12ddd6ded07f73e7d02b5c1f0c00e1"
  },
  "stages": [
   {
@@ -39,12 +44,44 @@
    "aux_manifests": {
     "data/interim/frozen_aux/t1_inputs.SHA256SUMS": "999aa17837a0fb1adc3b04d9c753830b61e218753c37e97e24712fd325f20cc0"
    }
+  },
+  {
+   "stage": "t3",
+   "locked_at": "2026-12-09T04:08:50+08:00",
+   "git_commit": "e952aa09ce83d54cf78a8aeb1523cff23ba97c02",
+   "configs": [
+    "t3_b11.yaml",
+    "t3_b12.yaml",
+    "t3_b8.yaml",
+    "t3_g1.yaml",
+    "t3_qual.yaml"
+   ],
+   "aux_manifests": {
+    "data/interim/frozen_aux/t3_inputs.SHA256SUMS": "5265ca58887873b6da0a08b27acb1b738a12f826354fd9c0cd90c617ae187114"
+   },
+   "run_ids": {
+    "t3_g1": "t3_g1_test",
+    "t3_b11": "t3_b11_test",
+    "t3_b8": "t3_b8_test",
+    "t3_b12": "t3_b12_test",
+    "t3_qual": "t3_qual_test"
+   },
+   "local_manifests": {
+    "data/interim/frozen_aux/t3_sources.SHA256SUMS": "ed9bdf6574588da1ab169d20b9f69857bb7b2f7bfa57cf6344b4285f596bd558"
+   }
   }
  ],
  "run_ids": {
-  "t1": "t1_test"
+  "t1": "t1_test",
+  "t3_g1": "t3_g1_test",
+  "t3_b11": "t3_b11_test",
+  "t3_b8": "t3_b8_test",
+  "t3_b12": "t3_b12_test",
+  "t3_qual": "t3_qual_test"
  },
  "aux_manifests": {
-  "data/interim/frozen_aux/t1_inputs.SHA256SUMS": "999aa17837a0fb1adc3b04d9c753830b61e218753c37e97e24712fd325f20cc0"
+  "data/interim/frozen_aux/t1_inputs.SHA256SUMS": "999aa17837a0fb1adc3b04d9c753830b61e218753c37e97e24712fd325f20cc0",
+  "data/interim/frozen_aux/t3_inputs.SHA256SUMS": "5265ca58887873b6da0a08b27acb1b738a12f826354fd9c0cd90c617ae187114",
+  "data/interim/frozen_aux/t3_sources.SHA256SUMS": "ed9bdf6574588da1ab169d20b9f69857bb7b2f7bfa57cf6344b4285f596bd558"
  }
 }

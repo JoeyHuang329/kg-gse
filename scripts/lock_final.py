@@ -98,7 +98,7 @@ def main() -> int:
         print(txt)
         return 0
     LOCK.write_text(txt + "\n", encoding="utf-8")
-    print(f"已寫入 {LOCK.relative_to(ROOT)}（{a.stage}：{len(L['stages'][-1]['configs'])} 個設定、run_id {L['run_ids'][a.stage]}）")
+    print(f"已寫入 {LOCK.relative_to(ROOT)}（{a.stage}：{len(L['stages'][-1]['configs'])} 個設定、run_id {L['stages'][-1].get('run_ids') or L['stages'][-1].get('run_id')}）")
     return 0
 
 
