@@ -116,3 +116,43 @@ def test_lock_final_t3_adds_without_touching_t1(tmp_path, monkeypatch):
     status(tmp_path, "t3_b8_test", "running")                   # 鎖定前已有 t3 的 test run → 拒絕
     with pytest.raises(SystemExit, match="已有 test run"):
         lock_final.build("t3")
+
+
+def test_time_rule_uses_only_tz_aware_done_at_in_order():
+    import datetime as dt
+    from apply_time_rule import decide, parse_ts
+    assert parse_ts("2026-12-10T09:00:00+08:00") and parse_ts("2026-12-10T09:00:00") is None and parse_ts(None) is None
+    dl = parse_ts("2026-12-10T12:00:00+08:00")
+    order = [str(i) for i in range(5)]
+    ok = lambda i, t="2026-12-10T10:00:00+08:00": {"case_id": str(i), "done_at": t}
+    runs = {"g1": [ok(i) for i in range(5)],
+            "b8": [ok(0), ok(1), ok(3), ok(4)],                                    # 缺第 3 案 → 只算到 2
+            "b11": [ok(0), ok(1), {"case_id": "2", "done_at": "2026-12-10T10:00:00"}, ok(3)],   # 無時區不算
+            "b12": [ok(0), ok(1), ok(2, "2026-12-10T12:00:01+08:00")]}             # 超過截止不算
+    d = decide(order, runs, dl, 5, 2)
+    assert d["n_done_in_order"] == {"g1": 5, "b8": 2, "b11": 2, "b12": 2} and d["sample"] == "min"
+    assert d["detail"]["b11"]["no_tz_or_missing_done_at"] == 1 and d["detail"]["b12"]["after_deadline"] == 1
+    assert decide(order, {"g1": runs["g1"]}, dl, 5, 2)["sample"] == "full"
+    assert decide(order, {"g1": [ok(0)]}, dl, 5, 2)["sample"] == "insufficient"
+
+
+def test_run_t3_prelock_audit_fixes_in_source():
+    src = (ROOT / "scripts" / "run_t3.py").read_text(encoding="utf-8")
+    assert "if a.inputs:" in src and "def b12_precheck" in src and "b12_precheck(cases" in src     # B-3、B-2
+    assert src.index("qual_keep = set(first)") < src.index("run = open_run(mcfg")                   # qual 前提在建立 run 之前檢查
+
+
+def test_t3_test_inputs_have_no_confirmed_names():
+    import csv
+    f = ROOT / "data" / "interim" / "t3" / "test_t3_150" / "cases.jsonl"
+    dec = ROOT / "data" / "interim" / "cases" / "name_decisions.csv"
+    if not f.exists() or not dec.exists():
+        pytest.skip("沒有 T3 test 輸入")
+    ys = set()
+    for d in (dec, dec.with_name("name_decisions_t3.csv")):
+        if d.exists():
+            with d.open(encoding="utf-8-sig") as fh:
+                ys |= {r["name"] for r in csv.DictReader(fh) if r["decision"].strip().lower() == "y"}
+    assert ys
+    txt = f.read_text(encoding="utf-8") + (f.parent / "fewshot.jsonl").read_text(encoding="utf-8")
+    assert not [n for n in ys if n in txt]

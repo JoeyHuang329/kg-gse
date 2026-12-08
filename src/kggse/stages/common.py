@@ -191,7 +191,7 @@ def guard_split(split: str | None, limit: int | None = None, lock_config: str | 
     meta_f = ROOT / "runs" / run_id / "meta.json"
     status = json.loads(meta_f.read_text(encoding="utf-8")).get("status") if meta_f.exists() else None
     if mode == "resume":
-        if status not in (None, "running", "crashed", "paused"):     # paused：--stop-after N 停下，之後同一 run_id 續跑
+        if status not in (None, "running", "crashed", "paused", "stopped_budget"):   # paused：--stop-after 停下；stopped_budget：提高預算後續跑
             raise SystemExit(f"拒絕 {split}：{run_id} 的狀態是 {status}")
     elif mode == "begin":
         if status not in (None, "crashed"):

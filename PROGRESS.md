@@ -3,8 +3,8 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅、4-2a ✅、4-2b ✅ 召回定案 CC-20：K=50、α=0.1；4-3b ✅、4-4 ✅ final 設定＋eval.yaml＋calib 預演；尚未鎖定）
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
-- 最後一次全綠測試：506 passed, 6 skipped, 1 warning in 138.38s（5-3，2026-12-09）
-- API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
+- 最後一次全綠測試：509 passed, 6 skipped, 1 warning in 138.46s（T3 鎖定前審查修正，2026-12-09）
+- API 花費累計：USD 0.072（B12 val 5 案；之後的重跑都是快取，0 元）（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
@@ -31,6 +31,10 @@
 - CC-30 之後 G1 偏保守：val η=4 的引用 R 0.405、平均每案 0.85 條、6/20 案為空集合（gold 平均 1.85 條）。比較 ③（不在 gold 引用率，G1 vs B8）
   有一部分來自「選得少」，報告必須與引用 P／R／F1 一起呈現；空集合案件在比例型 bootstrap 中分母為 0，依 eval.yaml 略過並計數。
 - G1-fine 不做（CC-31）：項款層級只在資料卡描述比例。
+- 人名殘留（CC-34 B-1）：parse_cases 的遮蔽規則沒涵蓋「(使)角色詞＋姓氏開頭 3 字＋動作／部位詞」句型。新句型掃描：
+  已送出的 val_tune 20 案（Colab）與 B12 val 5 案（API）**0 筆**；test_t3_150 的 T3 輸入 2 筆（已在 T3 輸入層遮蔽後才產生資料包）；
+  v1 其他切分的同類殘留（只計數、不升版本）：train 2 案、test（不在 test_t3_150）2 案、val_tune 0、calib 0。
+  這些只存在本機的 v1 與 T1 計算中（T1 不送出任何文字）。掃描規則只涵蓋上述句型，殘留風險仍在（CC-7）。
 - 其他已寫在 configs/final/eval.yaml 開頭的限制：維度不同（BOX d64、A15 d32、A1 d256）、val 上比較 ④ 方向不符、第二輪設計看過 val、
   val 全部是 2017 年職安署案件、1 個種子；以及 data/interim/frozen_aux/kg-v1_NOTES.md 的對齊檔說明。
 

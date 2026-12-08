@@ -11,6 +11,7 @@
 - 證據卡（cards.json）：所有用到的條文（t3.build_cards）。
 test 開頭的 split（5-3）：在 /lock-final t3 **之前**產生，因為 TEST_LOCK 的 t3 輸入清單（t3_inputs.SHA256SUMS）就是這個資料夾。
   條件：TEST_LOCK 已含 t1 階段且 t1_test 已完成（G1 候選來自它）；T3 已鎖定 → 拒絕（輸入已凍結，不可重寫）。
+  name_decisions.csv 中確認的姓名在這一層遮蔽成 ○○○（鎖定前審查 B-1；v1 不改）。
   test 的 cases.jsonl **不含 gold**（gold 不離開本機；指標由 scripts/score_t3.py 在本機計算）；不改寫 configs/t3/common.yaml。
 
 用法：python scripts/make_t3_inputs.py --split val_tune
@@ -25,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from kggse.stages.common import is_test_split, read_lock  # noqa: E402
 from kggse.t1 import platt_q  # noqa: E402
+from kggse import cases as C  # noqa: E402
 from kggse.t3 import build_cards, load_jsonl  # noqa: E402
 
 V1 = ROOT / "data" / "processed" / "v1"
@@ -36,6 +38,20 @@ SEED = 20261127
 
 def sha(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def confirmed_names() -> set[str]:
+    """name_decisions.csv 與 name_decisions_t3.csv（CC-34）中 decision＝y 的姓名（檔頭有 BOM）。"""
+    import csv
+    ys = set()
+    for name in ("name_decisions.csv", "name_decisions_t3.csv"):     # 後者：CC-34 只在 T3 輸入層遮蔽的姓名（v1 不改）
+        f = ROOT / "data" / "interim" / "cases" / name
+        if f.exists():
+            with f.open(encoding="utf-8-sig") as fh:
+                ys |= {r["name"].strip() for r in csv.DictReader(fh) if (r.get("decision") or "").strip().lower() == "y"}
+    if not ys:
+        raise SystemExit("name_decisions.csv 沒有讀到任何確認的姓名")
+    return ys
 
 
 def pick_fewshot(seed: int) -> list[str]:
@@ -86,6 +102,9 @@ def main() -> int:
         cases = [pool[i] for i in sel]
     else:
         cases = load_jsonl(V1 / f"{a.split}.jsonl")
+    yes = confirmed_names()
+    if test:                                    # 鎖定前審查 B-1：name_decisions 中確認的姓名在 T3 輸入層遮蔽（v1 不改、不升版本）
+        cases = [{**c, "X_main": C.mask_known_names(c["X_main"], [n for n in yes if n in c["X_main"]])} for c in cases]
     keep = ("case_id", "event_date", "source", "period", "accident_type", "X_main", "gold_specific", "gold_specific_consistent")
     if test:
         keep = tuple(k for k in keep if not k.startswith("gold"))          # gold 不進 test 輸入（不離開本機）
@@ -129,7 +148,8 @@ def main() -> int:
         gold = sorted(c["gold_specific"], key=lambda x: trtop[cid].index(x))
         distract = [y for y in trtop[cid] if y not in gold][:4 - len(gold)]
         cards = [x for x in trtop[cid] if x in set(gold) | set(distract)]
-        fews.append({"case_id": cid, "X_main": c["X_main"], "card_ids": cards, "answer_ids": gold})
+        xm = C.mask_known_names(c["X_main"], [n for n in yes if n in c["X_main"]]) if test else c["X_main"]
+        fews.append({"case_id": cid, "X_main": xm, "card_ids": cards, "answer_ids": gold})
     (out / "fewshot.jsonl").write_text("".join(json.dumps(f, ensure_ascii=False) + "\n" for f in fews), encoding="utf-8")
 
     # 證據卡

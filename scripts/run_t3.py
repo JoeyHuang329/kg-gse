@@ -87,6 +87,31 @@ class HF:
         return self.tok.decode(gen, skip_special_tokens=True), int(gen.shape[0])
 
 
+B12_TOKEN_MARGIN = 1.25      # est_tokens 對 Claude 的實際輸入低估約 15%（val：估 5,834、實際約 6,700）→ 預檢時放大
+
+
+def b12_precheck(cases, run_id, a, com, b8c, cards, fews, system_tmpl) -> None:
+    """鎖定前審查 B-2：開始（或續跑）前先比對「剩下案件的預估費用上限 ≤ 剩餘預算」；不足就拒絕，不建立 run、不呼叫 API。
+    預估上限＝每案輸入 est_tokens×1.25＋輸出 max_tokens（全部以上限計）。預算＝環境變數 CLAUDE_BUDGET_USD（llm_client）。"""
+    from kggse.llm_client import est_tokens, from_config
+    if not a.allow_paid:
+        raise SystemExit("B12 需要 --allow-paid（付費 API）")
+    cl = from_config(str(ROOT / "configs" / "llm.yaml"))
+    done = done_ids(runs_root() / run_id / "outputs.jsonl")
+    todo = plan_todo(cases, done, a.stop_after)
+    if not todo:
+        return
+    ins = [est_tokens("".join(build_messages(system_tmpl, c, b8c[c["case_id"]], cards, fews))) for c in todo]
+    avg_in = int(sum(ins) / len(ins) * B12_TOKEN_MARGIN)
+    need = cl.projected_cost(len(todo), avg_in, com["b12"]["max_tokens"], com["b12"]["provider"])
+    spent = cl.ledger.total_usd()
+    left = cl.cap_usd - spent
+    print(f"B12 預檢：{len(todo)} 案，預估上限 USD {need:.2f}；預算 {cl.cap_usd:.2f}、已花 {spent:.4f}、剩 {left:.2f}")
+    if cl.cap_usd <= 0 or need > left:
+        raise SystemExit(f"拒絕：預估上限 USD {need:.2f} > 剩餘預算 USD {left:.2f}（設定 .env 的 CLAUDE_BUDGET_USD；"
+                         "沒有建立或更動 run）")
+
+
 def plan_todo(cases: list[dict], done: set[str], stop_after: int | None) -> list[dict]:
     """依固定順序剩下的案件；--stop-after N → 只到第 N 案（已完成的案件也算在 N 之內）。"""
     if stop_after is not None and stop_after < 1:
@@ -161,6 +186,8 @@ def main() -> int:
     if is_test_split(split):
         if a.model or a.run_id:
             raise SystemExit("test 不得換模型或覆寫 run_id")
+        if a.inputs:
+            raise SystemExit("test 不得以 --inputs 換輸入資料夾（guard 驗證的是設定檔指定的資料夾；鎖定前審查 B-3）")
         guard_split(split, a.limit, lock_config=cfg["_path"], stage=f"t3_{method}", run_id=run_id, mode="resume")
     inputs = Path(a.inputs) if a.inputs else ROOT / cfg["inputs"]
     cases = load_jsonl(inputs / "cases.jsonl")
@@ -192,25 +219,7 @@ def main() -> int:
     from kggse.labels import LawIndex
     idx = LawIndex.load(ROOT / "data" / "interim", ROOT / "configs" / "law_classes.yaml",
                         ROOT / "configs" / "article_effective_overrides.yaml")
-    mcfg = dict(cfg)
-    mcfg["run_id"] = run_id
-    if a.model:
-        mcfg["model_override"] = a.model
-    run = open_run(mcfg, split, n_cases=len(cases))
-    out_f = run / "outputs.jsonl"
-    done = done_ids(out_f)
-    todo = plan_todo(cases, done, a.stop_after)
-    print(f"{run_id}：{len(done)} 案已完成，剩 {len(cases) - len(done)} 案" +
-          (f"；本次處理到第 {a.stop_after} 案為止（{len(todo)} 案）" if a.stop_after is not None else ""))
-
-    hf = None
-    if method in ("g1", "b11", "b8", "qual", "g1_fine"):
-        hf = HF(a.model or com["model"]["name"], com["model"]["dtype"], a.device or ("cuda" if __import__("torch").cuda.is_available() else "cpu"))
-    client = None
-    if method == "b12":
-        from kggse.llm_client import BudgetExceeded, from_config
-        client = from_config(str(ROOT / "configs" / "llm.yaml"))
-    prior = {}
+    prior, qual_keep = {}, None
     if method in ("qual", "g1_fine"):
         src = runs_root() / cfg["g1_run"] / "outputs.jsonl" if cfg.get("g1_run") else None
         if src is None or not src.exists():
@@ -222,8 +231,29 @@ def main() -> int:
             if miss:
                 raise SystemExit(f"qual 需要 {cfg['g1_run']} 依固定順序完成前 {cfg['qual_first_n']} 案（還缺 {len(miss)} 案）；"
                                  "先跑 G1 的 --stop-after 60")
-            keep = set(first)
-            todo = [c for c in todo if c["case_id"] in keep]
+            qual_keep = set(first)
+    if method == "b12" and not a.dry_run:
+        b12_precheck(cases, run_id, a, com, b8c, cards, fews, system_tmpl)
+    mcfg = dict(cfg)
+    mcfg["run_id"] = run_id
+    if a.model:
+        mcfg["model_override"] = a.model
+    run = open_run(mcfg, split, n_cases=len(cases))
+    out_f = run / "outputs.jsonl"
+    done = done_ids(out_f)
+    todo = plan_todo(cases, done, a.stop_after)
+    if qual_keep is not None:
+        todo = [c for c in todo if c["case_id"] in qual_keep]
+    print(f"{run_id}：{len(done)} 案已完成，剩 {len(cases) - len(done)} 案" +
+          (f"；本次處理到第 {a.stop_after} 案為止（{len(todo)} 案）" if a.stop_after is not None else ""))
+
+    hf = None
+    if method in ("g1", "b11", "b8", "qual", "g1_fine"):
+        hf = HF(a.model or com["model"]["name"], com["model"]["dtype"], a.device or ("cuda" if __import__("torch").cuda.is_available() else "cpu"))
+    client = None
+    if method == "b12":
+        from kggse.llm_client import BudgetExceeded, from_config
+        client = from_config(str(ROOT / "configs" / "llm.yaml"))
     children = json.loads((inputs / "children.json").read_text(encoding="utf-8")) if (inputs / "children.json").exists() else {}
 
     buf, stopped = [], None

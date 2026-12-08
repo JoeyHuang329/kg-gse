@@ -72,12 +72,16 @@ def members(split: str) -> list[Path]:
 
 
 def confirmed_names() -> set[str]:
-    f = ROOT / "data" / "interim" / "cases" / "name_decisions.csv"
-    if not f.exists():
-        return set()
-    with f.open(encoding="utf-8-sig") as fh:                 # 檔頭有 BOM
-        return {r["name"] for r in csv.DictReader(fh) if (r.get("decision") or r.get("confirmed?") or "").strip().lower() == "y"
-                and r.get("name")}
+    """name_decisions.csv＋name_decisions_t3.csv（CC-34：只在 T3 輸入層遮蔽的姓名）中 decision＝y 的姓名。"""
+    out = set()
+    for name in ("name_decisions.csv", "name_decisions_t3.csv"):
+        f = ROOT / "data" / "interim" / "cases" / name
+        if not f.exists():
+            continue
+        with f.open(encoding="utf-8-sig") as fh:                 # 檔頭有 BOM
+            out |= {r["name"] for r in csv.DictReader(fh)
+                    if (r.get("decision") or r.get("confirmed?") or "").strip().lower() == "y" and r.get("name")}
+    return out
 
 
 def check_names(split: str, files: list[Path]) -> dict:

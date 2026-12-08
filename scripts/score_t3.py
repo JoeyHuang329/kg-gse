@@ -4,6 +4,8 @@
 VALID／H1／H2／OUT_OF_SCOPE（kggse.t3.judge_citations），再用本機 gold 算不在 gold、引用 P／R／F1（run_t3.summarize）。
 test 開頭的 split：先驗證 TEST_LOCK 中 t3 的兩份輸入清單（t3_inputs、t3_sources）。
 
+案件順序取自 data/interim/t3/<split>/cases.jsonl（T3 的固定順序），gold 取自 data/processed/v1/<split>.jsonl。
+
 用法（6-3 會再加上時間規則的樣本判定）：
   python scripts/score_t3.py --runs t3_g1_test t3_b8_test --gold-split test_t3_150 --first 60
 """
@@ -57,17 +59,24 @@ def main() -> int:
     ap.add_argument("--gold-split", required=True)
     ap.add_argument("--first", type=int, default=None)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--allow-partial", action="store_true", help="允許固定順序的前 N 案有缺（只用於診斷；正式指標不可）")
     a = ap.parse_args()
     if is_test_split(a.gold_split):
         verify_t3_lock()
     from kggse.labels import LawIndex
     idx = LawIndex.load(ROOT / "data" / "interim", ROOT / "configs" / "law_classes.yaml",
                         ROOT / "configs" / "article_effective_overrides.yaml")
-    cases = load_jsonl(ROOT / "data" / "processed" / "v1" / f"{a.gold_split}.jsonl")
+    # 順序＝T3 輸入的固定順序（val：20 案；test：test_t3_150）；gold 與事故日取自 v1（本機）
+    order = [c["case_id"] for c in load_jsonl(ROOT / "data" / "interim" / "t3" / a.gold_split / "cases.jsonl")]
+    v1 = {c["case_id"]: c for c in load_jsonl(ROOT / "data" / "processed" / "v1" / f"{a.gold_split}.jsonl")}
+    cases = [v1[i] for i in order]
     res = {}
     for rid in a.runs:
         rows = load_jsonl(runs_root() / rid / "outputs.jsonl")
         sc = rescore(rows, cases, idx, a.first)
+        want = a.first or len(cases)
+        if len(sc) != want and not a.allow_partial:      # 鎖定前審查 B-7：缺案不靜默略過
+            raise SystemExit(f"{rid}：前 {want} 案中只有 {len(sc)} 案有輸出；加 --allow-partial 才計算（並如實報告）")
         res[rid] = {"n_scored": len(sc), "first": a.first, **summarize(sc)}
         print(json.dumps({"run": rid, **{k: (round(v, 4) if isinstance(v, float) else v) for k, v in res[rid].items()}},
                          ensure_ascii=False))
