@@ -24,6 +24,8 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 .ipynb_checkpoints/
+generate_tree.py
 generate_tree_md.py
+find_symbol.py
 # Claude Code 個人設定
 .claude/settings.local.json

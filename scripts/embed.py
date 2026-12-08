@@ -4,6 +4,9 @@
   - docs_ctx：條＝text_with_context；basis＝CC-22 文字（data/interim/emb/node_texts.jsonl，已 NFKC）。
   - docs_plain：條＝「法規名：條文」（docs_plain.jsonl）；basis 沒有 plain 版本，沿用 CC-22 文字。
   文件端不加指令前綴。
+全節點（--what nodes；4-3 前置 A）：node_texts.jsonl 的全部節點（條、項、款、目、母法依據；graph_agg 的特徵）。
+  docs_ctx 已有的節點（條＋basis，文字相同）直接沿用其向量，不重算；其餘節點計算後合併。
+  輸出 nodes_ctx.npy＋node_ids.json（node_texts.jsonl 的順序）＋nodes_ctx_meta.json。
 查詢端（--what cases --split <s>）：train／val_tune／calib 的 X_main（NFKC），加 62 §3 的查詢前綴。
   任何 test 開頭的 split 一律拒絕：鎖定後才可計算（CC-1）。
 
@@ -14,6 +17,7 @@ max_length 1024（超過截斷並計數）；依長度排序後分批；每 500 
 用法：
   python scripts/embed.py --what docs --batch-size 16
   python scripts/embed.py --what cases --split train --batch-size 16      # val_tune、calib 同
+  python scripts/embed.py --what nodes --batch-size 16                   # 全節點（4-3 前置 A）
   python scripts/embed.py --what docs --limit 20 --out-dir /tmp/x         # 冒煙測試
 """
 from __future__ import annotations
@@ -53,6 +57,37 @@ def doc_texts() -> dict[str, tuple[list[str], list[str]]]:
         raise SystemExit(f"node_texts.jsonl 缺 {len(missing)} 個節點（例：{missing[:3]}）；先跑 make_node_texts.py")
     return {"docs_ctx": (all_ids, [nt[i] for i in all_ids]),
             "docs_plain": (all_ids, [pl.get(i, nt[i]) for i in all_ids])}
+
+
+def node_texts() -> tuple[list[str], list[str]]:
+    rows = load_jsonl(EMB / "node_texts.jsonl")
+    return [r["node_id"] for r in rows], [r["text"] for r in rows]
+
+
+def run_nodes(enc: "Encoder | None", out_dir: Path, batch_size: int, limit: int | None = None) -> dict:
+    """全節點句向量：沿用 docs_ctx（同一份 node_texts 文字），只算其餘節點。"""
+    t0 = time.time()
+    ids, texts = node_texts()
+    if limit:
+        ids, texts = ids[:limit], texts[:limit]
+    D = np.load(EMB / "docs_ctx.npy")
+    dpos = {d: i for i, d in enumerate(json.loads((EMB / "docs_ctx_ids.json").read_text(encoding="utf-8")))}
+    rest = [i for i, n in enumerate(ids) if n not in dpos]
+    meta_rest = run("nodes_rest", [ids[i] for i in rest], [texts[i] for i in rest], enc, out_dir, batch_size) if rest else {"truncated": 0}
+    R = np.load(out_dir / "nodes_rest.npy") if rest else np.zeros((0, D.shape[1]), np.float32)
+    M = np.zeros((len(ids), D.shape[1]), np.float32)
+    for j, i in enumerate(rest):
+        M[i] = R[j]
+    for i, n in enumerate(ids):
+        if n in dpos:
+            M[i] = D[dpos[n]]
+    np.save(out_dir / "nodes_ctx.npy", M)
+    (out_dir / "node_ids.json").write_text(json.dumps(ids, ensure_ascii=False), encoding="utf-8")
+    meta = {"name": "nodes_ctx", "n": len(ids), "reused_from_docs_ctx": len(ids) - len(rest), "computed": len(rest),
+            "truncated_computed": meta_rest.get("truncated", 0), "seconds": round(time.time() - t0, 1),
+            "peak_vram_gb": meta_rest.get("peak_vram_gb"), "batch_size": batch_size}
+    (out_dir / "nodes_ctx_meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    return meta
 
 
 def case_texts(split: str) -> dict[str, tuple[list[str], list[str]]]:
@@ -121,7 +156,7 @@ def run(name: str, ids: list[str], texts: list[str], enc: Encoder, out_dir: Path
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--what", choices=("docs", "cases"), required=True)
+    ap.add_argument("--what", choices=("docs", "cases", "nodes"), required=True)
     ap.add_argument("--split", default=None, help="cases 用：train／val_tune／calib（test* 拒絕）")
     ap.add_argument("--model", default=str(DEFAULT_MODEL) if DEFAULT_MODEL.exists() else "Qwen/Qwen3-Embedding-0.6B")
     ap.add_argument("--batch-size", type=int, default=16)
@@ -135,9 +170,12 @@ def main() -> int:
         raise SystemExit("--what cases 需要 --split（train／val_tune／calib）")
     if args.limit and not args.out_dir:
         raise SystemExit("--limit 只用於冒煙測試，請同時給 --out-dir（不寫進 data/interim/emb/）")
-    jobs = doc_texts() if args.what == "docs" else case_texts(args.split)
     out_dir = Path(args.out_dir) if args.out_dir else EMB
     enc = Encoder(args.model, args.max_length, args.device)
+    if args.what == "nodes":
+        print(json.dumps(run_nodes(enc, out_dir, args.batch_size, args.limit), ensure_ascii=False))
+        return 0
+    jobs = doc_texts() if args.what == "docs" else case_texts(args.split)
     for name, (ids, texts) in jobs.items():
         if args.limit:
             ids, texts = ids[:args.limit], texts[:args.limit]

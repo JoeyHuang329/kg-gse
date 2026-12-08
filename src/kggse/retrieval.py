@@ -96,6 +96,16 @@ class Cooccurrence:
                 math.log((nm + a * pi) / (self.n_med.get(medium_code, 0) + a)))
 
 
+def group_folds(cases: Iterable[Mapping], n_folds: int = 5, seed: int = 20261127, key: str = "dup_group") -> dict[str, int]:
+    """CC-25：依 dup_group 分折（同一組整組落在同一折）→ {case_id: 折號}。組別排序後以 seed 洗牌，輪流分配。"""
+    import random
+    cases = list(cases)
+    groups = sorted({c.get(key) or c["case_id"] for c in cases})
+    random.Random(seed).shuffle(groups)
+    g2f = {g: i % n_folds for i, g in enumerate(groups)}
+    return {c["case_id"]: g2f[c.get(key) or c["case_id"]] for c in cases}
+
+
 # ---------------- 排序與融合 ----------------
 def rank(cands: Sequence[str], scores: Sequence[float]) -> dict[str, int]:
     """分數由高到低（同分依 ID），名次從 1 起。"""

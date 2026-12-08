@@ -1,0 +1,33 @@
+# 4-3 val_tune 超參數（62 §4；每法 ≤3 組、1 種子）
+run_id: t1_a15_d64_T0.2_val
+task: T1
+split: val_tune
+data_version: v1
+encoder: Qwen/Qwen3-Embedding-0.6B
+node_features: data/interim/emb/nodes_ctx.npy
+retrieval:
+  K: 50
+  rrf_k: 60
+  cooc_alpha: 5
+model:
+  type: box_noagg
+  d: 64
+  temp: 0.2
+  depth: 1
+  d_agg: 256
+  gumbel_beta: 0.1
+loss:
+  lambda_sub: 0.1
+  lambda_vol: 0.01
+  kappa: 1.0
+train:
+  lr: 0.001
+  wd: 0.0001
+  batch_cases: 32
+  epochs: 40
+  patience: 5
+  neg_per_pos: 8
+crc:
+  alpha: 0.1
+  fallback_alpha: 0.2
+seed: 20261127

@@ -111,4 +111,5 @@
 | CC-22 | ✅ | 母法依據節點（項、款）沒有 text_with_context，改用替代文字：「法規名｜章｜條項款：項首句＋本節點與下層文字」，NFKC（kggse.node_text.basis_text；data/interim/hier/basis_nodes.jsonl）（2026-12-08） |
 | CC-23 | ✅ | 圖譜快照 kg-v1：M4 讀的 legal_nodes、legal_edges、basis_categories、alignment/*、article_effective_overrides.yaml、law_classes.yaml 的 SHA256 寫進 data/interim/frozen_aux/kg-v1.SHA256SUMS（不寫進 data/processed/v1）。產生程式遇到已登記檔案預設拒絕覆寫（--force）；check_progress --deep 檢查雜湊。v1 與 kg-v1 都使用凍結時的對齊檔；norm_text 之後重跑的版本只在限制中說明（frozen_aux/kg-v1_NOTES.md），不使用（2026-12-08） |
 | CC-24 | ✅ | 包含對加入母法內部結構配對：職安法每個版本的 a6/p1/sK ⊑ a6/p1（全部 14 款 × 3 版本＝42 對，不需共現門檻，kind=structural），與 CC-21 括號配對（kind=bracket，129 對）合併寫入 hier_pairs.jsonl。括號配對寫到款（s5、s3）時經款連到 a6/p1。不佔 4-3 超參數額度（2026-12-08） |
+| CC-25 | ✅ | train 的候選（candidates_train.jsonl）中，B0 頻率與代碼共現改為 5 折交叉計算：依 dup_group 分折（seed 20261127），每折只用其餘四折的 train 統計，避免 train 自己的 gold 進入自己的特徵（標籤洩漏）。val_tune／calib 照舊用全部 train；不影響 val、calib 候選與 CC-20 的 K、α。train RRF R@50：0.987 → 0.966（共現 0.986 → 0.859）（2026-12-08） |
 

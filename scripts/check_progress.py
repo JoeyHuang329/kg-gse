@@ -254,6 +254,8 @@ STAGES_MVS = [
         ("句向量 docs_ctx＋cases_{train,val_tune,calib}", ["data/interim/emb/docs_ctx.npy", "data/interim/emb/cases_train.npy",
                                                        "data/interim/emb/cases_val_tune.npy", "data/interim/emb/cases_calib.npy"], 4, True, 0),
         ("召回定案 configs/retrieval.yaml（CC-20）", ["configs/retrieval.yaml"], 1, True, 0),
+        ("全節點句向量 nodes_ctx（graph_agg 特徵）", ["data/interim/emb/nodes_ctx.npy", "data/interim/emb/node_ids.json"], 2, True, 0),
+        ("T1 val 表 results/tables/t1_val_tune.md", ["results/tables/t1_val_tune.md"], 1, True, 0),
         ("句向量快取", ["data/interim/emb/**/*.npy", "data/interim/**/*.npy"], 1, True, 0),
         ("T1 val 結果（runs 中 split=val_tune 的 T1）", [], 0, True, 0),
         ("候選檔定稿 candidates_{train,val_tune,calib}（含 B2）", ["data/interim/cand/candidates_train.jsonl", "data/interim/cand/candidates_val_tune.jsonl",

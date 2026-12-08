@@ -140,3 +140,28 @@ class RelMeanAgg(nn.Module):
             has[A.coalesce().indices()[0]] = 1.0
             n_rel = n_rel + has.unsqueeze(1)
         return torch.cat([h, agg / n_rel.clamp_min(1.0)], dim=-1)
+
+
+def neighbor_means(h: torch.Tensor, adj: Mapping[str, torch.Tensor], relations: Iterable[str],
+                   rows: torch.Tensor | None = None) -> tuple[torch.Tensor, torch.Tensor]:
+    """節點特徵 h 固定（句向量）時，鄰居平均 A_r @ h 可以事先算好（4-3）：
+    回傳 (means [R, n_rows, d], has [R, n_rows])；has＝該列在關係 r 下有鄰居。rows＝要保留的列（None＝全部）。"""
+    ms, hs = [], []
+    for r in relations:
+        A = adj[r].coalesce()
+        m = torch.sparse.mm(A.to(h.dtype), h)
+        has = torch.zeros(h.shape[0], dtype=h.dtype)
+        if A._nnz():
+            has[A.indices()[0]] = 1.0
+        ms.append(m if rows is None else m[rows])
+        hs.append(has if rows is None else has[rows])
+    return torch.stack(ms), torch.stack(hs)
+
+
+def forward_precomputed(agg: "RelMeanAgg", h_rows: torch.Tensor, means: torch.Tensor, has: torch.Tensor) -> torch.Tensor:
+    """與 RelMeanAgg.forward(h, adj)[rows] 相同，但用 neighbor_means 的結果（relations 順序須與 agg.relations 一致）。"""
+    out = h_rows.new_zeros(h_rows.shape[0], agg.d_out)
+    for i, r in enumerate(agg.relations):
+        out = out + agg.W[agg._k(r)](means[i])          # 沒有鄰居的列 means＝0、W 無偏差 → 貢獻 0
+    n_rel = has.sum(0).unsqueeze(1).clamp_min(1.0)
+    return torch.cat([h_rows, out / n_rel], dim=-1)

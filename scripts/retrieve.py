@@ -7,6 +7,8 @@
 - data/interim/cand/recall_<split>.json：各方法的 Recall@{20,30,50,100}（案件平均），分層：全部／頭部／尾部
   （tail_labels：train concept 頻率後 50%）× 分母（全集內 gold／全部 gold）；另依 source 分列。
 - --doc-text plain：B2 改用 docs_plain（V-11 消融），輸出檔名加 _plain，只算召回、不當定稿候選。
+--split train：B0 頻率與共現改用 5 折交叉（CC-25；依 dup_group 分折，seed 20261127）：每折只用其餘四折的 train 統計，
+  避免 train 自己的 gold 進入自己的特徵（標籤洩漏）。val_tune／calib 照舊用全部 train。
 test 開頭的 split：TEST_LOCK.json 存在前一律拒絕（CC-1）。
 
 用法：python scripts/retrieve.py --split val_tune [--no-dense] [--top 100]
@@ -20,7 +22,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from kggse.metrics import tail_labels  # noqa: E402
-from kggse.retrieval import BM25, Cooccurrence, concept_freq, rank, rrf, stratified_recall  # noqa: E402
+from kggse.retrieval import BM25, Cooccurrence, concept_freq, group_folds, rank, rrf, stratified_recall  # noqa: E402
 from kggse.stages.common import is_test_split  # noqa: E402
 from kggse.textnorm import norm_text  # noqa: E402
 
@@ -51,6 +53,8 @@ def main() -> int:
     ap.add_argument("--rrf-k", type=int, default=60)
     ap.add_argument("--alpha", type=float, default=5.0)
     ap.add_argument("--no-dense", action="store_true")
+    ap.add_argument("--folds", type=int, default=5, help="train 的 B0／共現交叉折數（CC-25；1＝不分折）")
+    ap.add_argument("--fold-seed", type=int, default=20261127)
     ap.add_argument("--doc-text", choices=("ctx", "plain"), default="ctx")
     args = ap.parse_args()
     if is_test_split(args.split) and not (ROOT / "results" / "TEST_LOCK.json").exists():
@@ -71,6 +75,13 @@ def main() -> int:
     bm = BM25(doc_ids, [nt[d] for d in doc_ids])
     freq = concept_freq(train)
     co = Cooccurrence(train, alpha=args.alpha)
+    fold_stats = None
+    if args.split == "train" and args.folds > 1:                       # CC-25
+        fold = group_folds(train, args.folds, args.fold_seed)
+        fold_stats = {}
+        for f in range(args.folds):
+            rest = [x for x in train if fold[x["case_id"]] != f]
+            fold_stats[f] = (concept_freq(rest), Cooccurrence(rest, alpha=args.alpha))
     dense = None if args.no_dense else load_dense(args.split, "docs_ctx" if args.doc_text == "ctx" else "docs_plain")
     suffix = "" if args.doc_text == "ctx" else "_plain"
     if suffix and not dense:
@@ -83,9 +94,10 @@ def main() -> int:
     for c in cases:
         U = list(u.at(c["event_date"]))
         pos = np.array([bm.pos[a] for a in U])
+        fq, cc = fold_stats[fold[c["case_id"]]] if fold_stats else (freq, co)
         sc = {"B1": bm.scores(norm_text(c["X_main"]))[pos].tolist(),
-              "B0": [freq.get(concept_of(a), 0) for a in U],
-              "cooc": [co.score(concept_of(a), c.get("accident_code"), c.get("agent_code")) for a in U]}
+              "B0": [fq.get(concept_of(a), 0) for a in U],
+              "cooc": [cc.score(concept_of(a), c.get("accident_code"), c.get("agent_code")) for a in U]}
         if dense:
             D, dpos, Q, qpos = dense
             q = Q[qpos[c["case_id"]]]
@@ -119,7 +131,7 @@ def main() -> int:
         ids = [c["case_id"] for c in cases if c["source"] == src]
         by_source[src] = stratified_recall(rankings, golds_all, KS, None, ids)
     summary = {"split": args.split, "doc_text": args.doc_text, "n_cases": len(cases), "fused": fused, "rrf_k": args.rrf_k,
-               "alpha": args.alpha, "tail_info": tinfo,
+               "alpha": args.alpha, "folds": args.folds if fold_stats else 1, "tail_info": tinfo,
                "periods": dict(collections.Counter(c["period"] for c in cases)),
                "sources": dict(collections.Counter(c["source"] for c in cases)),
                "recall": table, "recall_by_source": by_source}
