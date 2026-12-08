@@ -8,7 +8,7 @@
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-1. M4 4-2 起（64 §4）。repo 改 Private 後再 push（V-14）。
+1. 等使用者跑完句向量（「待使用者執行」）→ 回覆「embed 完成」→ retrieve 加 B2 → 4-2b／4-3。repo 改 Private 後再 push（V-14）。
 2. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 ## 待使用者確認（MVS 下可延後，不擋 M3）
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
@@ -36,13 +36,30 @@
 - 公式 28 個 LAYOUT_UNRELIABLE（框線字元畫的根號／分數），不進抽查，需人工對照。
 - ML 測試需要 tokenizers、transformers（已裝在 .venv，pyproject 的 dev extra 未含）。
 
-## 要在本機／Colab 執行的指令
-- 4-2a 句向量（embed.py 完成後；本機 RTX 5070 Laptop 8 GB）：輸入只讀 data/interim/emb/node_texts.jsonl（37,876 節點）、docs_plain.jsonl（8,390 條）
-  與 train／val_tune／calib 案件（877 案；test 案件在 /lock-final t1 之後才算，CC-1）。共約 4.7 萬段文字（中位數 61 字、p95 243 字、最長約 1,600 字）。
-  預估：Qwen3-Embedding-0.6B fp16，依長度排序分批（batch 32、max_len 512），顯存峰值約 3–4 GB，GPU 約 5–10 分鐘；第一次另需下載約 1.2 GB。
-  只用 CPU 約 1–2 小時（不建議）。
+## 待使用者執行（本機終端機／Colab）
+- **4-2a 句向量**（本機 RTX 5070 Laptop 8 GB；模型讀 models/Qwen3-Embedding-0.6B，fp16、max_length 1024）：
+  ```
+  python scripts/embed.py --what docs --batch-size 16                 # docs_ctx、docs_plain 各 6,240 筆（條 6,195＋basis 45）
+  python scripts/embed.py --what cases --split train --batch-size 16  # 627 案
+  python scripts/embed.py --what cases --split val_tune --batch-size 16
+  python scripts/embed.py --what cases --split calib --batch-size 16
+  python scripts/retrieve.py --split val_tune                         # 加入 B2 後重算 RRF 與 Recall
+  ```
+  - 工作量約 230 萬 tokens（文件端 180 萬，案件中位數約 500 tokens）。預估 GPU 共 5–10 分鐘（冒煙測試 batch 16：顯存峰值 2.8 GB）。
+  - 截斷（> 1024 tokens）：docs_ctx 12、docs_plain 9、案件 train 20／val_tune 7／calib 9（約 4%）。
+  - 中斷後重跑同一指令會從 data/interim/emb/<name>.parts/ 的 checkpoint 續算（每 500 筆一個檔）。
+  - 顯存不足（CUDA out of memory）：改 `--batch-size 8` 或 `4` 重跑同一指令（已完成的 checkpoint 會保留；batch 大小不影響結果的順序）。
+  - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+### P6 4-2a 2026-12-08｜候選全集、句向量 CLI、召回
+- kggse/candidates.py＋scripts/build_candidates_universe.py：U(事故日)＝obligation／structure／parent 法規、各條依 CC-9 綁版本、扣除職安法 BASIS（6、51）／MANAGEMENT（20、21、23、25、32、34）／PENALTY（40–49）。
+  train／val_tune／calib 的事故日共 7 個版本組合，全集 2,054–2,252 條。上限：三個 split 的 gold_specific 100% 在全集內（gold 與全集用同一套角色與類別規則）。
+  文件端 doc_ids：2014-07-03 至 as_of 任何事故日可能出現的條文 6,195＋basis 45（不讀案件）。
+- scripts/embed.py：可續跑（每 500 筆 checkpoint）、拒絕 test*；冒煙測試（--limit 20，真模型）通過：L2＝1、1024 維、顯存峰值 2.8 GB。正式執行交給使用者。
+- kggse/retrieval.py＋scripts/retrieve.py：BM25 自行以稀疏矩陣實作（bm25s、rank_bm25 都未安裝；公式同 BM25Okapi）；共現 π(p) 加 0.5 平滑。
+  val_tune（無句向量）：B0 R@20/50/100＝0.683/0.762/0.872；B1 0.825/0.879/0.911；共現 0.782/0.866/0.923；RRF(B1＋共現) 0.912/0.963/0.971。
+
 ### P6 CC-24 2026-12-08｜母法內部結構配對
 - hier_pairs.jsonl：bracket 129＋structural 42（職安法 3 版本 × 14 款 ⊑ a6/p1）。括號配對的款 a6/p1/s5、s3（2013-07-03 版）都有對應的結構配對。node_texts 重產（3 個版本的 a6/p1 改用 CC-22 文字）。
 
