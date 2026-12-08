@@ -1,16 +1,17 @@
 # PROGRESS（每個工作階段結束前由 Claude 更新；/handoff 會自動整理）
 
 ## 現在
-- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅、4-2a ✅、4-2b ✅ 召回定案 CC-20：K=50、α=0.1）
+- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅、4-2a ✅、4-2b ✅ 召回定案 CC-20：K=50、α=0.1；4-3 ⏸ 停損規則觸發，等使用者決定）
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
-- 最後一次全綠測試：464 passed, 1 skipped in 138.59s（4-2b，2026-12-08）
+- 最後一次全綠測試：473 passed, 1 skipped in 134.39s（4-3，2026-12-08）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-1. 4-3：盒子／點模型與圖聚合（has_part_depth 1 vs all 在 val_tune 比較，算進 3 組額度）＋CRC（α=0.1、K=50，configs/retrieval.yaml）。repo 改 Private 後再 push（V-14）。
+1. 4-3 停損規則已觸發（BOX 最佳 ex-F1 比 A1 與 RRF 都低 > 5 個百分點）：等使用者決定，不自行擴大搜尋。repo 改 Private 後再 push（V-14）。
 2. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 ## 待使用者確認（MVS 下可延後，不擋 M3）
+- **4-3 停損（擋 4-4）**：BOX 最佳 top-k ex-F1 0.332（box_d64_T0.1_dep1）vs A1 0.384、RRF 0.442、B1 0.504；CRC ex-F1 0.169 vs A1 0.227、RRF 0.226。包含機率 ≈ 1.000（L_sub 幾乎無約束力）。表：results/tables/t1_val_tune.md；曲線：runs/t1_*_val/history.json。
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
 - 條文部分尚未生效（36 條中 17 條只有某項／款／附表列未生效）：目前整條標 NOT_YET_EFFECTIVE＋EFFECTIVE_PARTIAL_SCOPE；要不要細到項／附表列？
@@ -52,6 +53,14 @@
   - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+### P7 4-3 2026-12-08｜全節點句向量、5 折候選、T1 訓練（停損規則觸發）
+- 前置 A：embed.py --what nodes → nodes_ctx.npy 37,876×1024（沿用 docs_ctx 6,240、新算 31,636、截斷 3、119 s、峰值 2.48 GB）。
+  graph_agg 7 個關係鍵在真實圖上都有鄰居（depth=1 平均鄰居：HAS_PART 2.45、HAS_PART^-1 1.00、REFERS_TO 2.65／^-1 1.66、DELEGATED_BY 1.32／^-1 3.86、SAME_CONCEPT 2.98）。
+- 前置 B（CC-25）：train 的 B0／共現改 5 折（dup_group，seed 20261127）；train RRF R@50 0.987 → 0.966（共現 0.986 → 0.859）。
+- T1：scripts/train_t1.py（可續跑；鄰居平均預先計算，graph_agg.forward_precomputed）、src/kggse/t1.py（負例、Platt、top-k、CRC）、
+  scripts/summarize_t1.py → results/tables/t1_val_tune.md。configs/t1/*.yaml 共 10 組（BOX 3、A1 3、A15 3；BOX T=0.1 勝 → depth=all 第 3 組）。
+  每組 41–59 秒（RTX 5070 Laptop）。CRC α=0.1 全部可行（λ̂ 0.97–0.985）。
+- 停損：BOX 最佳 0.332 比 A1 0.384、RRF 0.442 都低 > 5 個百分點 → 停下回報。
 ### P6 4-2b 2026-12-08｜召回定案（CC-20）
 - 句向量核對：docs_ctx／docs_plain 6,240×1024、cases train 627／val_tune 125／calib 125；ids 與 doc_ids.json、v1 split 順序完全一致；全部單位長度、無 NaN；
   截斷 docs_ctx 12、docs_plain 9、train 20、val_tune 7、calib 9（與 4-2a 預估相同）。
