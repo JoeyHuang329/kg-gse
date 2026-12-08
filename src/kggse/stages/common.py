@@ -52,9 +52,18 @@ def require_test_lock(cfg: dict, split: str, limit: int | None) -> None:
         raise SystemExit("test 不允許 --limit")
 
 
+def runs_root() -> Path:
+    """runs/ 的實際位置。Colab 方案甲把 runs 設成指向 Drive 的符號連結：連結存在但目標不存在（Drive 沒掛載）→ 停止，
+    不在本機建一個同名資料夾（否則結果會寫到暫存磁碟、斷線即消失）。"""
+    p = ROOT / "runs"
+    if p.is_symlink() and not p.exists():
+        raise SystemExit(f"runs 是指向 {os.readlink(p)} 的符號連結，但目標不存在（Drive 尚未掛載？）")
+    return p.resolve() if p.is_symlink() else p
+
+
 def open_run(cfg: dict, split: str, n_cases: int | None = None) -> Path:
     """建立／續用 runs/<run_id>/，寫 meta.json。meta 含 split、n_cases、設定檔路徑與雜湊（V-12 時間規則與 --deep 用）。"""
-    run = ROOT / "runs" / cfg["run_id"]
+    run = runs_root() / cfg["run_id"]
     meta_f = run / "meta.json"
     if is_test_split(split) and meta_f.exists():
         meta = json.loads(meta_f.read_text(encoding="utf-8"))
@@ -90,10 +99,13 @@ def done_ids(path: Path, key: str = "case_id") -> set[str]:
 
 
 def append_jsonl(path: Path, rows: list[dict]) -> None:
+    """追加寫入後 flush＋fsync（Colab 斷線時，已寫入的案件確實落在 Drive 上）。"""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
 
 
 DEFAULT_LOCK_CONFIG = "configs/final/eval.yaml"

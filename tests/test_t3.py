@@ -128,3 +128,23 @@ def test_run_t3_refuses_limit_and_model_override_on_test():
     src = (ROOT / "scripts" / "run_t3.py").read_text(encoding="utf-8")
     assert 'guard_split(split, a.limit, lock_config=cfg["_path"], stage=f"t3_{method}", run_id=run_id, mode="resume")' in src
     assert "if a.model or a.run_id:" in src
+
+
+def test_runs_symlink_to_drive_and_fsync(tmp_path, monkeypatch):
+    """Colab 方案甲：runs 是指向 Drive 的符號連結 → 寫進目標；連結目標不存在（Drive 沒掛載）→ 停止。append 後 fsync。"""
+    import kggse.stages.common as common
+    drive = tmp_path / "drive" / "runs"
+    drive.mkdir(parents=True)
+    (tmp_path / "runs").symlink_to(drive)
+    monkeypatch.setattr(common, "ROOT", tmp_path)
+    run = common.open_run({"run_id": "t3_x_val"}, "val_tune", n_cases=1)
+    assert (drive / "t3_x_val" / "meta.json").exists() and run.resolve() == (drive / "t3_x_val").resolve()
+    calls = []
+    real = common.os.fsync
+    monkeypatch.setattr(common.os, "fsync", lambda fd: (calls.append(fd), real(fd)))
+    common.append_jsonl(run / "outputs.jsonl", [{"case_id": "a"}])
+    assert calls and (drive / "t3_x_val" / "outputs.jsonl").read_text(encoding="utf-8").strip()
+    (tmp_path / "runs").unlink()
+    (tmp_path / "runs").symlink_to(tmp_path / "not_mounted" / "runs")
+    with pytest.raises(SystemExit, match="Drive"):
+        common.open_run({"run_id": "t3_y_val"}, "val_tune")

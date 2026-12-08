@@ -3,7 +3,7 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅、4-2a ✅、4-2b ✅ 召回定案 CC-20：K=50、α=0.1；4-3b ✅、4-4 ✅ final 設定＋eval.yaml＋calib 預演；尚未鎖定）
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
-- 最後一次全綠測試：496 passed, 6 skipped, 1 warning in 141.98s（5-1，2026-12-08）
+- 最後一次全綠測試：497 passed, 6 skipped, 1 warning in 136.25s（5-1b，2026-12-08）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
@@ -11,9 +11,6 @@
 1. M5：等使用者在 Colab 跑 T3 val（notebooks/colab_t3.md）與本機 B12 val → 「T3 val 完成」後選 η、寫 configs/final_t3/。repo 改 Private 後再 push（V-14）。
 2. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 ## 待使用者確認（MVS 下可延後，不擋 M3）
-- **B12 的 temperature（V-08 寫 temperature 0）**：Claude Sonnet 5.5 對非預設的 temperature 回 400，無法送 0。目前實作：不送 temperature
-  （模型預設值）、以 `thinking: {type: between_tools}` 關閉 thinking（disabled 會回 400）；所以 B12 不是完全決定性的，靠 llm_client 快取讓重跑一致。
-  另外沒有開啟拒答時的自動換模型（server-side fallbacks），避免 B12 的輸出混入其他模型；拒答會記 stop_reason＝refusal、計入解析失敗。是否同意？
 - ✅ 已裁決（CC-26～28，4-3b）——原 4-3 停損紀錄：BOX 最佳 top-k ex-F1 0.332（box_d64_T0.1_dep1）vs A1 0.384、RRF 0.442、B1 0.504；CRC ex-F1 0.169 vs A1 0.227、RRF 0.226。包含機率 ≈ 1.000（L_sub 幾乎無約束力）。表：results/tables/t1_val_tune.md；曲線：runs/t1_*_val/history.json。
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
@@ -50,12 +47,15 @@
 - ML 測試需要 tokenizers、transformers（已裝在 .venv，pyproject 的 dev extra 未含）。
 
 ## 待使用者執行（本機終端機／Colab）
-- **5-1 T3 val（Colab L4）**：
-  1. 先 push（repo 先改 Private，V-14），記下 `git log -1 --format=%H`（填進 notebook 的 COMMIT）。
-  2. 上傳 `data/interim/colab/bundle_val.tar.gz` 與 `bundle_val.tar.gz.sha256` 到 Google Drive 的 `MyDrive/kg-gse/bundles/`。
-  3. Colab 密鑰：`GH_TOKEN`（必要）、`HF_TOKEN`（可省略）。照 `notebooks/colab_t3.md` 第 1–8 格依序執行（斷線就從第 1 格重跑到中斷處）。
-  4. 預估：第一次下載 Qwen3-8B 約 10–15 分鐘（16 GB，快取在 Drive）；G1 η×3＋B11＋B8 各 20 案約 25–40 分鐘。
-  5. 跑完把 `MyDrive/kg-gse/runs/t3_*_val/` 下載回本機 `runs/`，回覆「T3 val 完成」。
+- **5-1 T3 val（Colab；docs/plans/67 雙帳號：帳號 A 算、帳號 B 存）**：
+  1. repo 改 Private 並 push（V-14）。**Colab 格 2 的 COMMIT＝本次 commit「P9: Colab 雙帳號（67）、requirements-colab、CC-29」**
+     （`git log --grep "P9: Colab 雙帳號" --format=%h`）。
+  2. bundle 本機路徑：`data/interim/colab/bundle_val.tar.gz`（1.93 MB）與 `data/interim/colab/bundle_val.tar.gz.sha256`
+     → 放到帳號 B 的 `kg-gse-colab/bundles/`（67 第 6 節；電腦版同步或瀏覽器上傳）。
+     解壓後的雜湊清單：`bundle_manifest/bundle_val.SHA256SUMS`（143 檔）。
+  3. 帳號 A：Colab Secrets `GITHUB_TOKEN`、`HF_TOKEN`；照 `notebooks/colab_t3.md` 格 0–7（方案甲）或格 1′／5′／7′（方案乙）。
+  4. 預估：開機（clone、安裝、下載 16 GB 權重到 /content）約 5–8 分鐘；格 6 約 20–30 分鐘。
+  5. 跑完把 `kg-gse-colab/runs/t3_*_val/` 取回本機 `runs/`，回覆「T3 val 完成」。
 - **5-1 B12 val（本機；付費 API）**：`.env` 需有 `ANTHROPIC_API_KEY`、`CLAUDE_BUDGET_USD=5`。
   先 `python scripts/run_t3.py --config configs/t3/b12_val.yaml --dry-run`（不呼叫；預估 5 案上限約 USD 0.08），
   確認後 `python scripts/run_t3.py --config configs/t3/b12_val.yaml --allow-paid`。超過預算會停止並寫檔（狀態 stopped_budget）。
@@ -76,6 +76,16 @@
   - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+### P9 5-1b 2026-12-08｜Colab 雙帳號（67）、requirements-colab、CC-29
+- CC-29（B12 不送 temperature、拒答計入解析失敗、不換模型）寫進 DECISIONS。
+- notebooks/colab_t3.md 依 67 第 4 節（方案甲）／第 5 節（方案乙）改寫，寫入實際參數：`--split val_tune`、`configs/t3/<方法>_val.yaml`。
+  與 67 的差異（以 notebook 為準）：格 5 用 `snapshot_download('Qwen/Qwen3-8B')` 下載到 HF_HOME=/content/hf（67 用 local_dir，會讓 run_t3 重複下載）；
+  格 4 另驗證 tar 檔本身的 .sha256。
+- bundle 雜湊清單改放 `bundle_manifest/bundle_val.SHA256SUMS`（改程式，與 67 格 4 一致）；重建後 tar 檔 sha256 78cdff62…。
+- requirements-colab.txt（不列 torch）：乾淨 venv `pip install --no-deps -r` 驗證可 import transformers（5.27.0）、AutoTokenizer、
+  apply_chat_template(enable_thinking=False)、snapshot_download、kggse.t3／labels／llm_client；accelerate 需 torch，只確認已安裝。
+- run_t3：runs 為 Drive 符號連結時寫入目標（目標不存在＝Drive 沒掛載 → 停止）；append_jsonl 每次寫入後 flush＋fsync；
+  依 transformers 版本選 dtype／torch_dtype 並檢查實際 dtype；meta 記錄 transformers、torch、GPU 版本。
 ### P9 5-1 2026-12-08｜run_t3、B12、Colab 資料包與 notebook（不碰 test）
 - src/kggse/t3.py（選項字串「法規名第N條」、證據卡＝條文全文含項款編號＋附表摘要、不顯示 q、提示、解析、H1／H2 判定）；
   scripts/run_t3.py（g1｜b11｜b8｜b12｜qual｜g1_fine；每 10 案 append、可續跑；test 需 /lock-final t3、run_id 鎖定、不得 --limit／換模型）。

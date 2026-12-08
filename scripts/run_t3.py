@@ -23,7 +23,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from kggse.stages.common import append_jsonl, close_run, done_ids, guard_split, is_test_split, open_run  # noqa: E402
+from kggse.stages.common import append_jsonl, close_run, done_ids, guard_split, is_test_split, open_run, runs_root  # noqa: E402
 from kggse.t3 import ANSWER_PREFIX, END_OPTION, build_messages, cite_str, judge_citations, load_jsonl, parse_output  # noqa: E402
 
 FLUSH = 10
@@ -47,8 +47,15 @@ class HF:
         from transformers import AutoModelForCausalLM, AutoTokenizer
         self.torch = torch
         self.tok = AutoTokenizer.from_pretrained(name)
+        import transformers
         dt = getattr(torch, dtype) if device != "cpu" else torch.float32
-        self.model = AutoModelForCausalLM.from_pretrained(name, dtype=dt).to(device).eval()
+        major, minor = (int(x) for x in transformers.__version__.split(".")[:2])
+        kw = "dtype" if (major, minor) >= (4, 56) else "torch_dtype"      # 4.56 起改名 dtype；更舊版只認 torch_dtype
+        self.model = AutoModelForCausalLM.from_pretrained(name, **{kw: dt}).to(device).eval()
+        if next(self.model.parameters()).dtype != dt:
+            raise SystemExit(f"模型 dtype 是 {next(self.model.parameters()).dtype}，不是 {dt}")
+        self.versions = {"transformers": transformers.__version__, "torch": torch.__version__,
+                         "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None}
         self.n_forward = 0
 
     def chat(self, system: str, user: str) -> str:
@@ -174,7 +181,7 @@ def main() -> int:
         client = from_config(str(ROOT / "configs" / "llm.yaml"))
     prior = {}
     if method in ("qual", "g1_fine"):
-        src = ROOT / "runs" / cfg["g1_run"] / "outputs.jsonl" if cfg.get("g1_run") else None
+        src = runs_root() / cfg["g1_run"] / "outputs.jsonl" if cfg.get("g1_run") else None
         if src is None or not src.exists():
             raise SystemExit(f"{method} 需要 G1 的輸出（設定檔 g1_run）：{src}")
         prior = {r["case_id"]: r for r in load_jsonl(src)}
@@ -260,7 +267,7 @@ def main() -> int:
         close_run(run, "stopped_budget", reason=stopped, metrics=summ)
         print(f"⚠ 停止：{stopped}（已完成 {len(rows)} 案，已寫檔）")
         return 0
-    close_run(run, "done" if len(rows) >= len(cases) else "running", metrics=summ)
+    close_run(run, "done" if len(rows) >= len(cases) else "running", metrics=summ, versions=getattr(hf, "versions", None))
     print(json.dumps({"run": run_id, **{k: (round(v, 4) if isinstance(v, float) else v) for k, v in summ.items()}}, ensure_ascii=False))
     return 0
 

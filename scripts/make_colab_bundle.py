@@ -5,7 +5,7 @@
   cards.json（證據卡所需的條文文字）、fewshot.jsonl（2 個 train 案件）、children.json（G1-fine 用）
 - H1／H2 判定與引用解析：data/interim/versions/registry.json、data/interim/laws/*@*.json、data/interim/laws/aliases.json、
   data/interim/alignment/concepts.json、data/interim/compat_chars.json（設定檔 law_classes.yaml、article_effective_overrides.yaml 在 git）
-- SHA256SUMS（包內每個檔）
+- bundle_manifest/bundle_<tag>.SHA256SUMS（包內每個檔；路徑相對 repo 根目錄，與 docs/plans/67 格 4 一致）
 產生時自動檢查（任何一項不過就停止、不產生）：
 - 不含 test：路徑不含 test；案件 ID 都不在 test 切分；split 為 test 開頭時拒絕（test 包在 /lock-final t3 之後由 6-2 產生）；
 - 不含人名：案件文字（cases、fewshot）以 cases.find_names 掃描為 0，且 name_decisions.csv 中確認的姓名都不出現；
@@ -94,7 +94,7 @@ def main() -> int:
     with tarfile.open(tgz, "w:gz") as tf:
         for f in files:
             tf.add(f, arcname=f.relative_to(ROOT).as_posix())
-        info = tarfile.TarInfo(f"bundle_{tag}.SHA256SUMS")
+        info = tarfile.TarInfo(f"bundle_manifest/bundle_{tag}.SHA256SUMS")     # 67 格 4 的路徑
         data = sums.encode("utf-8")
         info.size = len(data)
         tf.addfile(info, io.BytesIO(data))
