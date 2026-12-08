@@ -201,7 +201,8 @@ STAGES = [
         ("configs/t1_main.yaml", ["configs/t1_main.yaml"], 1, False, 0),
     ]),
     ("R7", "P8＋P9 校準、CRC、候選、G1", [
-        ("候選檔 candidates", ["data/processed/*/candidates_*.jsonl", "data/interim/**/candidates_*.jsonl"], 1, True, 10),
+        ("候選檔定稿 candidates_{train,val_tune,calib}（含 B2）", ["data/interim/cand/candidates_train.jsonl", "data/interim/cand/candidates_val_tune.jsonl",
+                                                         "data/interim/cand/candidates_calib.jsonl"], 3, True, 10),
         ("事實／要件抽取", ["data/interim/**/facts*.jsonl", "data/interim/**/elements*.jsonl", "data/processed/*/facts*.jsonl"], 1, False, 1),
         ("T3 val 結果（runs 中 T3）", [], 0, False, 0),
     ]),
@@ -255,7 +256,8 @@ STAGES_MVS = [
         ("召回定案 configs/retrieval.yaml（CC-20）", ["configs/retrieval.yaml"], 1, True, 0),
         ("句向量快取", ["data/interim/emb/**/*.npy", "data/interim/**/*.npy"], 1, True, 0),
         ("T1 val 結果（runs 中 split=val_tune 的 T1）", [], 0, True, 0),
-        ("候選檔 candidates", ["data/processed/*/candidates_*.jsonl", "data/interim/**/candidates_*.jsonl"], 1, True, 10),
+        ("候選檔定稿 candidates_{train,val_tune,calib}（含 B2）", ["data/interim/cand/candidates_train.jsonl", "data/interim/cand/candidates_val_tune.jsonl",
+                                                         "data/interim/cand/candidates_calib.jsonl"], 3, True, 10),
     ]),
     ("M5", "T3 val：G1 vs B11 vs B8（12/9 晚上，Colab）", [
         ("T3 val 結果（runs 中 T3）", [], 0, True, 0),

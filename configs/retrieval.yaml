@@ -1,0 +1,5 @@
+# 召回定案（CC-20；scripts/decide_retrieval.py 依事前規則產生，不手改）
+rrf: {k: 60, fused: ['B1', 'cooc', 'B2']}
+cooc: {alpha: 5.0}
+K: 50            # val_tune RRF R@30=0.9281、R@50=0.972；差 < 1 個百分點取 30
+crc: {alpha: 0.1}   # R@K=0.972；< 0.9 → 0.2，否則 0.1（C7）

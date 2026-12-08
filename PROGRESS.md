@@ -1,14 +1,14 @@
 # PROGRESS（每個工作階段結束前由 Claude 更新；/handoff 會自動整理）
 
 ## 現在
-- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅：括號層級包含對、kg-v1 快照、CC-21～23）
+- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅、4-2a ✅、4-2b ✅ 召回定案 CC-20：K=50、α=0.1）
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
-- 最後一次全綠測試：見最新的工作階段紀錄（4-1：447 passed, 1 skipped）
+- 最後一次全綠測試：464 passed, 1 skipped in 138.59s（4-2b，2026-12-08）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-1. 等使用者跑完句向量（「待使用者執行」）→ 回覆「embed 完成」→ retrieve 加 B2 → 4-2b／4-3。repo 改 Private 後再 push（V-14）。
+1. 4-3：盒子／點模型與圖聚合（has_part_depth 1 vs all 在 val_tune 比較，算進 3 組額度）＋CRC（α=0.1、K=50，configs/retrieval.yaml）。repo 改 Private 後再 push（V-14）。
 2. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 ## 待使用者確認（MVS 下可延後，不擋 M3）
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
@@ -37,7 +37,7 @@
 - ML 測試需要 tokenizers、transformers（已裝在 .venv，pyproject 的 dev extra 未含）。
 
 ## 待使用者執行（本機終端機／Colab）
-- **4-2a 句向量**（本機 RTX 5070 Laptop 8 GB；模型讀 models/Qwen3-Embedding-0.6B，fp16、max_length 1024）：
+- ✅ 已完成（2026-12-08 使用者執行；docs 57 s、峰值 3.28 GB）。**4-2a 句向量**（本機 RTX 5070 Laptop 8 GB；模型讀 models/Qwen3-Embedding-0.6B，fp16、max_length 1024）：
   ```
   python scripts/embed.py --what docs --batch-size 16                 # docs_ctx、docs_plain 各 6,240 筆（條 6,195＋basis 45）
   python scripts/embed.py --what cases --split train --batch-size 16  # 627 案
@@ -52,6 +52,13 @@
   - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+### P6 4-2b 2026-12-08｜召回定案（CC-20）
+- 句向量核對：docs_ctx／docs_plain 6,240×1024、cases train 627／val_tune 125／calib 125；ids 與 doc_ids.json、v1 split 順序完全一致；全部單位長度、無 NaN；
+  截斷 docs_ctx 12、docs_plain 9、train 20、val_tune 7、calib 9（與 4-2a 預估相同）。
+- retrieve.py（含 B2）跑 train／val_tune／calib → candidates_{split}.jsonl 定稿（前 100）；B2-plain 跑 val_tune、train（_plain 檔，只作消融）。
+- val_tune R@50（全部 gold）：B0 0.762、B1 0.879、B2 0.789、共現 0.866、RRF 0.972（無 B2 時 0.963）；尾部 RRF 0.941（無 B2 0.901）。B2-plain R@50 0.786、RRF 0.978。
+- 決定（decide_retrieval.py）：R@30 0.928、R@50 0.972 → K=50；R@K ≥ 0.9 → α=0.1 → configs/retrieval.yaml、DECISIONS CC-20。表：results/tables/t1_recall_val_tune.md（scripts/make_recall_table.py）。
+- check_progress M4：候選檔項目收窄為三個定稿檔。
 ### P6 4-2b 準備 2026-12-08｜句向量尚未產生，召回未定案
 - 收到 4-2b 時 data/interim/emb 沒有任何 .npy（embed 尚未執行）→ 不定案。先完成：retrieve.py 分層召回（全部／頭／尾 × 全集內 gold／全部 gold、依 source）、
   Recall@{20,30,50,100}、--doc-text plain（B2-plain）；scripts/decide_retrieval.py（K、α 事前規則；沒有 B2 時拒絕）；check_progress M4 加句向量與 retrieval.yaml。
