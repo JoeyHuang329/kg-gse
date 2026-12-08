@@ -59,10 +59,22 @@ def main() -> int:
     ap.add_argument("--gold-split", required=True)
     ap.add_argument("--first", type=int, default=None)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--decision", default=None, help="apply_time_rule 的判定檔：取其 sample 決定 --first（150／60）")
+    ap.add_argument("--per-case-dir", default=None, help="逐案結果（含 gold 判定）寫到這個資料夾：<run>.jsonl（evaluate.py 讀）")
     ap.add_argument("--allow-partial", action="store_true", help="允許固定順序的前 N 案有缺（只用於診斷；正式指標不可）")
     a = ap.parse_args()
     if is_test_split(a.gold_split):
         verify_t3_lock()
+    if a.decision:
+        d = json.loads(Path(a.decision).read_text(encoding="utf-8"))
+        first = {"test_t3_150": 150, "test_t3_60": 60}.get(d["sample"])
+        if first is None and str(d["sample"]).startswith("first_"):
+            first = int(str(d["sample"])[6:])
+        if first is None:
+            raise SystemExit(f"判定為 {d['sample']}：沒有可用的樣本（照實報告）")
+        if a.first and a.first != first:
+            raise SystemExit("--first 與判定檔不一致")
+        a.first = first
     from kggse.labels import LawIndex
     idx = LawIndex.load(ROOT / "data" / "interim", ROOT / "configs" / "law_classes.yaml",
                         ROOT / "configs" / "article_effective_overrides.yaml")
@@ -78,6 +90,15 @@ def main() -> int:
         if len(sc) != want and not a.allow_partial:      # 鎖定前審查 B-7：缺案不靜默略過
             raise SystemExit(f"{rid}：前 {want} 案中只有 {len(sc)} 案有輸出；加 --allow-partial 才計算（並如實報告）")
         res[rid] = {"n_scored": len(sc), "first": a.first, **summarize(sc)}
+        if a.per_case_dir:
+            pdir = Path(a.per_case_dir); pdir.mkdir(parents=True, exist_ok=True)
+            keep = ("case_id", "pred", "gold", "n_cited", "n_valid", "n_h1", "n_h2", "n_out_of_scope", "n_not_in_gold",
+                    "parse_failure", "seconds")
+            with (pdir / f"{rid}.jsonl").open("w", encoding="utf-8") as f:
+                for r in sc:
+                    c = v1[r["case_id"]]
+                    f.write(json.dumps({**{k: r.get(k) for k in keep}, "source": c.get("source"), "period": c.get("period")},
+                                       ensure_ascii=False) + "\n")
         print(json.dumps({"run": rid, **{k: (round(v, 4) if isinstance(v, float) else v) for k, v in res[rid].items()}},
                          ensure_ascii=False))
     if a.out:
