@@ -115,3 +115,22 @@ def rrf(ranks: Mapping[str, Mapping[str, int]], k: int = 60) -> dict[str, float]
 def recall_at(ranked: Sequence[str], gold: Iterable[str], k: int) -> float:
     g = set(gold)
     return float("nan") if not g else len(set(ranked[:k]) & g) / len(g)
+
+
+def stratified_recall(rankings: Mapping[str, Mapping[str, Sequence[str]]], golds: Mapping[str, Iterable[str]],
+                      ks: Sequence[int], keep=None, cases: Iterable[str] | None = None) -> dict:
+    """rankings：{方法: {case_id: 排序}}；golds：{case_id: gold 集合}。keep(gold_id) 決定該層要算的 gold（例：只算 tail）；
+    該層沒有任何 gold 的案件不計。回傳 {方法: {"R@k": 平均, …, "n_cases": n}}。"""
+    out = {}
+    ids = list(cases) if cases is not None else list(golds)
+    for m, rk in rankings.items():
+        vals = {k: [] for k in ks}
+        for cid in ids:
+            g = {a for a in golds[cid] if keep is None or keep(a)}
+            if not g:
+                continue
+            for k in ks:
+                vals[k].append(len(set(rk[cid][:k]) & g) / len(g))
+        n = len(vals[ks[0]])
+        out[m] = {**{f"R@{k}": (round(sum(v) / n, 4) if n else None) for k, v in vals.items()}, "n_cases": n}
+    return out

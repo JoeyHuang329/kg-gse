@@ -52,6 +52,11 @@
   - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+### P6 4-2b 準備 2026-12-08｜句向量尚未產生，召回未定案
+- 收到 4-2b 時 data/interim/emb 沒有任何 .npy（embed 尚未執行）→ 不定案。先完成：retrieve.py 分層召回（全部／頭／尾 × 全集內 gold／全部 gold、依 source）、
+  Recall@{20,30,50,100}、--doc-text plain（B2-plain）；scripts/decide_retrieval.py（K、α 事前規則；沒有 B2 時拒絕）；check_progress M4 加句向量與 retrieval.yaml。
+- val_tune（無 B2）R@50：RRF 全部 0.963、頭 0.984、尾 0.901；tail＝91 個 gold 條文中 46 個（50.5%，切點頻率 3，含 train 未出現 16 個）。
+
 ### P6 4-2a 2026-12-08｜候選全集、句向量 CLI、召回
 - kggse/candidates.py＋scripts/build_candidates_universe.py：U(事故日)＝obligation／structure／parent 法規、各條依 CC-9 綁版本、扣除職安法 BASIS（6、51）／MANAGEMENT（20、21、23、25、32、34）／PENALTY（40–49）。
   train／val_tune／calib 的事故日共 7 個版本組合，全集 2,054–2,252 條。上限：三個 split 的 gold_specific 100% 在全集內（gold 與全集用同一套角色與類別規則）。

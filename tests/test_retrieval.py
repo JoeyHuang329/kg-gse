@@ -88,3 +88,18 @@ def test_embed_refuses_test_splits():
             m.refuse_test(s)
     m.refuse_test("val_tune")
     assert m.QUERY_PREFIX.startswith("Instruct: 根據職業災害案情") and m.QUERY_PREFIX.endswith("Query: ")
+
+
+def test_stratified_recall_and_decision_rule():
+    from kggse.retrieval import stratified_recall
+    rk = {"M": {"c1": ["a", "b", "c"], "c2": ["x", "y"]}}
+    g = {"c1": {"a", "c"}, "c2": {"z"}}
+    out = stratified_recall(rk, g, (1, 3))
+    assert out["M"]["R@1"] == round((0.5 + 0) / 2, 4) and out["M"]["R@3"] == 0.5 and out["M"]["n_cases"] == 2
+    tail_only = stratified_recall(rk, g, (3,), keep=lambda a: a == "c")
+    assert tail_only["M"] == {"R@3": 1.0, "n_cases": 1}               # c2 在這層沒有 gold → 不計
+    spec = importlib.util.spec_from_file_location("decide_retrieval", ROOT / "scripts" / "decide_retrieval.py")
+    d = importlib.util.module_from_spec(spec); spec.loader.exec_module(d)
+    assert d.decide(0.95, 0.955) == {"K": 30, "alpha": 0.1, "rrf_recall_at_K": 0.95}     # 差 < 1 點 → 30
+    assert d.decide(0.88, 0.93) == {"K": 50, "alpha": 0.1, "rrf_recall_at_K": 0.93}
+    assert d.decide(0.80, 0.85)["alpha"] == 0.2
