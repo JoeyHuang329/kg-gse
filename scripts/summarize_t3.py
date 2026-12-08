@@ -75,7 +75,7 @@ def main() -> int:
         meta, rows = load(run)
         m = summarize(rows)
         n = len(rows)
-        g1like = prefix.startswith(("t3_g1", "t3_b11"))
+        g1like = prefix.replace("t3_r2_", "t3_").startswith(("t3_g1", "t3_b11"))
         early = (sum(bool(r["end_chosen"]) if "end_chosen" in r else len(r.get("chosen_ids") or []) < min(r.get("n_candidates", 0), 8)
                      for r in rows) if g1like else None)
         avg_k = sum(len(r.get("pred") or []) for r in rows) / n if n else 0.0
@@ -110,10 +110,12 @@ def main() -> int:
     head = [f"# T3 val_tune（20 案；seed 20261127）{'— 第一輪（模板 v1，CC-30 之前）' if a.round == 'r1' else '— CC-30 第二輪（模板 v2）'}", "",
             "| 方法 | 案數 | H1 次數（率） | H2 次數（率） | 引用 P | 引用 R | 引用 F1 | 不在 gold 引用率 | 解析失敗率 | 平均引用數 | 秒／案 |",
             "|---|---|---|---|---|---|---|---|---|---|---|"]
-    foot = ["", f"- η 選擇：{out['eta_rule']} → **η = {eta}**（三個 η 的引用 F1：{ {k: round(v, 4) for k, v in done.items()} }）。",
+    foot = ["", f"- η 選擇：{out['eta_rule']} → **η = {eta}**（各 η 的引用 F1：{ {k: round(v, 4) for k, v in done.items()} }）。",
             "- 引用 P／R／F1 為條層級 micro；H1＝不存在於任何版本，H2＝存在但不在事故日有效版本（CC-9 施行日覆寫）。",
             "- 早停：G1／B11 選了結束選項（在達到 min(|S|, 8) 之前停下）的案數。"] + fb_lines + [
-            "- 秒／案：Colab L4（Qwen3-8B bf16）；含 OOM 後重試的時間。B12 為本機 API。",
+            ("- 秒／案：Colab L4（Qwen3-8B bf16）；第一輪含大量 OOM 後重試的時間。" if a.round == "r1" else
+             "- 秒／案：Colab L4（Qwen3-8B bf16；CC-30 c 之後 log 中 OOM 警告 0 則）。") + " B12 為本機 API。",
+            "- 空集合：G1／B11 第一槽就選結束選項的案件，預測為空（計入 P／R／F1；不算解析失敗）。",
             "- val 全部來自職安署 2017 年；不含臺中市與 2019 年以後的案件。"]
     tables = ROOT / "results" / "tables"
     tables.mkdir(parents=True, exist_ok=True)

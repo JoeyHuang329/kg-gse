@@ -3,12 +3,12 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅、4-2a ✅、4-2b ✅ 召回定案 CC-20：K=50、α=0.1；4-3b ✅、4-4 ✅ final 設定＋eval.yaml＋calib 預演；尚未鎖定）
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
-- 最後一次全綠測試：500 passed, 6 skipped, 1 warning in 171.57s（5-2 CC-30，2026-12-09）
+- 最後一次全綠測試：500 passed, 6 skipped, 1 warning in 126.17s（5-2 第二輪，2026-12-09）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-1. M5：第一輪 T3 val 的 G1 結束選項從未勝出 → CC-30（模板 v2、lm_norm mean、logits_to_keep、trace）。等使用者在 Colab 跑第二輪 val（t3_r2_*；notebooks/colab_t3.md 格 6）與本機 B12 val（模板 v2）→ 「T3 val 完成」後 `python scripts/summarize_t3.py`（含 CC-30 備案判定）→ 選 η、寫 configs/final_t3/。repo 改 Private 後再 push（V-14）。
+1. M5：T3 val 第二輪完成（CC-30；results/tables/t3_val.md）：η＝4（引用 F1 0.556；在網格邊界）；CC-30 備案未觸發（結束選項被選中 95%）。**B12 第二輪 val 尚未執行**（使用者本機；指令見「待使用者執行」）→ 補進 t3_val 表後進 5-3（configs/final_t3、--stop-after、lock_final t3、bundle_test；docs/plans/68 階段 3）。repo 改 Private 後再 push（V-14）。
 2. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 ## 待使用者確認（MVS 下可延後，不擋 M3）
 - ✅ 已裁決（CC-26～28，4-3b）——原 4-3 停損紀錄：BOX 最佳 top-k ex-F1 0.332（box_d64_T0.1_dep1）vs A1 0.384、RRF 0.442、B1 0.504；CRC ex-F1 0.169 vs A1 0.227、RRF 0.226。包含機率 ≈ 1.000（L_sub 幾乎無約束力）。表：results/tables/t1_val_tune.md；曲線：runs/t1_*_val/history.json。
