@@ -1,0 +1,113 @@
+{
+ "article": "升降機安全檢查構造標準@2014-06-27/a8",
+ "nodes": [
+  {
+   "node_id": "升降機安全檢查構造標準@2014-06-27/a8",
+   "type": "Article",
+   "label": "升降機安全檢查構造標準 第8條",
+   "page": 4
+  },
+  {
+   "node_id": "升降機安全檢查構造標準@2014-06-27/a8/formula0",
+   "type": "Formula",
+   "label": "公式：λ<20  時,σk =σca",
+   "page": null
+  },
+  {
+   "node_id": "升降機安全檢查構造標準@2014-06-27/a8/formula1",
+   "type": "Formula",
+   "label": "公式：20≦λ≦200 時,σk =(1)/(ω)σca",
+   "page": null
+  },
+  {
+   "node_id": "升降機安全檢查構造標準@2014-06-27/a8/var:λ",
+   "type": "Variable",
+   "label": "變數 λ：有效細長比",
+   "page": null
+  },
+  {
+   "node_id": "升降機安全檢查構造標準@2014-06-27/a8/var:σca",
+   "type": "Variable",
+   "label": "變數 σca：容許抗壓應力",
+   "page": null
+  },
+  {
+   "node_id": "升降機安全檢查構造標準@2014-06-27/a8/var:σk",
+   "type": "Variable",
+   "label": "變數 σk：容許挫曲應力",
+   "page": null
+  },
+  {
+   "node_id": "升降機安全檢查構造標準@2014-06-27/a8/var:ω",
+   "type": "Variable",
+   "label": "變數 ω：挫曲係數如附表規定",
+   "page": null
+  },
+  {
+   "node_id": "升降機安全檢查構造標準@2014-06-27/appendix/附表",
+   "type": "Appendix",
+   "label": "附表：附表挫曲係數（4 頁）｜λ 0 1 2 3 4 5 6 7 8 9；20 1.00 1.00 1.00 1.00 1.01 1.01 1.01 1.…",
+   "page": null
+  }
+ ],
+ "edges": [
+  {
+   "src": "升降機安全檢查構造標準@2014-06-27/a8",
+   "dst": "升降機安全檢查構造標準@2014-06-27/appendix/附表",
+   "rel": "CITES_APPENDIX",
+   "token": "附表"
+  },
+  {
+   "src": "升降機安全檢查構造標準@2014-06-27/a8",
+   "dst": "升降機安全檢查構造標準@2014-06-27/a8/formula0",
+   "rel": "HAS_FORMULA"
+  },
+  {
+   "src": "升降機安全檢查構造標準@2014-06-27/a8",
+   "dst": "升降機安全檢查構造標準@2014-06-27/a8/formula1",
+   "rel": "HAS_FORMULA"
+  },
+  {
+   "src": "升降機安全檢查構造標準@2014-06-27/a8/var:ω",
+   "dst": "升降機安全檢查構造標準@2014-06-27/appendix/附表",
+   "rel": "LOOKUP_IN",
+   "token": "附表"
+  },
+  {
+   "src": "升降機安全檢查構造標準@2014-06-27/a8/var:λ",
+   "dst": "升降機安全檢查構造標準@2014-06-27/a8/formula0",
+   "rel": "VARIABLE_OF"
+  },
+  {
+   "src": "升降機安全檢查構造標準@2014-06-27/a8/var:λ",
+   "dst": "升降機安全檢查構造標準@2014-06-27/a8/formula1",
+   "rel": "VARIABLE_OF"
+  },
+  {
+   "src": "升降機安全檢查構造標準@2014-06-27/a8/var:σca",
+   "dst": "升降機安全檢查構造標準@2014-06-27/a8/formula0",
+   "rel": "VARIABLE_OF"
+  },
+  {
+   "src": "升降機安全檢查構造標準@2014-06-27/a8/var:σca",
+   "dst": "升降機安全檢查構造標準@2014-06-27/a8/formula1",
+   "rel": "VARIABLE_OF"
+  },
+  {
+   "src": "升降機安全檢查構造標準@2014-06-27/a8/var:σk",
+   "dst": "升降機安全檢查構造標準@2014-06-27/a8/formula0",
+   "rel": "VARIABLE_OF"
+  },
+  {
+   "src": "升降機安全檢查構造標準@2014-06-27/a8/var:σk",
+   "dst": "升降機安全檢查構造標準@2014-06-27/a8/formula1",
+   "rel": "VARIABLE_OF"
+  },
+  {
+   "src": "升降機安全檢查構造標準@2014-06-27/a8/var:ω",
+   "dst": "升降機安全檢查構造標準@2014-06-27/a8/formula1",
+   "rel": "VARIABLE_OF"
+  }
+ ],
+ "n_rows_total": 0
+}
