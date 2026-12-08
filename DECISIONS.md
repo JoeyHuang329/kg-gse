@@ -106,4 +106,7 @@
 | CC-17 | ✅ | 引用核對新增 VERSION_TEXT（句子含有只出現在非事故日版本同條同項款的文字，≥ 6 字），取代 SUSPECT_VERSION，與 SUSPECT_NUMBER 分開計數；只比對報告檔案年度次年年底前已公布的版本。taichung-108-002-01 歸 VERSION_TEXT。suspect_v3 只報判定，不報精確度（2026-12-08） |
 | CC-18 | ✅ | refers_check10 10/10 正確。跨法規 REFERS_TO 依來源條（項）施行日（CC-9 覆寫）選目標版本，目標版本也須已施行（103 條邊改連）。項款目標文字與列舉沿用的後續項款原已在圖譜中（抽查檔沒帶出，已補）。另：引用偵測接受漏寫「條」（「第25第1.2項」）（2026-12-08） |
 | CC-19 | ✅ | data.yaml 刪除 concept_min_score，改寫程式實際使用的版本對齊規則 alignment: {keep_tau: 0.35, same_number_bonus: 0.15, review_below: 0.5}（另列 split_tau: 0.5，原為函式預設）；version_align.align_params 讀取、stages.align_versions 使用。以 HEAD 程式與新程式各跑一次，對齊輸出逐檔相同（2026-12-08） |
+| CC-21 | ✅ | 包含對改為「同一括號」層級：只有同一括號中 SPECIFIC 條文與（暨之後的）母法依據的配對才算，一個括號多個 SPECIFIC 各自配對；案件層級跨括號共現不算。以案件數計，≥ 2 保留；basis 取該括號寫到的最細層級（款 > 項 > 條）。案件層級舊檔改名 hier_pairs_caselevel_superseded.jsonl 保留不用（2026-12-08） |
+| CC-22 | ✅ | 母法依據節點（項、款）沒有 text_with_context，改用替代文字：「法規名｜章｜條項款：項首句＋本節點與下層文字」，NFKC（kggse.node_text.basis_text；data/interim/hier/basis_nodes.jsonl）（2026-12-08） |
+| CC-23 | ✅ | 圖譜快照 kg-v1：M4 讀的 legal_nodes、legal_edges、basis_categories、alignment/*、article_effective_overrides.yaml、law_classes.yaml 的 SHA256 寫進 data/interim/frozen_aux/kg-v1.SHA256SUMS（不寫進 data/processed/v1）。產生程式遇到已登記檔案預設拒絕覆寫（--force）；check_progress --deep 檢查雜湊。v1 與 kg-v1 都使用凍結時的對齊檔；norm_text 之後重跑的版本只在限制中說明（frozen_aux/kg-v1_NOTES.md），不使用（2026-12-08） |
 

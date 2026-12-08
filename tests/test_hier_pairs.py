@@ -10,23 +10,58 @@ spec.loader.exec_module(chp)
 P = "職業安全衛生法@2013-07-03"
 
 
-def case(spec_concepts, basis):
-    gs = [f"X@1/a{i}" for i in range(len(spec_concepts))]
-    return {"gold_specific": gs, "concepts": dict(zip(gs, spec_concepts)), "gold_basis": basis}
+def ref(id_, role, bound):
+    return {"id": id_, "role": role, "bound": bound, "unresolved": None, "flags": []}
+
+
+def blk(*refs):
+    return {"section": "measures_raw", "block": "(…)", "refs": list(refs)}
+
+
+def mk(cid, specs, blocks):
+    gs = [f"X@1/a{k}" for k in specs]
+    return ({"case_id": cid, "gold_specific": gs, "concepts": {a: f"c{a.split('/a')[1]}" for a in gs}},
+            {"case_id": cid, "citations": blocks})
+
+
+S1 = ref("X/a1", "SPECIFIC", "X@1/a1")
+S2 = ref("X/a2", "SPECIFIC", "X@1/a2")
+B_P1 = ref("職業安全衛生法/a6/p1", "BASIS", f"{P}/a6")
+B_S5 = ref("職業安全衛生法/a6/p1/s5", "BASIS", f"{P}/a6")
+B_23 = ref("職業安全衛生法/a23/p1", "BASIS", f"{P}/a23")
 
 
 def test_finest_keeps_kuan_over_paragraph():
     assert chp.finest([f"{P}/a6/p1", f"{P}/a6/p1/s5", f"{P}/a23/p1"]) == [f"{P}/a23/p1", f"{P}/a6/p1/s5"]
 
 
-def test_count_pairs_min_cases_and_finest():
-    train = [case(["c1"], [f"{P}/a6/p1", f"{P}/a6/p1/s5"]),     # 同案有項與款 → 只算款
-             case(["c1"], [f"{P}/a6/p1/s5"]),
-             case(["c1", "c2"], [f"{P}/a6/p1"]),
-             case(["c2"], [f"{P}/a6/p1"])]
-    kept, allc, dropped = chp.count_pairs(train, min_cases=2)
-    assert kept == {("c1", f"{P}/a6/p1/s5"): 2, ("c2", f"{P}/a6/p1"): 2}
-    assert allc[("c1", f"{P}/a6/p1")] == 1 and dropped == 1
+def test_basis_node_keeps_written_level():
+    assert chp.basis_node(B_S5) == f"{P}/a6/p1/s5"
+    assert chp.basis_node(ref("職業安全衛生法/a6", "BASIS", f"{P}/a6")) == f"{P}/a6"
+    assert chp.basis_node({**B_P1, "bound": None, "unresolved": "OLD_NAME"}) is None
+
+
+def test_bracket_level_only_same_block():
+    # 案 1：a1 與 a6/p1 同括號；a2 在另一個括號、和 a23 同括號 → (c2, a6/p1) 不算（跨括號）
+    t1, l1 = mk("k1", [1, 2], [blk(S1, B_P1), blk(S2, B_23)])
+    pairs = chp.block_pairs(l1, t1["gold_specific"], t1["concepts"])
+    assert set(pairs) == {("c1", f"{P}/a6/p1"), ("c2", f"{P}/a23/p1")}
+
+
+def test_bracket_multiple_specific_and_finest():
+    t1, l1 = mk("k1", [1, 2], [blk(S1, S2, B_P1, B_S5)])   # 同括號項與款 → 只留款；兩個 SPECIFIC 各配
+    assert set(chp.block_pairs(l1, t1["gold_specific"], t1["concepts"])) == {("c1", f"{P}/a6/p1/s5"), ("c2", f"{P}/a6/p1/s5")}
+
+
+def test_count_pairs_by_cases_min2():
+    data = [mk("k1", [1], [blk(S1, B_P1), blk(S1, B_P1)]),   # 同案兩個括號只算 1
+            mk("k2", [1], [blk(S1, B_P1)]),
+            mk("k3", [2], [blk(S2, B_P1)])]
+    train = [t for t, _ in data]
+    labeled = {l["case_id"]: l for _, l in data}
+    kept, allc, _ = chp.count_pairs(train, labeled, min_cases=2)
+    assert kept == {("c1", f"{P}/a6/p1"): 2} and allc[("c2", f"{P}/a6/p1")] == 1
+    assert chp.is_parent_a6(f"{P}/a6/p1/s5") and not chp.is_parent_a6(f"{P}/a23/p1")
 
 
 def test_align_params_from_config():

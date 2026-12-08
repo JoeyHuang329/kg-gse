@@ -328,6 +328,12 @@ def deep_checks() -> list[Check]:
             if not f.exists() or hashlib.sha256(f.read_bytes()).hexdigest() != m.group(1):
                 bad.append(m.group(2))
         cs.append(Check(f"{sums.parent.name} 雜湊一致", n > 0 and not bad, f"{n} 個檔" + (f"；不符：{bad[:3]}" if bad else "")))
+    kg_sums = ROOT / "data" / "interim" / "frozen_aux" / "kg-v1.SHA256SUMS"     # CC-23
+    if kg_sums.exists():
+        sys.path.insert(0, str(ROOT / "src"))
+        from kggse.frozen_aux import verify as kg_verify
+        n, bad = kg_verify()
+        cs.append(Check("kg-v1 雜湊一致（CC-23）", n > 0 and not bad, f"{n} 個檔" + (f"；問題：{bad[:3]}" if bad else "")))
     for sp in g("data/processed/v*/splits*.json"):
         try:
             d = json.loads(sp.read_text(encoding="utf-8"))

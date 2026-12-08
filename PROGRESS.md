@@ -1,9 +1,9 @@
 # PROGRESS（每個工作階段結束前由 Claude 更新；/handoff 會自動整理）
 
 ## 現在
-- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅：graph_agg、點模型、指標、包含對、CC-19）
-- 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）
-- 最後一次全綠測試：2026-12-08，424 passed, 1 skipped（凍結 v1 後）
+- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅：括號層級包含對、kg-v1 快照、CC-21～23）
+- 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
+- 最後一次全綠測試：見最新的工作階段紀錄（4-1：447 passed, 1 skipped）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
@@ -11,8 +11,6 @@
 1. M4 4-2 起（64 §4）。repo 改 Private 後再 push（V-14）。
 2. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 ## 待使用者確認（MVS 下可延後，不擋 M3）
-- 母法依據節點（職安法 a6/p1、a6/p1/s5、a23/p1 等 9 個）在 legal_nodes 沒有 text_with_context（只有「條」節點有）。count_hier_pairs 另組 derived_text（法規名｜章｜第N條第M項第K款：項首句＋款文字，data/interim/hier/basis_nodes.jsonl），M4 編碼母法依據時用它：是否同意？
-- v1 的對齊中間檔早於 3-1（cffeb41）的 norm_text 接線：用目前程式重跑時，相似度分數有差（最大 0.27）、4 列 NEEDS_REVIEW 不同，「職業安全衛生顧問服務機構與其顧問服務人員之認可及管理規則」2 個版本 6 個條的 concept_id 不同。v1 所有案件的 concept 參照（2,907 個）都不受影響。v1 已凍結，interim 對齊檔已還原成凍結時的內容；要在之後的 v2 重建，還是記為已知限制？
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
 - 條文部分尚未生效（36 條中 17 條只有某項／款／附表列未生效）：目前整條標 NOT_YET_EFFECTIVE＋EFFECTIVE_PARTIAL_SCOPE；要不要細到項／附表列？
@@ -24,7 +22,7 @@
 
 ## 已知問題／技術債
 - osha-106-002-18（設施規則 a23 → 應為 a24）：已在 suspect20_dev 第 21 列判為「不一致」，不需要再判；gold 依規則不修改（2026-12-08 使用者確認）。
-- v1 對齊中間檔與目前程式輸出不同步（見「待使用者確認」）；不影響 v1 案件標籤。
+- ✅ 已處理（CC-23）：v1 對齊中間檔早於 norm_text 接線；v1 與 kg-v1 都使用凍結時的對齊檔，重跑版本不使用；限制寫在 data/interim/frozen_aux/kg-v1_NOTES.md（DATA_CARD 已凍結，報告時併入）。
 - case_id 是檔內序號：3-1c 收回漏切的案件後，osha 有 229 個 case_id 位移（對照表 data/interim/cases/case_id_map_3-1c.csv；你核對過的 osha-104-003-131 → osha-104-003-132）。凍結 v1 後不再變動。
 - NO_EVENT_DATE 由 182 → 186（新收回的案件中 4 案無日期；CC-6 照常排除）。
 - 案件文字已知雜訊（寫進資料卡）：跨頁時插在句中的照片說明內容（例：「斷掉之桃花心木樹幹」）無法可靠判斷，保留；TYPE_TAB_MISMATCH 59 案（側欄是彙編分章，例：「其他11」下的溺斃），只標旗標。
@@ -38,10 +36,23 @@
 - 公式 28 個 LAYOUT_UNRELIABLE（框線字元畫的根號／分數），不進抽查，需人工對照。
 - ML 測試需要 tokenizers、transformers（已裝在 .venv，pyproject 的 dev extra 未含）。
 
-## 要在 Colab 執行的指令
-- （空）
+## 要在本機／Colab 執行的指令
+- 4-2a 句向量（embed.py 完成後；本機 RTX 5070 Laptop 8 GB）：輸入只讀 data/interim/emb/node_texts.jsonl（37,876 節點）、docs_plain.jsonl（8,390 條）
+  與 train／val_tune／calib 案件（877 案；test 案件在 /lock-final t1 之後才算，CC-1）。共約 4.7 萬段文字（中位數 61 字、p95 243 字、最長約 1,600 字）。
+  預估：Qwen3-Embedding-0.6B fp16，依長度排序分批（batch 32、max_len 512），顯存峰值約 3–4 GB，GPU 約 5–10 分鐘；第一次另需下載約 1.2 GB。
+  只用 CPU 約 1–2 小時（不建議）。
 
 ## 工作階段紀錄（新的寫在最上面）
+### P6 4-1b 2026-12-08｜括號層級包含對、kg-v1 快照、CC-21～23
+- CC-21：count_hier_pairs 改為同一括號層級（cases_labeled 的 citations 區塊；只用 v1 train）。新舊：配對 374 → 129（全部 814 → 260）；
+  涵蓋 specific concept 126 → 117；basis 節點 9 → 3（a6/p1 116 對、a6/p1/s5 10、a6/p1/s3 3）；train gold 有包含對 90.6% → 71.3%。
+  a20／a23／a32 不再出現；非 a6 的配對只有 5 個（a10/p1、a10/p3、a16，各 1 案），都未達 ≥ 2（hier_nonA6_blocks.jsonl）。舊檔改名 *_caselevel_superseded。
+- CC-22：kggse/node_text.py（basis_text、part_text、plain_text，全部 NFKC）；basis_nodes.jsonl 改用它。
+- CC-23：kggse/frozen_aux.py＋scripts/freeze_kg_snapshot.py → kg-v1.SHA256SUMS（80 檔）；build_kg、align_versions、make_article_effective_overrides 預設拒絕覆寫（--force）；
+  check_progress --deep 加「kg-v1 雜湊一致」。補充限制 frozen_aux/kg-v1_NOTES.md。
+- 4-2a 文件端：scripts/make_node_texts.py → data/interim/emb/node_texts.jsonl（條 8,390、項 12,019〔其中 1 個母法依據〕、款 15,650、目 1,775、母法款別 42，共 37,876）、docs_plain.jsonl（8,390）。
+- graph_agg：has_part_depth（1＝直接子節點，預設；"all"＝遞移閉包）。v1 圖上閉包時，8,165 個有子節點的條中 2,988 個的「項」權重 < 0.5（被款、目稀釋）；depth=1 時項權重＝1。4-3 只在 val_tune 比較兩者，計入 3 組額度。
+
 ### P6 4-1 2026-12-08｜graph_agg、點模型、指標、包含對、CC-19
 - CC-19：data.yaml 的 concept_min_score 刪除，改 alignment.{keep_tau 0.35, same_number_bonus 0.15, review_below 0.5, split_tau 0.5}；version_align.align_params 讀取。
   HEAD 程式與新程式輸出逐檔相同。另發現 v1 的對齊中間檔早於 norm_text 接線（見待確認）；interim 已還原成凍結時內容。make_datacard 在 v1 已凍結時拒絕覆寫。

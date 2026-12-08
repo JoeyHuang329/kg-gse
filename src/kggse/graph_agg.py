@@ -9,7 +9,9 @@
 
 關係（62 §4）：HAS_PART、REFERS_TO、DELEGATED_BY、SAME_CONCEPT，四種都雙向：
 正向鍵為關係名，反向鍵為「<關係>^-1」，各有自己的 W_r。邊的方向沿用 legal_edges（src → dst）：
-- HAS_PART（父 → 子）：正向＝父節點聚合子節點（條←項、款）；預設取遞移閉包，條直接聚合其下所有項、款、目。
+- HAS_PART（父 → 子）：正向＝父節點聚合子節點。has_part_depth=1（預設）只聚合直接子節點（條←項、項←款、款←目；
+  中間層不在 node_index 時往下找到最近的、在 index 中的子孫）；has_part_depth="all" 取遞移閉包（條直接聚合其下所有項、款、目）。
+  閉包下，款多的條（例：職安法 a6/p1 有 14 款）其均值主要由款決定，項的權重被稀釋；兩種設定只在 val_tune 比較（4-3）。
 - REFERS_TO／DELEGATED_BY（來源條 → 被參照條／母法條）：正向＝來源聚合目標；反向＝目標聚合來源。
 - SAME_CONCEPT（條 → Concept 節點）：Concept 節點通常不在 node_index（沒有文字特徵），
   此時改為「同一 concept 的條文彼此相連」（hub 收縮）。收縮後的關係是對稱的，反向矩陣與正向相同，
@@ -42,11 +44,13 @@ def _sparse_mean(pairs: Iterable[tuple[int, int]], n: int) -> torch.Tensor:
 
 def build_adjacency(legal_edges: Iterable[Mapping], node_index: Mapping[str, int],
                     relations: Iterable[str] = DEFAULT_RELATIONS, *, bidirectional: bool = True,
-                    has_part_closure: bool = True, hub_relations: Iterable[str] = ("SAME_CONCEPT",),
+                    has_part_depth: int | str = 1, hub_relations: Iterable[str] = ("SAME_CONCEPT",),
                     lift: bool = True) -> dict[str, torch.Tensor]:
     """legal_edges（含 src、dst、rel 的 dict）＋ node_index（node_id → 列號）→ {關係鍵: 稀疏鄰接}。
 
     回傳的每個矩陣 A_r 形狀 [N, N]，A_r[p, u] = 1/|N_r(p)|（u ∈ N_r(p)），所以 A_r @ h ＝ 鄰居平均。"""
+    if has_part_depth not in (1, "all"):
+        raise ValueError('has_part_depth 只能是 1 或 "all"')
     edges = list(legal_edges)
     relations = list(relations)
     hubs = set(hub_relations)
@@ -70,13 +74,15 @@ def build_adjacency(legal_edges: Iterable[Mapping], node_index: Mapping[str, int
     out: dict[str, torch.Tensor] = {}
     for rel in relations:
         fwd: set[tuple[int, int]] = set()
-        if rel == "HAS_PART" and has_part_closure:
+        if rel == "HAS_PART":
             for p_id, i in node_index.items():
                 stack = list(children.get(p_id, ()))
                 while stack:
                     c = stack.pop()
                     if c in node_index and node_index[c] != i:
                         fwd.add((i, node_index[c]))
+                        if has_part_depth == 1:
+                            continue                     # 只到最近一層在 index 中的子孫
                     stack.extend(children.get(c, ()))
             hub_mode = False
         else:

@@ -24,7 +24,7 @@ def dense(A):
 
 
 def test_build_adjacency_relations_and_closure():
-    adj = build_adjacency(EDGES, IDX)
+    adj = build_adjacency(EDGES, IDX, has_part_depth="all")
     assert set(adj) == {"HAS_PART", "HAS_PART" + INV, "REFERS_TO", "REFERS_TO" + INV,
                         "DELEGATED_BY", "DELEGATED_BY" + INV, "SAME_CONCEPT"}   # SAME_CONCEPT 收縮後對稱，無反向鍵
     hp = dense(adj["HAS_PART"])
@@ -101,3 +101,38 @@ def test_gradients_flow():
     h = torch.randn(len(NODES), 4, requires_grad=True)
     m(h, adj).sum().backward()
     assert h.grad is not None and all(w.weight.grad is not None for w in m.W.values())
+
+
+def test_has_part_depth_1_only_direct_children():
+    adj = build_adjacency(EDGES, IDX)                     # 預設 depth=1
+    hp = dense(adj["HAS_PART"])
+    a1, p1, s1 = IDX["L@1/a1"], IDX["L@1/a1/p1"], IDX["L@1/a1/p1/s1"]
+    assert hp[a1, p1] == 1.0 and hp[a1, s1] == 0.0 and hp[p1, s1] == 1.0
+    assert dense(adj["HAS_PART" + INV])[s1].tolist() == [0.0, 1.0] + [0.0] * (len(NODES) - 2)
+
+
+def test_has_part_depth_1_skips_missing_middle_layer():
+    idx = {"A/a1": 0, "A/a1/p1/s1": 1, "A/a1/p1/s2": 2}   # 項不在 index → 條直接接到款
+    edges = [{"src": "A/a1", "dst": "A/a1/p1", "rel": "HAS_PART"},
+             {"src": "A/a1/p1", "dst": "A/a1/p1/s1", "rel": "HAS_PART"},
+             {"src": "A/a1/p1", "dst": "A/a1/p1/s2", "rel": "HAS_PART"}]
+    hp = dense(build_adjacency(edges, idx, relations=["HAS_PART"], has_part_depth=1)["HAS_PART"])
+    assert hp[0, 1] == 0.5 and hp[0, 2] == 0.5
+
+
+def test_has_part_depth_all_dilution_vs_depth_1():
+    """條有 1 項、項下 4 款：depth=1 時條＝項的特徵；閉包時項只占 1/5。"""
+    ids = ["A/a1", "A/a1/p1"] + [f"A/a1/p1/s{k}" for k in range(1, 5)]
+    idx = {n: i for i, n in enumerate(ids)}
+    edges = [{"src": "A/a1", "dst": "A/a1/p1", "rel": "HAS_PART"}] + \
+            [{"src": "A/a1/p1", "dst": f"A/a1/p1/s{k}", "rel": "HAS_PART"} for k in range(1, 5)]
+    h = torch.tensor([[0.0], [10.0], [0.0], [0.0], [0.0], [0.0]])
+    m1 = dense(build_adjacency(edges, idx, relations=["HAS_PART"], bidirectional=False)["HAS_PART"]) @ h
+    ma = dense(build_adjacency(edges, idx, relations=["HAS_PART"], bidirectional=False, has_part_depth="all")["HAS_PART"]) @ h
+    assert m1[0, 0] == 10.0 and ma[0, 0] == 2.0
+
+
+def test_has_part_depth_invalid():
+    import pytest
+    with pytest.raises(ValueError):
+        build_adjacency(EDGES, IDX, has_part_depth=2)

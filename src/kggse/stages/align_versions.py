@@ -70,7 +70,7 @@ def esc(t: str) -> str:
     return t.replace("|", "｜").replace("\n", " ")
 
 
-def run(cfg: dict) -> dict:
+def run(cfg: dict, force: bool = False) -> dict:
     global REVIEW_SCORE
     from ..versions import VersionRegistry, SCOPE_START
     from ..version_align import align_versions, align_params, concept_ids
@@ -78,6 +78,8 @@ def run(cfg: dict) -> dict:
     from .parse_laws import load_versions
     interim = ROOT / cfg.get("interim", "data/interim")
     out = interim / "alignment"
+    from ..frozen_aux import guard_overwrite
+    guard_overwrite([out, interim / "kg" / "basis_categories.json"], force)   # CC-23
     out.mkdir(parents=True, exist_ok=True)
     for f in out.glob("*.csv"):
         f.unlink()
@@ -260,9 +262,9 @@ def write_basis_section(basis: dict) -> list[str]:
 
 
 def main() -> None:
-    args = parse_args("P2 align_versions")
+    args = parse_args("P2 align_versions", lambda ap: ap.add_argument("--force", action="store_true", help="覆寫 kg-v1 已登記的檔案（CC-23）"))
     cfg = load_config(args.config)
-    print(json.dumps(run(cfg), ensure_ascii=False, indent=1))
+    print(json.dumps(run(cfg, force=args.force), ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":

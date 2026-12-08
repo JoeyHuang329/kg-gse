@@ -135,8 +135,11 @@ def write_stats(path: Path, b, nodes: list[dict], edges: list[dict]) -> dict:
 
 
 def main() -> None:
-    args = parse_args("P2 build_kg")
+    args = parse_args("P2 build_kg", lambda ap: ap.add_argument("--force", action="store_true", help="覆寫 kg-v1 已登記的檔案（CC-23）"))
     cfg = load_config(args.config)
+    from ..frozen_aux import guard_overwrite
+    out = ROOT / cfg.get("interim", "data/interim") / "kg"
+    guard_overwrite([out / "legal_nodes.jsonl", out / "legal_edges.jsonl"], args.force)   # CC-23
     b = build(cfg)
     nodes, edges, unres = b.output()
     out = ROOT / cfg.get("interim", "data/interim") / "kg"

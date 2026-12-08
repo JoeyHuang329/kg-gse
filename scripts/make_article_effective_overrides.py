@@ -58,7 +58,11 @@ def main() -> int:
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("--status", choices=("draft", "final"), default=None)
+    ap.add_argument("--force", action="store_true", help="覆寫 kg-v1 已登記的檔案（CC-23）")
     args = ap.parse_args()
+    sys.path.insert(0, str(ROOT / "src"))
+    from kggse.frozen_aux import guard_overwrite
+    guard_overwrite([OUT], args.force)   # CC-23
     status = args.status
     if status is None and OUT.exists():
         import yaml as _y
