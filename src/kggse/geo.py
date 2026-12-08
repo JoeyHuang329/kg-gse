@@ -95,12 +95,27 @@ class PointApplicability(nn.Module):
     def embed(self, h_prov: torch.Tensor) -> torch.Tensor:
         return self.e(h_prov)
 
-    def log_contain(self, h_case: torch.Tensor, h_prov: torch.Tensor) -> torch.Tensor:
+    def dot_score(self, h_case: torch.Tensor, h_prov: torch.Tensor) -> torch.Tensor:
+        """(z·e_p)/T（不含 b、不過 sigmoid）；CC-26 的幾何項 g。"""
         z = self.z(h_case).unsqueeze(1)                               # [B,1,d]
-        e = self.e(h_prov)                                            # [B,K,d]
-        return F.logsigmoid((z * e).sum(-1) / self.temp + self.b)
+        return (z * self.e(h_prov)).sum(-1) / self.temp
+
+    def log_contain(self, h_case: torch.Tensor, h_prov: torch.Tensor) -> torch.Tensor:
+        return F.logsigmoid(self.dot_score(h_case, h_prov) + self.b)
 
 
 def hierarchy_loss_point(model: PointApplicability, h_general, h_specific):
     """A1 的階層損失（鄰近）：mean ||e_s − e_g||²。"""
     return (model.embed(h_specific) - model.embed(h_general)).pow(2).sum(-1).mean()
+
+
+def hierarchy_neg_loss(model: BoxApplicability, h_general, h_specific):
+    """CC-28 包含負例：−log(1 − P(B_g | B_s))（B_s 不應落在 B_g 中）。"""
+    lp = model.log_cond_prob(h_general, h_specific).clamp(max=-1e-6)
+    return -log1mexp(lp).mean()
+
+
+def proximity_margin_loss(model: PointApplicability, h_general, h_specific, margin: float = 1.0):
+    """CC-28 的 A1 版本：負例對的距離平方至少 margin（relu(m − ||e_s − e_g||²) 的平均）。"""
+    d2 = (model.embed(h_specific) - model.embed(h_general)).pow(2).sum(-1)
+    return F.relu(margin - d2).mean()

@@ -46,6 +46,77 @@ def load_dense(split: str, docs: str = "docs_ctx"):
     return D, {d: i for i, d in enumerate(dids)}, Q, {q: i for i, q in enumerate(qids)}
 
 
+class Scorer:
+    """逐案計分（retrieve.py 與 train_t1 的召回特徵 φ 共用；CC-26）。
+    score_case(c) → (U, {方法: 分數清單}, {方法: {條文: 名次}}, {條文: RRF 分數}, RRF 排序)。
+    split="train" 時 B0／共現用 5 折（CC-25）。"""
+
+    def __init__(self, split: str, rrf_k: int = 60, alpha: float = 5.0, folds: int = 5, fold_seed: int = 20261127,
+                 dense: bool = True, doc_text: str = "ctx", cases: list[dict] | None = None):
+        if is_test_split(split) and not (ROOT / "results" / "TEST_LOCK.json").exists():
+            raise SystemExit(f"拒絕 {split}：test 尚未鎖定（CC-1）")
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from build_candidates_universe import load_universe
+        self.u = load_universe()
+        self.split, self.rrf_k = split, rrf_k
+        train = load_jsonl(V1 / "train.jsonl")
+        self.cases = cases if cases is not None else load_jsonl(V1 / f"{split}.jsonl")
+        concepts = self.u.idx.concepts
+
+        def concept_of(aid: str):
+            vid, k = aid.rsplit("/", 1)
+            return concepts.get(vid, {}).get(k)
+        self.concept_of = concept_of
+        doc_ids = json.loads((CAND / "doc_ids.json").read_text(encoding="utf-8"))["articles"]
+        nt = {r["node_id"]: r["text"] for r in load_jsonl(EMB / "node_texts.jsonl")}
+        self.bm = BM25(doc_ids, [nt[d] for d in doc_ids])
+        self.freq = concept_freq(train)
+        self.co = Cooccurrence(train, alpha=alpha)
+        self.fold_stats = None
+        self.fold = None
+        if split == "train" and folds > 1:                              # CC-25
+            self.fold = group_folds(train, folds, fold_seed)
+            self.fold_stats = {}
+            for f in range(folds):
+                rest = [x for x in train if self.fold[x["case_id"]] != f]
+                self.fold_stats[f] = (concept_freq(rest), Cooccurrence(rest, alpha=alpha))
+        self.dense = load_dense(split, "docs_ctx" if doc_text == "ctx" else "docs_plain") if dense else None
+        self.methods = ["B0", "B1", "cooc"] + (["B2"] if self.dense else [])
+        self.fused = ["B1", "cooc"] + (["B2"] if self.dense else [])
+
+    def score_case(self, c: dict):
+        U = list(self.u.at(c["event_date"]))
+        pos = np.array([self.bm.pos[a] for a in U])
+        fq, cc = self.fold_stats[self.fold[c["case_id"]]] if self.fold_stats else (self.freq, self.co)
+        co = self.concept_of
+        sc = {"B1": self.bm.scores(norm_text(c["X_main"]))[pos].tolist(),
+              "B0": [fq.get(co(a), 0) for a in U],
+              "cooc": [cc.score(co(a), c.get("accident_code"), c.get("agent_code")) for a in U]}
+        if self.dense:
+            D, dpos, Q, qpos = self.dense
+            q = Q[qpos[c["case_id"]]]
+            sc["B2"] = (D[[dpos[a] for a in U]] @ q).tolist()
+        rk = {m: rank(U, sc[m]) for m in self.methods}
+        fr = rrf({m: rk[m] for m in self.fused}, k=self.rrf_k)
+        order = sorted(U, key=lambda a: (-fr[a], a))
+        rk["RRF"] = {a: i + 1 for i, a in enumerate(order)}
+        return U, sc, rk, fr, order
+
+
+PHI_NAMES = ("z_B1", "z_B2", "z_cooc", "rr_B1", "rr_B2", "rr_cooc", "rr_RRF")
+
+
+def phi_features(U, sc, rk, rrf_k: int = 60) -> dict[str, list[float]]:
+    """CC-26 召回特徵 φ(x,p)：B1、B2、共現分數在該案全集內 z 標準化，加上 B1、B2、共現、RRF 的 1/(rrf_k+名次)。"""
+    z = {}
+    for m in ("B1", "B2", "cooc"):
+        v = np.asarray(sc[m], float)
+        z[m] = (v - v.mean()) / (v.std() or 1.0)
+    return {a: [float(z["B1"][i]), float(z["B2"][i]), float(z["cooc"][i]),
+                1 / (rrf_k + rk["B1"][a]), 1 / (rrf_k + rk["B2"][a]), 1 / (rrf_k + rk["cooc"][a]), 1 / (rrf_k + rk["RRF"][a])]
+            for i, a in enumerate(U)}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", required=True)
@@ -59,53 +130,20 @@ def main() -> int:
     args = ap.parse_args()
     if is_test_split(args.split) and not (ROOT / "results" / "TEST_LOCK.json").exists():
         raise SystemExit(f"拒絕 {args.split}：test 尚未鎖定（CC-1）")
-    sys.path.insert(0, str(ROOT / "scripts"))
-    from build_candidates_universe import load_universe
-    u = load_universe()
-    train = load_jsonl(V1 / "train.jsonl")
-    cases = load_jsonl(V1 / f"{args.split}.jsonl")
-    concepts = u.idx.concepts
-
-    def concept_of(aid: str):
-        vid, k = aid.rsplit("/", 1)
-        return concepts.get(vid, {}).get(k)
-
-    doc_ids = json.loads((CAND / "doc_ids.json").read_text(encoding="utf-8"))["articles"]
-    nt = {r["node_id"]: r["text"] for r in load_jsonl(EMB / "node_texts.jsonl")}
-    bm = BM25(doc_ids, [nt[d] for d in doc_ids])
-    freq = concept_freq(train)
-    co = Cooccurrence(train, alpha=args.alpha)
-    fold_stats = None
-    if args.split == "train" and args.folds > 1:                       # CC-25
-        fold = group_folds(train, args.folds, args.fold_seed)
-        fold_stats = {}
-        for f in range(args.folds):
-            rest = [x for x in train if fold[x["case_id"]] != f]
-            fold_stats[f] = (concept_freq(rest), Cooccurrence(rest, alpha=args.alpha))
-    dense = None if args.no_dense else load_dense(args.split, "docs_ctx" if args.doc_text == "ctx" else "docs_plain")
+    sc_ = Scorer(args.split, rrf_k=args.rrf_k, alpha=args.alpha, folds=args.folds, fold_seed=args.fold_seed,
+                 dense=not args.no_dense, doc_text=args.doc_text)
+    u, cases, freq, concept_of = sc_.u, sc_.cases, sc_.freq, sc_.concept_of
+    dense = sc_.dense
     suffix = "" if args.doc_text == "ctx" else "_plain"
     if suffix and not dense:
         raise SystemExit("--doc-text plain 需要 docs_plain.npy 與案件句向量")
-    methods = ["B0", "B1", "cooc"] + (["B2"] if dense else [])
-    fused = ["B1", "cooc"] + (["B2"] if dense else [])
+    methods, fused = sc_.methods, sc_.fused
+    fold_stats = sc_.fold_stats
     rankings = {m: {} for m in methods + ["RRF"]}
     universe_of = {}
     out = []
     for c in cases:
-        U = list(u.at(c["event_date"]))
-        pos = np.array([bm.pos[a] for a in U])
-        fq, cc = fold_stats[fold[c["case_id"]]] if fold_stats else (freq, co)
-        sc = {"B1": bm.scores(norm_text(c["X_main"]))[pos].tolist(),
-              "B0": [fq.get(concept_of(a), 0) for a in U],
-              "cooc": [cc.score(concept_of(a), c.get("accident_code"), c.get("agent_code")) for a in U]}
-        if dense:
-            D, dpos, Q, qpos = dense
-            q = Q[qpos[c["case_id"]]]
-            sc["B2"] = (D[[dpos[a] for a in U]] @ q).tolist()
-        rk = {m: rank(U, sc[m]) for m in methods}
-        fr = rrf({m: rk[m] for m in fused}, k=args.rrf_k)
-        order = sorted(U, key=lambda a: (-fr[a], a))
-        rk["RRF"] = {a: i + 1 for i, a in enumerate(order)}
+        U, sc, rk, fr, order = sc_.score_case(c)
         for m in methods + ["RRF"]:
             rankings[m][c["case_id"]] = (order if m == "RRF" else sorted(U, key=lambda a: rk[m][a]))[:max(KS)]
         universe_of[c["case_id"]] = set(U)

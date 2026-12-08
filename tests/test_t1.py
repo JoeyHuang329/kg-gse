@@ -105,3 +105,50 @@ def test_train_t1_refuses_test_config(tmp_path):
     sys.argv = ["train_t1", "--config", str(cfg)]
     with pytest.raises(SystemExit):
         train_t1.main()
+
+
+# ---------------- 4-3b 第二輪（CC-26～28） ----------------
+def test_phi_features_zscore_and_reciprocal_ranks():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from retrieve import PHI_NAMES, phi_features
+    U = ["a", "b", "c"]
+    sc = {"B1": [3.0, 1.0, 2.0], "B2": [0.1, 0.3, 0.2], "cooc": [-1.0, -1.0, -1.0]}
+    rk = {"B1": {"a": 1, "c": 2, "b": 3}, "B2": {"b": 1, "c": 2, "a": 3}, "cooc": {"a": 1, "b": 2, "c": 3},
+          "RRF": {"a": 1, "b": 2, "c": 3}}
+    f = phi_features(U, sc, rk, rrf_k=60)
+    assert len(f["a"]) == len(PHI_NAMES) == 7
+    assert abs(sum(f[x][0] for x in U)) < 1e-9 and f["a"][0] > f["c"][0] > f["b"][0]
+    assert f["a"][2] == 0.0                                   # 常數分數：std＝0 → z＝0，不出 nan
+    assert f["a"][3] == pytest.approx(1 / 61) and f["b"][4] == pytest.approx(1 / 61) and f["c"][6] == pytest.approx(1 / 63)
+
+
+def test_point_dot_score_consistent_with_log_contain():
+    from kggse.geo import PointApplicability
+    torch.manual_seed(0)
+    m = PointApplicability(8, 6, d_emb=4)
+    z, P = torch.randn(2, 6), torch.randn(2, 3, 8)
+    assert torch.allclose(m.log_contain(z, P), torch.nn.functional.logsigmoid(m.dot_score(z, P) + m.b))
+
+
+def test_hierarchy_neg_loss_pushes_boxes_apart():
+    from kggse.geo import BoxApplicability, hierarchy_neg_loss
+    torch.manual_seed(0)
+    m = BoxApplicability(8, 4, d_box=4)
+    hg, hs = torch.randn(16, 8), torch.randn(16, 8)
+    before = float(m.log_cond_prob(hg, hs).exp().mean())
+    opt = torch.optim.Adam(m.parameters(), 1e-2)
+    for _ in range(150):
+        loss = hierarchy_neg_loss(m, hg, hs)
+        opt.zero_grad(); loss.backward(); opt.step()
+    assert float(m.log_cond_prob(hg, hs).exp().mean()) < before
+
+
+def test_proximity_margin_loss_zero_beyond_margin():
+    from kggse.geo import PointApplicability, proximity_margin_loss
+    m = PointApplicability(2, 2, d_emb=2)
+    with torch.no_grad():
+        for p in m.e.parameters():
+            p.zero_()
+        m.e[2].bias.copy_(torch.tensor([0.0, 0.0]))
+    h = torch.zeros(3, 2)
+    assert float(proximity_margin_loss(m, h, h, margin=1.0)) == pytest.approx(1.0)   # 同點：距離 0 → 罰 m

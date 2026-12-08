@@ -1,17 +1,17 @@
 # PROGRESS（每個工作階段結束前由 Claude 更新；/handoff 會自動整理）
 
 ## 現在
-- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅、4-2a ✅、4-2b ✅ 召回定案 CC-20：K=50、α=0.1；4-3 ⏸ 停損規則觸發，等使用者決定）
+- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅、4-2a ✅、4-2b ✅ 召回定案 CC-20：K=50、α=0.1；4-3 停損 → 4-3b 第二輪 ✅：BOX＋φ 0.584 ≥ B5 0.481，以 BOX＋φ 為本方法）
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
-- 最後一次全綠測試：473 passed, 1 skipped in 134.39s（4-3，2026-12-08）
+- 最後一次全綠測試：477 passed, 1 skipped, 1 warning in 135.33s（4-3b，2026-12-08）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-1. 4-3 停損規則已觸發（BOX 最佳 ex-F1 比 A1 與 RRF 都低 > 5 個百分點）：等使用者決定，不自行擴大搜尋。repo 改 Private 後再 push（V-14）。
+1. 4-4：等使用者看過 4-3b 再貼（final 設定、eval.yaml；草稿 configs/eval.draft.yaml）。repo 改 Private 後再 push（V-14）。
 2. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 ## 待使用者確認（MVS 下可延後，不擋 M3）
-- **4-3 停損（擋 4-4）**：BOX 最佳 top-k ex-F1 0.332（box_d64_T0.1_dep1）vs A1 0.384、RRF 0.442、B1 0.504；CRC ex-F1 0.169 vs A1 0.227、RRF 0.226。包含機率 ≈ 1.000（L_sub 幾乎無約束力）。表：results/tables/t1_val_tune.md；曲線：runs/t1_*_val/history.json。
+- ✅ 已裁決（CC-26～28，4-3b）——原 4-3 停損紀錄：BOX 最佳 top-k ex-F1 0.332（box_d64_T0.1_dep1）vs A1 0.384、RRF 0.442、B1 0.504；CRC ex-F1 0.169 vs A1 0.227、RRF 0.226。包含機率 ≈ 1.000（L_sub 幾乎無約束力）。表：results/tables/t1_val_tune.md；曲線：runs/t1_*_val/history.json。
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
 - 條文部分尚未生效（36 條中 17 條只有某項／款／附表列未生效）：目前整條標 NOT_YET_EFFECTIVE＋EFFECTIVE_PARTIAL_SCOPE；要不要細到項／附表列？
@@ -53,6 +53,13 @@
   - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+### P7 4-3b 2026-12-08｜第二輪（召回特徵 φ、B5、有約束的包含損失；CC-26～28）
+- retrieve.py 重構成 Scorer（逐案計分）＋phi_features；重跑三個 split 的候選檔與原檔逐位元組相同。train_t1 建 φ 時核對前 50 名與候選檔一致。
+- 第二輪 6 組（每組 62–83 s）：B5 0.481；BOX ① 0.571、② 0.584（選 ②）；A1 ① 0.634（選）、② 0.591；A15 0.498。
+- 事前規則：BOX 0.584 ≥ B5 0.481 → 以 BOX＋φ 為本方法進 4-4。最佳 baseline（CC-27，top-k）＝B1 0.504。
+- 比較方向（top-k，描述）：1 BOX vs B1 +0.080、2 BOX vs A15 +0.086 符合；4 BOX vs A1 tail-F1 0.582 vs 0.705 不符合（A1 的 ex-F1 也較高：0.634）。
+- 包含機率（BOX）：bracket 正 0.953、括號款負 0.019（CC-28 a 有約束力）；條⊒項 正 0.482、負 0.461（CC-28 b 幾乎沒有區分力）。
+- G1 候選＝BOX＋φ 的 CRC 集合：平均 9.90 條（calib FNR 0.089、val FNR 0.120）。eval 草稿：configs/eval.draft.yaml。
 ### P7 4-3 2026-12-08｜全節點句向量、5 折候選、T1 訓練（停損規則觸發）
 - 前置 A：embed.py --what nodes → nodes_ctx.npy 37,876×1024（沿用 docs_ctx 6,240、新算 31,636、截斷 3、119 s、峰值 2.48 GB）。
   graph_agg 7 個關係鍵在真實圖上都有鄰居（depth=1 平均鄰居：HAS_PART 2.45、HAS_PART^-1 1.00、REFERS_TO 2.65／^-1 1.66、DELEGATED_BY 1.32／^-1 3.86、SAME_CONCEPT 2.98）。
