@@ -17,14 +17,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from kggse.candidates import Universe, group_by_combo  # noqa: E402
 from kggse.labels import LawIndex  # noqa: E402
+from kggse.stages.common import guard_split  # noqa: E402
 
 V1 = ROOT / "data" / "processed" / "v1"
 OUT = ROOT / "data" / "interim" / "cand"
 
 
 def load_split(name: str) -> list[dict]:
-    if name.startswith("test"):
-        raise SystemExit(f"拒絕讀取 {name}：test 開頭的 split 在 /lock-final t1 之前不可用（CC-1）")
+    guard_split(name)                       # test 開頭：/lock-final t1 之後才可用（CC-1）
     return [json.loads(l) for l in (V1 / f"{name}.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
@@ -33,11 +33,49 @@ def load_universe() -> Universe:
     return Universe(idx)
 
 
+def single_split(split: str, out: Path) -> int:
+    """管線模式：universe_<split>.jsonl、case_combo_<split>.json、universe_ceiling_<split>.json。"""
+    cs = load_split(split)
+    u = load_universe()
+    out.mkdir(parents=True, exist_ok=True)
+    groups = group_by_combo(u, [c["event_date"] for c in cs])
+    with (out / f"universe_{split}.jsonl").open("w", encoding="utf-8") as f:
+        for cid, g in sorted(groups.items(), key=lambda kv: kv[1]["dates"][0]):
+            f.write(json.dumps({"combo_id": cid, "dates": g["dates"], "n": len(g["articles"]), "articles": g["articles"]},
+                               ensure_ascii=False) + "\n")
+    (out / f"case_combo_{split}.json").write_text(json.dumps({c["case_id"]: u.combo_id(c["event_date"]) for c in cs},
+                                                             ensure_ascii=False, indent=0), encoding="utf-8")
+    doc = set(json.loads((OUT / "doc_ids.json").read_text(encoding="utf-8"))["articles"])
+    tot = inside = not_embedded = 0
+    why = collections.Counter()
+    for c in cs:
+        for a in u.at(c["event_date"]):
+            not_embedded += a not in doc
+        for a in c["gold_specific"]:
+            tot += 1
+            r = u.why_not(a, c["event_date"])
+            inside += r is None
+            if r:
+                why[r] += 1
+    summ = {"split": split, "n_cases": len(cs), "n_combos": len(groups), "gold": tot, "inside": inside,
+            "frac_inside": round(inside / tot, 4) if tot else None, "outside_reasons": dict(why),
+            "universe_articles_not_in_doc_ids": not_embedded}
+    (out / f"universe_ceiling_{split}.json").write_text(json.dumps(summ, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(json.dumps(summ, ensure_ascii=False))
+    if not_embedded:
+        raise SystemExit(f"{not_embedded} 個全集條文沒有文件端句向量（doc_ids.json）")
+    return 0
+
+
 def main() -> int:
     import yaml
     ap = argparse.ArgumentParser()
     ap.add_argument("--splits", default="train,val_tune,calib")
+    ap.add_argument("--split", default=None, help="管線模式（4-4）：只建這個 split 的全集與上限，寫到 --out-dir，不動 doc_ids.json")
+    ap.add_argument("--out-dir", default=None)
     args = ap.parse_args()
+    if args.split:
+        return single_split(args.split, Path(args.out_dir) if args.out_dir else OUT)
     splits = [s for s in args.splits.split(",") if s]
     cfg = yaml.safe_load((ROOT / "configs" / "data.yaml").read_text(encoding="utf-8"))
     u = load_universe()

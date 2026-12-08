@@ -1,0 +1,95 @@
+# T1 final（4-4；primary）：盒子、無聚合（CC-28 a+c）＋φ。由 scripts/make_final_t1.py 產生，數值取自 results/t1_val_tune.json。
+run_id: t1_a15_phi_test
+method: A15
+role: primary
+description: 盒子、無聚合（CC-28 a+c）＋φ
+task: T1
+split: test
+data_version: v1
+data:
+  v1_SHA256SUMS_sha256: 38708fb6df49422a6fad2b75f4ebf940dde5118f1a1c6dfbd0d5a8cf025a933e
+  kg_v1_manifest_sha256: 414f25daf66276d30d3ec2a725d12b4065a1ea4d16d2187a54911aa75a9058f4
+  doc_embeddings:
+    docs_ctx.npy: e0a9244bea2ceb7a678e52450fc59caaf90aec2e96a93a40df7609a5f771dcb4
+    nodes_ctx.npy: 3c28fcc92b8daa65603493656cee55ab155d9a731e3be60503d97b85edd32d55
+encoder:
+  model: Qwen/Qwen3-Embedding-0.6B
+  fp16: true
+  pooling: last_token
+  max_length: 1024
+retrieval:
+  K: 50
+  rrf_k: 60
+  cooc_alpha: 5
+  config: configs/retrieval.yaml
+  config_sha256: 9ce2d34d97a7f545c5dfd2811d0051796823baf7653313d2e184d04be2a75e90
+candidates: 所有方法共用 RRF 前 K=50（62 §4）
+topk:
+  k: 2
+  chosen_on: val_tune example-F1（k ∈ 1..10，同分取小）
+platt:
+  a: 1.1338456877093945
+  b: -2.2729429119516027
+  fit_on: calib
+crc:
+  alpha: 0.1
+  alpha_requested: 0.1
+  lambda_hat: 0.98
+  threshold_q: 0.020000000000000018
+  feasible: true
+  fit_on: calib
+val_tune_reference:
+  ex_f1_topk: 0.4980952380952381
+  tail_f1_topk: 0.35294117647058826
+  crc_avg_size: 19.448
+train_config: configs/t1/a15_2_phi_a_c.yaml
+train_config_sha256: 8c51ec1757c7e1960a5a6260eeb3a4cede118d67baf7ac002bc004462e888448
+model:
+  type: box_noagg
+  d: 32
+  temp: 0.1
+  depth: 1
+  d_agg: 256
+  gumbel_beta: 0.1
+  phi: true
+loss:
+  lambda_sub: 0.1
+  lambda_vol: 0.01
+  kappa: 1.0
+  kuan_neg: true
+  log_vmax_mode: median+2
+  log_vmax_offset: 2.0
+train:
+  lr: 0.001
+  wd: 0.0001
+  batch_cases: 32
+  epochs: 40
+  patience: 5
+  neg_per_pos: 8
+seed: 20261127
+checkpoint: runs/t1_a15_2_phi_a_c_val/best.pt
+checkpoint_sha256: 9c177a56a42a86d9d3d07d43e6ae4a3a474af8aafb1bffe6154ea186019120cd
+best_epoch: 32
+phi:
+  version: CC-26 v1
+  names:
+  - z_B1
+  - z_B2
+  - z_cooc
+  - rr_B1
+  - rr_B2
+  - rr_cooc
+  - rr_RRF
+  code: 'scripts/retrieve.py: phi_features'
+  z_scope: 每案候選全集
+  rank_reciprocal: 1/(60+名次)
+phi_weights_reference:
+  w:
+  - 0.12596
+  - -0.0177
+  - 0.21645
+  - 0.68766
+  - 0.08431
+  - 0.03152
+  - -0.04753
+  b: 0.48845

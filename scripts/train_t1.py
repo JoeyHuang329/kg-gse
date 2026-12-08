@@ -42,7 +42,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from kggse.geo import (BoxApplicability, PointApplicability, applicability_loss, hierarchy_loss,  # noqa: E402
                        hierarchy_loss_point, hierarchy_neg_loss, proximity_margin_loss, volume_loss)
 from kggse.graph_agg import DEFAULT_RELATIONS, RelMeanAgg, build_adjacency, forward_precomputed, neighbor_means  # noqa: E402
-from kggse.stages.common import close_run, is_test_split, open_run  # noqa: E402
+from kggse.stages.common import close_run, guard_split, is_test_split, open_run  # noqa: E402
 from kggse.t1 import choose_k, negative_pool, sample_negatives, sibling_index  # noqa: E402
 
 V1 = ROOT / "data" / "processed" / "v1"
@@ -71,7 +71,10 @@ def load_config(path: str) -> dict:
 class Data:
     """條文表（文件端的列＋其直接項）、鄰居平均、案件向量、候選、包含對、φ。"""
 
-    def __init__(self, depth, K: int = 50, phi: bool = False):
+    def __init__(self, depth, K: int = 50, phi: bool = False, splits=SPLITS, cand_dir: Path = CAND, emb_dir: Path = EMB):
+        for sp in splits:
+            guard_split(sp)                                          # CC-1：test 需 TEST_LOCK＋eval.yaml
+        self.splits, self.emb_dir = tuple(splits), emb_dir
         node_ids = json.loads((EMB / "node_ids.json").read_text(encoding="utf-8"))
         H = torch.from_numpy(np.load(EMB / "nodes_ctx.npy"))
         nidx = {n: i for i, n in enumerate(node_ids)}
@@ -93,12 +96,12 @@ class Data:
         self.relations = sorted(adj)
         self.means, self.has = neighbor_means(H, adj, self.relations, rows_t)
         self.K = K
-        self.cases = {s: load_jsonl(V1 / f"{s}.jsonl") for s in SPLITS}
-        self.cand = {s: {r["case_id"]: r["ranked"][:K] for r in load_jsonl(CAND / f"candidates_{s}.jsonl")} for s in SPLITS}
+        self.cases = {s: load_jsonl(V1 / f"{s}.jsonl") for s in splits}
+        self.cand = {s: {r["case_id"]: r["ranked"][:K] for r in load_jsonl(cand_dir / f"candidates_{s}.jsonl")} for s in splits}
         self.case_vec = {}
-        for s in SPLITS:
-            ids = json.loads((EMB / f"cases_{s}_ids.json").read_text(encoding="utf-8"))
-            M = np.load(EMB / f"cases_{s}.npy")
+        for s in splits:
+            ids = json.loads((emb_dir / f"cases_{s}_ids.json").read_text(encoding="utf-8"))
+            M = np.load(emb_dir / f"cases_{s}.npy")
             self.case_vec[s] = {c: torch.from_numpy(M[i]) for i, c in enumerate(ids)}
         arts = [n for n in load_jsonl(KG / "legal_nodes.jsonl") if n.get("type") == "Article"]
         self.siblings = sibling_index(arts)
@@ -133,14 +136,14 @@ class Data:
         self.struct_pos = [(self.row[p], self.row[a]) for a, ps in para_of.items() for p in ps]   # (spec=項, gen=條)
         self.sib_rows = {self.row[a]: [self.row[s] for s in self.siblings.get(a, []) if s in self.row and self.row[s] < self.n_doc]
                          for a in para_of}
-        self.phi = {s: {} for s in SPLITS}
+        self.phi = {s: {} for s in splits}
         if phi:
             self._build_phi()
 
     def _build_phi(self):
         from retrieve import Scorer, phi_features
-        for s in SPLITS:
-            sc = Scorer(s, cases=self.cases[s])
+        for s in self.splits:
+            sc = Scorer(s, cases=self.cases[s], emb_dir=self.emb_dir)
             bad = 0
             for c in self.cases[s]:
                 U, scores, rk, fr, order = sc.score_case(c)

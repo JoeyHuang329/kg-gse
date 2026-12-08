@@ -1,0 +1,113 @@
+# eval.yaml 定稿（4-4；62 §7、§10；CC-4、CC-26、CC-27、V-06、V-08、V-12）。由 configs/eval.draft.yaml 定稿。
+# /lock-final t1 時連同 configs/final/t1_*.yaml 的 SHA256 寫入 results/TEST_LOCK.json；鎖定後不可修改。
+#
+# 已知限制（事前寫明，報告照實說明）：
+# - 維度不同：BOX＋φ d=64、A15＋φ d=32、A1＋φ d=256（各自在 val_tune 的 ≤3 組中選出；第二輪沿用第一輪最佳維度）。
+#   比較 ②、④ 同時混入「維度」與「結構」兩個差異。
+# - val_tune 上比較 ④ 的方向不符合假設（BOX＋φ tail-F1 0.582 vs A1＋φ 0.705）；A1＋φ 的 ex-F1 也較高（0.634 vs 0.584）。
+# - 第二輪設計（φ、B5、CC-28）是看過第一輪 val 結果後決定的（CC-26；鎖定前、未碰 test）。
+# - val 全部是職安署 2017 年案件（無臺中市、無 ge2019）；k、Platt、λ̂ 都沒有在近年／臺中市案件上調過。
+# - 主要方法與 baseline 都只有 1 個種子。
+data_version: v1
+t1:
+  methods_primary: [t1_b0, t1_b1, t1_b2, t1_rrf, t1_b5, t1_box_phi, t1_a1_phi, t1_a15_phi]
+  methods_exploratory: [t1_box_nophi, t1_a1_nophi, t1_a15_nophi]
+  method: t1_box_phi                       # 本方法（CC-26）
+  best_baseline: t1_b1                     # CC-27：val_tune top-k ex-F1 最高的 baseline（B0 0.250、B1 0.504、B2 0.265、RRF 0.442、B5 0.481）
+  set_for_main_comparisons: topk           # CC-27：k 取各方法 final 設定中的 topk.k（val_tune 選定）
+  crc: {alpha: 0.1, fallback_alpha: 0.2, report: [fnr, avg_set_size], g1_candidates: t1_box_phi}
+  tail: "train concept 頻率後 50%（含 train 未出現；同頻率不切開），以 test gold 條文為標籤集合（62 §6）"
+  macro_f1_labels: "test gold 中出現過的條文"
+
+main_comparisons:                          # Holm 校正，4 項，α=0.05，單尾
+  - id: 1
+    name: "BOX＋φ vs B1"
+    a: t1_box_phi
+    b: t1_b1
+    metric: t1_example_f1
+    set: topk
+    split: test
+    direction: a_greater
+    bootstrap: paired_case               # metrics.paired_bootstrap
+  - id: 2
+    name: "BOX＋φ vs A15＋φ"
+    a: t1_box_phi
+    b: t1_a15_phi
+    metric: t1_example_f1
+    set: topk
+    split: test
+    direction: a_greater
+    bootstrap: paired_case
+  - id: 3
+    name: "G1 vs B8"
+    a: t3_g1
+    b: t3_b8
+    metric: t3_not_in_gold_rate           # 有效且已解析的引用中，不屬於 gold_specific 的比例
+    split: "test_t3_150 或 test_t3_60（V-12 時間規則）"
+    direction: a_lower
+    bootstrap: paired_case_ratio          # metrics.paired_bootstrap_ratio(lower_is_better=True)；兩邊分母皆 0 的重抽略過並計數
+  - id: 4
+    name: "BOX＋φ vs A1＋φ"
+    a: t1_box_phi
+    b: t1_a1_phi
+    metric: t1_tail_f1                    # micro-F1 → 比例型：num＝2TP、den＝2TP+FP+FN（逐案加總）
+    set: topk
+    split: test
+    direction: a_greater
+    bootstrap: paired_case_ratio
+
+exploratory_comparisons:                   # 事前加入；不做 Holm，只報點估計＋95% bootstrap CI
+  - id: a
+    name: "CRC 效率（α=0.1）"
+    methods: [t1_box_phi, t1_a1_phi, t1_rrf]
+    metrics: [avg_set_size, fnr]
+    set: crc
+  - id: b
+    name: "φ 的貢獻"
+    pairs: [[t1_box_phi, t1_box_nophi], [t1_a1_phi, t1_a1_nophi], [t1_a15_phi, t1_a15_nophi]]
+    metrics: [t1_example_f1, t1_tail_f1]
+    set: topk
+  - id: c
+    name: "source × period 2×2"
+    strata: {source: [osha, taichung], period: [le2018, ge2019]}
+    methods: all
+    metrics: [t1_example_f1, t1_tail_f1, avg_set_size, fnr]
+    min_cell_n_for_ci: 10                 # 格子 n < 10 只報 n 與點估計（62 §8）
+  - id: d
+    name: "敏感度：gold_specific_consistent"
+    gold_field: gold_specific_consistent
+    methods: all
+    metrics: [t1_example_f1, t1_tail_f1]
+  - other: "其他所有比較、B11、B12、CRC vs top-k、G1-fine、B2-plain：只報點估計＋CI（62 §7）"
+
+stats:
+  bootstrap: 10000
+  seed: 20261127
+  unit: case
+  one_sided: true
+  holm_alpha: 0.05
+  ci: 0.95
+
+strata_definitions:
+  period: {le2018: "event_date < 2019-01-01", ge2019: "event_date >= 2019-01-01"}   # CC-2：一律依事故日
+  source: {osha: "職安署彙編", taichung: "臺中市單案報告"}                          # taichung ≠ ge2019
+
+t3:
+  time_rule:                               # V-12（scripts/apply_time_rule.py 判定並記錄）
+    deadline: "2026-12-10T12:00:00+08:00"
+    methods_required: [t3_g1, t3_b11, t3_b8, t3_b12]
+    primary_if_all_done_150: test_t3_150
+    else: test_t3_60                       # 四法皆須完成前 60
+    record_fields: [n_done_g1, n_done_b11, n_done_b8, n_done_b12, decided_at]
+  g1: {candidates: "t1_box_phi 的 CRC 集合（α=0.1）", max_k: 8, trim_if_avg_gt_20: false}   # CC-26
+  b12: {model: claude-sonnet-5-5, temperature: 0, budget_usd: 5, client: kggse.llm_client}   # V-08
+  qual_3:                                  # V-04：不算指標
+    source: test_t3_60
+    rule: "依 test_t3_60 的固定順序，取前 3 個「G1 至少選對一條 gold_specific」的案件"
+    seed: null                             # 決定性規則，不抽樣
+  h3_40:                                   # V-06：盲化人工抽查
+    rule: "G1 與 B8 的「不在 gold」引用中，各以 seed 抽 20 筆（共 40），打亂順序、隱藏方法名稱"
+    seed: 20261127
+    output: data/interim/human_eval/h3_40.csv   # 不進 git（V-14）
+    raters: {primary: "外部法律系學生", secondary: "隊友（若有，算 Cohen's κ）"}
+    categories: 3

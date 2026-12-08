@@ -1,0 +1,68 @@
+# T1 final（4-4；exploratory）：第一輪最佳 BOX（無 φ）：看 φ 的貢獻。由 scripts/make_final_t1.py 產生，數值取自 results/t1_val_tune.json。
+run_id: t1_box_nophi_test
+method: BOX-r1
+role: exploratory
+description: 第一輪最佳 BOX（無 φ）：看 φ 的貢獻
+task: T1
+split: test
+data_version: v1
+data:
+  v1_SHA256SUMS_sha256: 38708fb6df49422a6fad2b75f4ebf940dde5118f1a1c6dfbd0d5a8cf025a933e
+  kg_v1_manifest_sha256: 414f25daf66276d30d3ec2a725d12b4065a1ea4d16d2187a54911aa75a9058f4
+  doc_embeddings:
+    docs_ctx.npy: e0a9244bea2ceb7a678e52450fc59caaf90aec2e96a93a40df7609a5f771dcb4
+    nodes_ctx.npy: 3c28fcc92b8daa65603493656cee55ab155d9a731e3be60503d97b85edd32d55
+encoder:
+  model: Qwen/Qwen3-Embedding-0.6B
+  fp16: true
+  pooling: last_token
+  max_length: 1024
+retrieval:
+  K: 50
+  rrf_k: 60
+  cooc_alpha: 5
+  config: configs/retrieval.yaml
+  config_sha256: 9ce2d34d97a7f545c5dfd2811d0051796823baf7653313d2e184d04be2a75e90
+candidates: 所有方法共用 RRF 前 K=50（62 §4）
+topk:
+  k: 2
+  chosen_on: val_tune example-F1（k ∈ 1..10，同分取小）
+platt:
+  a: 0.9034080078112371
+  b: -1.436657647407329
+  fit_on: calib
+crc:
+  alpha: 0.1
+  alpha_requested: 0.1
+  lambda_hat: 0.97
+  threshold_q: 0.030000000000000027
+  feasible: true
+  fit_on: calib
+val_tune_reference:
+  ex_f1_topk: 0.33196190476190474
+  tail_f1_topk: 0.06896551724137931
+  crc_avg_size: 25.248
+train_config: configs/t1/box_d64_T0.1_dep1.yaml
+train_config_sha256: 925c8ff063c744a1400b7abd7c05a23c52d786b9d3171c88022d2294f964149a
+model:
+  type: box
+  d: 64
+  temp: 0.1
+  depth: 1
+  d_agg: 256
+  gumbel_beta: 0.1
+loss:
+  lambda_sub: 0.1
+  lambda_vol: 0.01
+  kappa: 1.0
+train:
+  lr: 0.001
+  wd: 0.0001
+  batch_cases: 32
+  epochs: 40
+  patience: 5
+  neg_per_pos: 8
+seed: 20261127
+checkpoint: runs/t1_box_d64_T0.1_dep1_val/best.pt
+checkpoint_sha256: 24155874c27da47c3b145ecad7d46a52685d3e1c6b8b4bb1399ff6d329443bcb
+best_epoch: 25

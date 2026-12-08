@@ -1,0 +1,68 @@
+# T1 final（4-4；exploratory）：第一輪最佳 A1（無 φ）。由 scripts/make_final_t1.py 產生，數值取自 results/t1_val_tune.json。
+run_id: t1_a1_nophi_test
+method: A1-r1
+role: exploratory
+description: 第一輪最佳 A1（無 φ）
+task: T1
+split: test
+data_version: v1
+data:
+  v1_SHA256SUMS_sha256: 38708fb6df49422a6fad2b75f4ebf940dde5118f1a1c6dfbd0d5a8cf025a933e
+  kg_v1_manifest_sha256: 414f25daf66276d30d3ec2a725d12b4065a1ea4d16d2187a54911aa75a9058f4
+  doc_embeddings:
+    docs_ctx.npy: e0a9244bea2ceb7a678e52450fc59caaf90aec2e96a93a40df7609a5f771dcb4
+    nodes_ctx.npy: 3c28fcc92b8daa65603493656cee55ab155d9a731e3be60503d97b85edd32d55
+encoder:
+  model: Qwen/Qwen3-Embedding-0.6B
+  fp16: true
+  pooling: last_token
+  max_length: 1024
+retrieval:
+  K: 50
+  rrf_k: 60
+  cooc_alpha: 5
+  config: configs/retrieval.yaml
+  config_sha256: 9ce2d34d97a7f545c5dfd2811d0051796823baf7653313d2e184d04be2a75e90
+candidates: 所有方法共用 RRF 前 K=50（62 §4）
+topk:
+  k: 2
+  chosen_on: val_tune example-F1（k ∈ 1..10，同分取小）
+platt:
+  a: 2.117107601884944
+  b: -0.6771074927511034
+  fit_on: calib
+crc:
+  alpha: 0.1
+  alpha_requested: 0.1
+  lambda_hat: 0.98
+  threshold_q: 0.020000000000000018
+  feasible: true
+  fit_on: calib
+val_tune_reference:
+  ex_f1_topk: 0.38358095238095236
+  tail_f1_topk: 0.10344827586206896
+  crc_avg_size: 18.384
+train_config: configs/t1/a1_d256.yaml
+train_config_sha256: 897ab6f481d7e5dcc1c58e224a2d3d6e4d46678d4bf83452085af45d58ac97d2
+model:
+  type: point
+  d: 256
+  temp: 0.1
+  depth: 1
+  d_agg: 256
+  gumbel_beta: 0.1
+loss:
+  lambda_sub: 0.1
+  lambda_vol: 0.0
+  kappa: 1.0
+train:
+  lr: 0.001
+  wd: 0.0001
+  batch_cases: 32
+  epochs: 40
+  patience: 5
+  neg_per_pos: 8
+seed: 20261127
+checkpoint: runs/t1_a1_d256_val/best.pt
+checkpoint_sha256: f7f88d63ce3ad137de507faac115e83da96ece4c4860749d7b5f28aa65a724c2
+best_epoch: 17

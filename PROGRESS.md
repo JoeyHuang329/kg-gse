@@ -1,14 +1,14 @@
 # PROGRESS（每個工作階段結束前由 Claude 更新；/handoff 會自動整理）
 
 ## 現在
-- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅、4-2a ✅、4-2b ✅ 召回定案 CC-20：K=50、α=0.1；4-3 停損 → 4-3b 第二輪 ✅：BOX＋φ 0.584 ≥ B5 0.481，以 BOX＋φ 為本方法）
+- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅、4-2a ✅、4-2b ✅ 召回定案 CC-20：K=50、α=0.1；4-3b ✅、4-4 ✅ final 設定＋eval.yaml＋calib 預演；尚未鎖定）
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
-- 最後一次全綠測試：477 passed, 1 skipped, 1 warning in 135.33s（4-3b，2026-12-08）
+- 最後一次全綠測試：485 passed, 1 skipped, 1 warning in 160.03s（4-4，2026-12-08）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-1. 4-4：等使用者看過 4-3b 再貼（final 設定、eval.yaml；草稿 configs/eval.draft.yaml）。repo 改 Private 後再 push（V-14）。
+1. 等使用者回覆後才 /lock-final t1（不要自行鎖定）→ bash scripts/run_t1_test.sh test。repo 改 Private 後再 push（V-14）。
 2. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 ## 待使用者確認（MVS 下可延後，不擋 M3）
 - ✅ 已裁決（CC-26～28，4-3b）——原 4-3 停損紀錄：BOX 最佳 top-k ex-F1 0.332（box_d64_T0.1_dep1）vs A1 0.384、RRF 0.442、B1 0.504；CRC ex-F1 0.169 vs A1 0.227、RRF 0.226。包含機率 ≈ 1.000（L_sub 幾乎無約束力）。表：results/tables/t1_val_tune.md；曲線：runs/t1_*_val/history.json。
@@ -53,6 +53,14 @@
   - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+### P7 4-4 2026-12-08｜T1 final 設定、eval.yaml、test 管線預演（未鎖定）
+- scripts/make_final_t1.py → configs/final/t1_*.yaml 11 檔（主要 8＋探索 3）；數值取自 results/t1_val_tune.json（k、Platt、λ̂），
+  記錄 checkpoint／訓練設定／data-v1／kg-v1／句向量／retrieval.yaml 的 SHA256。configs/final/eval.yaml 由草稿定稿（草稿刪除）。
+- 管線：scripts/run_t1_test.sh（embed → universe → retrieve → infer_t1）；每步 split 為 test 開頭時呼叫 common.guard_split
+  （TEST_LOCK＋eval.yaml 雜湊、不得 --limit）。infer_t1 逐檔核對 SHA256，輸出 metrics.json、per_case_*.jsonl、g1_candidates_<subset>.jsonl。
+- calib 預演（runs/rehearsal_calib/）：embed 101 s、universe 2 s、retrieve 8 s、infer 65 s，共 176 s；句向量與既有檔完全相同、
+  前 50 候選 125/125 相同、各方法 CRC FNR 與 val 階段的 calib 值相同。紀錄：results/t1_rehearsal_calib.json（只有耗時與核對）。
+- checkpoint 在 runs/（gitignore）：鎖定後不可刪除或覆寫，infer_t1 會以 SHA256 檢查。
 ### P7 4-3b 2026-12-08｜第二輪（召回特徵 φ、B5、有約束的包含損失；CC-26～28）
 - retrieve.py 重構成 Scorer（逐案計分）＋phi_features；重跑三個 split 的候選檔與原檔逐位元組相同。train_t1 建 φ 時核對前 50 名與候選檔一致。
 - 第二輪 6 組（每組 62–83 s）：B5 0.481；BOX ① 0.571、② 0.584（選 ②）；A1 ① 0.634（選）、② 0.591；A15 0.498。

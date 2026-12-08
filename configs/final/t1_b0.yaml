@@ -1,0 +1,47 @@
+# T1 final（4-4；primary）：train concept 頻率（以 RRF 前 50 為候選重排；同分以 RRF 名次決勝）。由 scripts/make_final_t1.py 產生，數值取自 results/t1_val_tune.json。
+run_id: t1_b0_test
+method: B0
+role: primary
+description: train concept 頻率（以 RRF 前 50 為候選重排；同分以 RRF 名次決勝）
+task: T1
+split: test
+data_version: v1
+data:
+  v1_SHA256SUMS_sha256: 38708fb6df49422a6fad2b75f4ebf940dde5118f1a1c6dfbd0d5a8cf025a933e
+  kg_v1_manifest_sha256: 414f25daf66276d30d3ec2a725d12b4065a1ea4d16d2187a54911aa75a9058f4
+  doc_embeddings:
+    docs_ctx.npy: e0a9244bea2ceb7a678e52450fc59caaf90aec2e96a93a40df7609a5f771dcb4
+    nodes_ctx.npy: 3c28fcc92b8daa65603493656cee55ab155d9a731e3be60503d97b85edd32d55
+encoder:
+  model: Qwen/Qwen3-Embedding-0.6B
+  fp16: true
+  pooling: last_token
+  max_length: 1024
+retrieval:
+  K: 50
+  rrf_k: 60
+  cooc_alpha: 5
+  config: configs/retrieval.yaml
+  config_sha256: 9ce2d34d97a7f545c5dfd2811d0051796823baf7653313d2e184d04be2a75e90
+candidates: 所有方法共用 RRF 前 K=50（62 §4）
+topk:
+  k: 3
+  chosen_on: val_tune example-F1（k ∈ 1..10，同分取小）
+platt:
+  a: 0.020842257880405023
+  b: -3.491164739123769
+  fit_on: calib
+crc:
+  alpha: 0.1
+  alpha_requested: 0.1
+  lambda_hat: 0.97
+  threshold_q: 0.030000000000000027
+  feasible: true
+  fit_on: calib
+val_tune_reference:
+  ex_f1_topk: 0.24984761904761904
+  tail_f1_topk: 0.0
+  crc_avg_size: 40.352
+score:
+  field: B0_score
+  tie_break: − rank_rrf × 1e-9

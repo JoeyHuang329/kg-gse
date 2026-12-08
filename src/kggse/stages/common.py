@@ -94,3 +94,17 @@ def append_jsonl(path: Path, rows: list[dict]) -> None:
     with path.open("a", encoding="utf-8") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+
+DEFAULT_LOCK_CONFIG = "configs/final/eval.yaml"
+
+
+def guard_split(split: str | None, limit: int | None = None, lock_config: str | None = None) -> None:
+    """管線各步驟（句向量、候選全集、召回、推論）的 test 保護（CC-1）：split 不是 test 開頭 → 直接通過；
+    是 → TEST_LOCK.json 必須存在，且 lock_config（預設 configs/final/eval.yaml）的雜湊在鎖定清單中、不得 --limit。"""
+    if not is_test_split(split):
+        return
+    if not (ROOT / "results" / "TEST_LOCK.json").exists():
+        raise SystemExit(f"拒絕 {split}：test 尚未鎖定（先 /lock-final t1；CC-1）")
+    path = ROOT / (lock_config or DEFAULT_LOCK_CONFIG)
+    require_test_lock(load_config(str(path)), str(split), limit)

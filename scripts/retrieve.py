@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from kggse.metrics import tail_labels  # noqa: E402
 from kggse.retrieval import BM25, Cooccurrence, concept_freq, group_folds, rank, rrf, stratified_recall  # noqa: E402
-from kggse.stages.common import is_test_split  # noqa: E402
+from kggse.stages.common import guard_split, is_test_split  # noqa: E402
 from kggse.textnorm import norm_text  # noqa: E402
 
 V1 = ROOT / "data" / "processed" / "v1"
@@ -36,8 +36,9 @@ def load_jsonl(p: Path) -> list[dict]:
     return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
-def load_dense(split: str, docs: str = "docs_ctx"):
-    files = [EMB / f"{docs}.npy", EMB / f"{docs}_ids.json", EMB / f"cases_{split}.npy", EMB / f"cases_{split}_ids.json"]
+def load_dense(split: str, docs: str = "docs_ctx", case_dir: Path | None = None):
+    cd = case_dir or EMB
+    files = [EMB / f"{docs}.npy", EMB / f"{docs}_ids.json", cd / f"cases_{split}.npy", cd / f"cases_{split}_ids.json"]
     if not all(f.exists() for f in files):
         print(f"⚠ 沒有句向量檔（{[f.name for f in files if not f.exists()]}）→ 跳過 B2；先跑 scripts/embed.py")
         return None
@@ -52,9 +53,8 @@ class Scorer:
     split="train" 時 B0／共現用 5 折（CC-25）。"""
 
     def __init__(self, split: str, rrf_k: int = 60, alpha: float = 5.0, folds: int = 5, fold_seed: int = 20261127,
-                 dense: bool = True, doc_text: str = "ctx", cases: list[dict] | None = None):
-        if is_test_split(split) and not (ROOT / "results" / "TEST_LOCK.json").exists():
-            raise SystemExit(f"拒絕 {split}：test 尚未鎖定（CC-1）")
+                 dense: bool = True, doc_text: str = "ctx", cases: list[dict] | None = None, emb_dir: Path | None = None):
+        guard_split(split)                                              # CC-1：test 需 TEST_LOCK＋eval.yaml
         sys.path.insert(0, str(ROOT / "scripts"))
         from build_candidates_universe import load_universe
         self.u = load_universe()
@@ -80,7 +80,7 @@ class Scorer:
             for f in range(folds):
                 rest = [x for x in train if self.fold[x["case_id"]] != f]
                 self.fold_stats[f] = (concept_freq(rest), Cooccurrence(rest, alpha=alpha))
-        self.dense = load_dense(split, "docs_ctx" if doc_text == "ctx" else "docs_plain") if dense else None
+        self.dense = load_dense(split, "docs_ctx" if doc_text == "ctx" else "docs_plain", emb_dir) if dense else None
         self.methods = ["B0", "B1", "cooc"] + (["B2"] if self.dense else [])
         self.fused = ["B1", "cooc"] + (["B2"] if self.dense else [])
 
@@ -127,11 +127,13 @@ def main() -> int:
     ap.add_argument("--folds", type=int, default=5, help="train 的 B0／共現交叉折數（CC-25；1＝不分折）")
     ap.add_argument("--fold-seed", type=int, default=20261127)
     ap.add_argument("--doc-text", choices=("ctx", "plain"), default="ctx")
+    ap.add_argument("--emb-dir", default=None, help="案件句向量目錄（管線預演／test 用；預設 data/interim/emb）")
+    ap.add_argument("--out-dir", default=None, help="輸出目錄（預設 data/interim/cand）")
     args = ap.parse_args()
-    if is_test_split(args.split) and not (ROOT / "results" / "TEST_LOCK.json").exists():
-        raise SystemExit(f"拒絕 {args.split}：test 尚未鎖定（CC-1）")
+    guard_split(args.split)
+    out_dir = Path(args.out_dir) if args.out_dir else CAND
     sc_ = Scorer(args.split, rrf_k=args.rrf_k, alpha=args.alpha, folds=args.folds, fold_seed=args.fold_seed,
-                 dense=not args.no_dense, doc_text=args.doc_text)
+                 dense=not args.no_dense, doc_text=args.doc_text, emb_dir=Path(args.emb_dir) if args.emb_dir else None)
     u, cases, freq, concept_of = sc_.u, sc_.cases, sc_.freq, sc_.concept_of
     dense = sc_.dense
     suffix = "" if args.doc_text == "ctx" else "_plain"
@@ -154,8 +156,8 @@ def main() -> int:
                     "detail": [{"id": a, "rrf": round(fr[a], 6), "rank_rrf": rk["RRF"][a],
                                 **{f"{m}_score": round(float(si[m][a]), 6) for m in methods},
                                 **{f"{m}_rank": rk[m][a] for m in methods}} for a in top]})
-    CAND.mkdir(parents=True, exist_ok=True)
-    (CAND / f"candidates_{args.split}{suffix}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in out),
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / f"candidates_{args.split}{suffix}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in out),
                                                          encoding="utf-8")
     golds_all = {c["case_id"]: set(c["gold_specific"]) for c in cases}
     golds_in = {cid: g & universe_of[cid] for cid, g in golds_all.items()}
@@ -173,7 +175,7 @@ def main() -> int:
                "periods": dict(collections.Counter(c["period"] for c in cases)),
                "sources": dict(collections.Counter(c["source"] for c in cases)),
                "recall": table, "recall_by_source": by_source}
-    (CAND / f"recall_{args.split}{suffix}.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out_dir / f"recall_{args.split}{suffix}.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False, indent=1))
     return 0
 

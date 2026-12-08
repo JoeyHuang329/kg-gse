@@ -28,6 +28,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from kggse.stages.common import guard_split  # noqa: E402
 from kggse.textnorm import norm_text  # noqa: E402
 
 V1 = ROOT / "data" / "processed" / "v1"
@@ -38,9 +39,9 @@ CHUNK = 500
 DEFAULT_MODEL = ROOT / "models" / "Qwen3-Embedding-0.6B"
 
 
-def refuse_test(split: str | None) -> None:
-    if split and split.startswith("test"):
-        raise SystemExit(f"拒絕 --split {split}：test 開頭的 split 鎖定後才可計算（/lock-final t1 之後；CC-1）")
+def refuse_test(split: str | None, limit: int | None = None) -> None:
+    """test 開頭的 split：鎖定後才可計算（/lock-final t1 之後；CC-1）→ common.guard_split（TEST_LOCK＋eval.yaml 雜湊、不得 --limit）。"""
+    guard_split(split, limit)
 
 
 def load_jsonl(p: Path) -> list[dict]:
@@ -165,7 +166,7 @@ def main() -> int:
     ap.add_argument("--out-dir", default=None)
     ap.add_argument("--device", default=None)
     args = ap.parse_args()
-    refuse_test(args.split)
+    refuse_test(args.split, args.limit)
     if args.what == "cases" and not args.split:
         raise SystemExit("--what cases 需要 --split（train／val_tune／calib）")
     if args.limit and not args.out_dir:
