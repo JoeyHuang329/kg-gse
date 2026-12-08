@@ -109,4 +109,5 @@
 | CC-21 | ✅ | 包含對改為「同一括號」層級：只有同一括號中 SPECIFIC 條文與（暨之後的）母法依據的配對才算，一個括號多個 SPECIFIC 各自配對；案件層級跨括號共現不算。以案件數計，≥ 2 保留；basis 取該括號寫到的最細層級（款 > 項 > 條）。案件層級舊檔改名 hier_pairs_caselevel_superseded.jsonl 保留不用（2026-12-08） |
 | CC-22 | ✅ | 母法依據節點（項、款）沒有 text_with_context，改用替代文字：「法規名｜章｜條項款：項首句＋本節點與下層文字」，NFKC（kggse.node_text.basis_text；data/interim/hier/basis_nodes.jsonl）（2026-12-08） |
 | CC-23 | ✅ | 圖譜快照 kg-v1：M4 讀的 legal_nodes、legal_edges、basis_categories、alignment/*、article_effective_overrides.yaml、law_classes.yaml 的 SHA256 寫進 data/interim/frozen_aux/kg-v1.SHA256SUMS（不寫進 data/processed/v1）。產生程式遇到已登記檔案預設拒絕覆寫（--force）；check_progress --deep 檢查雜湊。v1 與 kg-v1 都使用凍結時的對齊檔；norm_text 之後重跑的版本只在限制中說明（frozen_aux/kg-v1_NOTES.md），不使用（2026-12-08） |
+| CC-24 | ✅ | 包含對加入母法內部結構配對：職安法每個版本的 a6/p1/sK ⊑ a6/p1（全部 14 款 × 3 版本＝42 對，不需共現門檻，kind=structural），與 CC-21 括號配對（kind=bracket，129 對）合併寫入 hier_pairs.jsonl。括號配對寫到款（s5、s3）時經款連到 a6/p1。不佔 4-3 超參數額度（2026-12-08） |
 

@@ -43,6 +43,9 @@
   只用 CPU 約 1–2 小時（不建議）。
 
 ## 工作階段紀錄（新的寫在最上面）
+### P6 CC-24 2026-12-08｜母法內部結構配對
+- hier_pairs.jsonl：bracket 129＋structural 42（職安法 3 版本 × 14 款 ⊑ a6/p1）。括號配對的款 a6/p1/s5、s3（2013-07-03 版）都有對應的結構配對。node_texts 重產（3 個版本的 a6/p1 改用 CC-22 文字）。
+
 ### P6 4-1b 2026-12-08｜括號層級包含對、kg-v1 快照、CC-21～23
 - CC-21：count_hier_pairs 改為同一括號層級（cases_labeled 的 citations 區塊；只用 v1 train）。新舊：配對 374 → 129（全部 814 → 260）；
   涵蓋 specific concept 126 → 117；basis 節點 9 → 3（a6/p1 116 對、a6/p1/s5 10、a6/p1/s3 3）；train gold 有包含對 90.6% → 71.3%。

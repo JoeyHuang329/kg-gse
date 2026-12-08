@@ -76,3 +76,13 @@ def test_data_yaml_alignment_keys_cc19():
     cfg = yaml.safe_load((ROOT / "configs" / "data.yaml").read_text(encoding="utf-8"))
     assert "concept_min_score" not in cfg
     assert {"keep_tau", "same_number_bonus", "review_below"} <= set(cfg["alignment"])
+
+
+def test_structural_pairs_cc24():
+    N = {f"{P}/a6/p1": {"type": "Paragraph", "law": "職業安全衛生法"},
+         f"{P}/a6/p1/s5": {"type": "BasisCategory", "law": "職業安全衛生法", "basis_of": f"{P}/a6/p1"},
+         f"{P}/a6/p1/s3": {"type": "BasisCategory", "law": "職業安全衛生法", "basis_of": f"{P}/a6/p1"},
+         "X@1/a1/p1/s1": {"type": "Subparagraph", "law": "X"}}
+    rows = chp.structural_pairs(N)
+    assert {(r["specific_node"], r["basis_node"]) for r in rows} == {(f"{P}/a6/p1/s3", f"{P}/a6/p1"), (f"{P}/a6/p1/s5", f"{P}/a6/p1")}
+    assert all(r["kind"] == "structural" and r["n_cases"] is None for r in rows)

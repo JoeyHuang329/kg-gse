@@ -15,6 +15,10 @@ SPECIFIC 時，每個都和同括號的母法依據配對。案件層級的跨�
 - basis_nodes.jsonl：用到的 basis 節點與 CC-22 文字（kggse.node_text.basis_text）
 舊的案件層級輸出改名為 hier_pairs_caselevel_superseded.jsonl（保留，不使用）。
 
+CC-24 母法內部結構配對：職安法每個版本的 a6/p1/sK ⊑ a6/p1（全部款，不需共現門檻），kind=structural；
+括號配對 kind=bracket。兩類合併寫入 hier_pairs.jsonl。欄位：kind、specific_concept（bracket）、specific_node（structural）、
+basis_node、n_cases（structural 為 null）。括號配對寫到款（例 c ⊑ a6/p1/s5）時，經 a6/p1/s5 ⊑ a6/p1 連到項。
+
 用法：python scripts/count_hier_pairs.py [--min-cases 2]
 """
 from __future__ import annotations
@@ -69,6 +73,16 @@ def block_pairs(case_labeled: dict, gold_specific, concepts: dict):
     return out
 
 
+def structural_pairs(N: dict) -> list[dict]:
+    """CC-24：職安法各版本 a6/p1 底下的全部款（BasisCategory 節點，basis_of＝a6/p1）→ (款 ⊑ a6/p1)。"""
+    rows = []
+    for nid, n in sorted(N.items()):
+        if n.get("type") == "BasisCategory" and n.get("law") == PARENT and n.get("basis_of", "").endswith("/a6/p1"):
+            rows.append({"kind": "structural", "specific_concept": None, "specific_node": nid,
+                         "basis_node": n["basis_of"], "n_cases": None})
+    return rows
+
+
 def count_pairs(train: list[dict], labeled: dict, min_cases: int = 2):
     cnt: collections.Counter = collections.Counter()
     blocks = collections.defaultdict(list)
@@ -97,11 +111,17 @@ def main() -> int:
             children[e["src"]].append(e["dst"])
     kept, allc, blocks = count_pairs(train, labeled, args.min_cases)
     OUT.mkdir(parents=True, exist_ok=True)
-    rows = sorted(({"specific_concept": s, "basis_node": b, "n_cases": n} for (s, b), n in kept.items()),
+    rows = sorted(({"kind": "bracket", "specific_concept": s, "specific_node": None, "basis_node": b, "n_cases": n}
+                   for (s, b), n in kept.items()),
                   key=lambda r: (-r["n_cases"], r["specific_concept"], r["basis_node"]))
-    (OUT / "hier_pairs.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    struct = structural_pairs(N)
+    (OUT / "hier_pairs.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows + struct),
+                                          encoding="utf-8")
+    struct_set = {(r["specific_node"], r["basis_node"]) for r in struct}
+    kuan_bracket = sorted({r["basis_node"] for r in rows if "/p1/s" in r["basis_node"]})
+    chained = {b: any(sn == b for sn, _ in struct_set) for b in kuan_bracket}
 
-    basis_used = sorted({r["basis_node"] for r in rows})
+    basis_used = sorted({r["basis_node"] for r in rows} | {x for r in struct for x in (r["specific_node"], r["basis_node"])})
     bn = [{"node_id": b, "type": N.get(b, {}).get("type"),
            "text_source": "text_with_context" if N.get(b, {}).get("text_with_context") else "derived",
            "text": basis_text(b, N, children) if b in N else ""} for b in basis_used]
@@ -127,7 +147,8 @@ def main() -> int:
         by_basis[r["basis_node"]] += 1
         by_basis_cases[r["basis_node"]] += r["n_cases"]
     summary = {
-        "level": "bracket（CC-21）", "min_cases": args.min_cases, "n_train_cases": len(train),
+        "level": "bracket（CC-21）＋structural（CC-24）", "n_structural": len(struct),
+        "bracket_kuan_chained_to_a6p1": chained, "min_cases": args.min_cases, "n_train_cases": len(train),
         "n_pairs_all": len(allc), "n_pairs_kept": len(rows),
         "n_specific_concepts_covered": len({s for s, _ in kept}), "n_train_gold_concepts": len(train_concepts),
         "n_basis_nodes": len(basis_used),
