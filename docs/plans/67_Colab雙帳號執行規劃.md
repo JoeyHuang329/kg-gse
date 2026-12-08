@@ -2,7 +2,7 @@
 
 > 適用：M5（T3 val）與 M6（T3 test）。
 > 原則：**帳號 A 只負責運算，帳號 B 負責儲存**；共享範圍越小越好；GitHub 權杖只放在 Colab Secrets，不寫進 notebook。
-> 本檔的路徑與指令以「kg-gse-colab」資料夾為準。實際的 run 參數，以 Claude Code 依本檔修訂後的 `notebooks/colab_t3.md` 為準（見第 7 節）。
+> v2（12/8 23:40）：已與 repo 中的 `notebooks/colab_t3.md`（commit 23fbce2）對齊。兩者不一致時，以 notebook 為準。
 
 ---
 
@@ -78,7 +78,7 @@ assert os.path.isdir(IO), '找不到 kg-gse-colab：請確認帳號 A 已在「�
 from google.colab import userdata
 import os, subprocess
 os.environ['HF_TOKEN'] = userdata.get('HF_TOKEN')
-COMMIT = 'c172fef'   # ← 改成 Claude Code 指定的 commit（val 用 5-1 之後的；test 必須是 /lock-final t3 之後的）
+COMMIT = '23fbce2'   # val 用這個；test 必須改成 /lock-final t3 之後 Claude Code 指定的 commit
 REPO = '/content/kg-gse'
 if not os.path.isdir(REPO):
     gh = userdata.get('GITHUB_TOKEN')
@@ -94,40 +94,45 @@ print(subprocess.run(['git', '-C', REPO, 'log', '-1', '--oneline'], capture_outp
 **格 3：安裝（不覆蓋 Colab 內建的 torch）**
 ```python
 %cd /content/kg-gse
-!pip install -q -e . --no-deps
 !pip install -q -r requirements-colab.txt
+!pip install -q --no-deps -e .
 !python -c "import torch, transformers; print(torch.__version__, transformers.__version__, torch.cuda.get_device_name(0))"
 ```
+> 預期印出 transformers **5.24.1**（requirements-colab.txt 固定 transformers、tokenizers、huggingface-hub 的版本）。若 pip 出現相依衝突的警告，把訊息貼回來。
 
-**格 4：解壓 bundle 並驗證雜湊**
+**格 4：驗證 bundle 檔本身、解壓、驗證內容雜湊**
 ```python
 BUNDLE = 'bundle_val.tar.gz'   # test 階段改為 bundle_test.tar.gz
+!cd "{IO}/bundles" && sha256sum -c {BUNDLE}.sha256
 !tar -xzf "{IO}/bundles/{BUNDLE}" -C /content/kg-gse/
 !cd /content/kg-gse && sha256sum -c --quiet bundle_manifest/{BUNDLE.replace('.tar.gz','')}.SHA256SUMS && echo "bundle OK"
 ```
-> 解壓後的路徑與雜湊清單名稱，以 Claude Code 修訂後的 notebook 為準。
+> bundles/ 中要同時放 `bundle_val.tar.gz` 與 `bundle_val.tar.gz.sha256` 兩個檔。
 
-**格 5：下載 Qwen3-8B 到本機磁碟；把 runs、logs 連到共享資料夾**
+**格 5：下載 Qwen3-8B 到 Colab 本機磁碟的 HF 快取；把 runs、logs 連到共享資料夾**
 ```python
 import os
-os.environ['HF_HOME'] = '/content/hf'
+os.environ['HF_HOME'] = '/content/hf'   # run_t3 依模型名稱載入，會讀這個快取，不會重複下載
 from huggingface_hub import snapshot_download
-snapshot_download('Qwen/Qwen3-8B', local_dir='/content/models/Qwen3-8B')
+snapshot_download('Qwen/Qwen3-8B')
 os.makedirs(f'{IO}/runs', exist_ok=True); os.makedirs(f'{IO}/logs', exist_ok=True)
 !rm -rf /content/kg-gse/runs && ln -sfn "{IO}/runs" /content/kg-gse/runs
 !ls -la /content/kg-gse/runs
 ```
 
-**格 6：執行（val 範例；實際參數以 notebook 為準）**
+**格 6：執行 val（約 20–30 分鐘；參數與 notebook 相同）**
 ```python
 %cd /content/kg-gse
 import datetime; TS = datetime.datetime.now().strftime('%m%d_%H%M')
-!python scripts/run_t3.py --method g1  --split val_tune20 --config configs/t3_val/g1_eta0.5.yaml 2>&1 | tee -a "{IO}/logs/val_{TS}.log"
-!python scripts/run_t3.py --method g1  --split val_tune20 --config configs/t3_val/g1_eta1.yaml   2>&1 | tee -a "{IO}/logs/val_{TS}.log"
-!python scripts/run_t3.py --method g1  --split val_tune20 --config configs/t3_val/g1_eta2.yaml   2>&1 | tee -a "{IO}/logs/val_{TS}.log"
-!python scripts/run_t3.py --method b11 --split val_tune20 --config configs/t3_val/b11.yaml       2>&1 | tee -a "{IO}/logs/val_{TS}.log"
-!python scripts/run_t3.py --method b8  --split val_tune20 --config configs/t3_val/b8.yaml        2>&1 | tee -a "{IO}/logs/val_{TS}.log"
+LOG = f'{IO}/logs/val_{TS}.log'
+!python scripts/run_t3.py --method g1  --split val_tune --config configs/t3/g1_eta0.5_val.yaml 2>&1 | tee -a "{LOG}"
+!python scripts/run_t3.py --method g1  --split val_tune --config configs/t3/g1_eta1_val.yaml   2>&1 | tee -a "{LOG}"
+!python scripts/run_t3.py --method g1  --split val_tune --config configs/t3/g1_eta2_val.yaml   2>&1 | tee -a "{LOG}"
+!python scripts/run_t3.py --method b11 --split val_tune --config configs/t3/b11_val.yaml       2>&1 | tee -a "{LOG}"
+!python scripts/run_t3.py --method b8  --split val_tune --config configs/t3/b8_val.yaml        2>&1 | tee -a "{LOG}"
 ```
+> 設定檔名稱除了 `g1_eta0.5_val.yaml` 已由 Claude Code 確認，其餘為依同一規則推得；若 notebook 的檔名不同，以 notebook 為準。
+> val 只跑 val_tune 的固定 20 案（由設定檔決定，不需要 --limit）。
 
 **格 7：結束前一定要執行（把寫入確實送到 Drive）**
 ```python
@@ -169,7 +174,7 @@ IO = '/content/io'          # 格 4 改從這裡讀 bundle
 import os
 os.environ['HF_HOME'] = '/content/hf'
 from huggingface_hub import snapshot_download
-snapshot_download('Qwen/Qwen3-8B', local_dir='/content/models/Qwen3-8B')
+snapshot_download('Qwen/Qwen3-8B')
 os.makedirs('/content/kg-gse/runs', exist_ok=True); os.makedirs('/content/io/logs', exist_ok=True)
 !nohup bash -c 'while true; do rclone copy /content/kg-gse/runs gdriveB:kg-gse-colab/runs --quiet; rclone copy /content/io/logs gdriveB:kg-gse-colab/logs --quiet; sleep 300; done' > /content/sync.log 2>&1 &
 # 斷線續跑時：先執行下面這行把 Drive 上已完成的部分拉回，再執行格 6
@@ -180,20 +185,20 @@ os.makedirs('/content/kg-gse/runs', exist_ok=True); os.makedirs('/content/io/log
 !rclone copy /content/kg-gse/runs gdriveB:kg-gse-colab/runs --progress
 !rclone copy /content/io/logs gdriveB:kg-gse-colab/logs --progress
 ```
-> 方案乙的格 6，`tee` 的路徑改為 `/content/io/logs/...`。
+> 方案乙的格 6：把 `LOG` 改為 `f'/content/io/logs/val_{TS}.log'`。
 
 ## 6. 本機 ↔ 帳號 B：放入 bundle、取回結果
 **做法一：Google 雲端硬碟電腦版（Windows，登入帳號 B）**
 假設在 Windows 中掛載為 `G:\我的雲端硬碟`（實際的磁碟代號與名稱請在檔案總管確認）：
 ```bash
 # WSL：放入 bundle
-cp data/interim/colab/bundle_val.tar.gz "/mnt/g/我的雲端硬碟/kg-gse-colab/bundles/"
+cp data/interim/colab/bundle_val.tar.gz data/interim/colab/bundle_val.tar.gz.sha256 "/mnt/g/我的雲端硬碟/kg-gse-colab/bundles/"
 # WSL：Colab 跑完後取回結果（只取回 t3 的 run）
 rsync -av "/mnt/g/我的雲端硬碟/kg-gse-colab/runs/" runs/ --include='t3_*/***' --exclude='*'
 ```
 **做法二：方案乙已設定 rclone 時**
 ```bash
-rclone copy data/interim/colab/bundle_val.tar.gz gdriveB:kg-gse-colab/bundles/
+rclone copy data/interim/colab/ gdriveB:kg-gse-colab/bundles/ --include "bundle_val.tar.gz*"
 rclone copy gdriveB:kg-gse-colab/runs runs/ --include "t3_*/**"
 ```
 **做法三：瀏覽器**：在帳號 B 的雲端硬碟手動上傳 bundle，結果資料夾按右鍵「下載」，再解壓到 `runs/`。
