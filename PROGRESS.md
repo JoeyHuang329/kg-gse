@@ -3,14 +3,17 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅、4-2a ✅、4-2b ✅ 召回定案 CC-20：K=50、α=0.1；4-3b ✅、4-4 ✅ final 設定＋eval.yaml＋calib 預演；尚未鎖定）
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
-- 最後一次全綠測試：488 passed, 6 skipped, 1 warning in 133.92s（T1 test 後，2026-12-08）
+- 最後一次全綠測試：496 passed, 6 skipped, 1 warning in 141.98s（5-1，2026-12-08）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-1. T1 test 已完成（run t1_test，2026-12-08；點估計 results/t1_test_point_estimates.json；統計留到 M7）。G1 候選：runs/t1_test/g1_candidates_test_t3_150.jsonl。repo 改 Private 後再 push（V-14）。
+1. M5：等使用者在 Colab 跑 T3 val（notebooks/colab_t3.md）與本機 B12 val → 「T3 val 完成」後選 η、寫 configs/final_t3/。repo 改 Private 後再 push（V-14）。
 2. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 ## 待使用者確認（MVS 下可延後，不擋 M3）
+- **B12 的 temperature（V-08 寫 temperature 0）**：Claude Sonnet 5.5 對非預設的 temperature 回 400，無法送 0。目前實作：不送 temperature
+  （模型預設值）、以 `thinking: {type: between_tools}` 關閉 thinking（disabled 會回 400）；所以 B12 不是完全決定性的，靠 llm_client 快取讓重跑一致。
+  另外沒有開啟拒答時的自動換模型（server-side fallbacks），避免 B12 的輸出混入其他模型；拒答會記 stop_reason＝refusal、計入解析失敗。是否同意？
 - ✅ 已裁決（CC-26～28，4-3b）——原 4-3 停損紀錄：BOX 最佳 top-k ex-F1 0.332（box_d64_T0.1_dep1）vs A1 0.384、RRF 0.442、B1 0.504；CRC ex-F1 0.169 vs A1 0.227、RRF 0.226。包含機率 ≈ 1.000（L_sub 幾乎無約束力）。表：results/tables/t1_val_tune.md；曲線：runs/t1_*_val/history.json。
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
@@ -47,6 +50,15 @@
 - ML 測試需要 tokenizers、transformers（已裝在 .venv，pyproject 的 dev extra 未含）。
 
 ## 待使用者執行（本機終端機／Colab）
+- **5-1 T3 val（Colab L4）**：
+  1. 先 push（repo 先改 Private，V-14），記下 `git log -1 --format=%H`（填進 notebook 的 COMMIT）。
+  2. 上傳 `data/interim/colab/bundle_val.tar.gz` 與 `bundle_val.tar.gz.sha256` 到 Google Drive 的 `MyDrive/kg-gse/bundles/`。
+  3. Colab 密鑰：`GH_TOKEN`（必要）、`HF_TOKEN`（可省略）。照 `notebooks/colab_t3.md` 第 1–8 格依序執行（斷線就從第 1 格重跑到中斷處）。
+  4. 預估：第一次下載 Qwen3-8B 約 10–15 分鐘（16 GB，快取在 Drive）；G1 η×3＋B11＋B8 各 20 案約 25–40 分鐘。
+  5. 跑完把 `MyDrive/kg-gse/runs/t3_*_val/` 下載回本機 `runs/`，回覆「T3 val 完成」。
+- **5-1 B12 val（本機；付費 API）**：`.env` 需有 `ANTHROPIC_API_KEY`、`CLAUDE_BUDGET_USD=5`。
+  先 `python scripts/run_t3.py --config configs/t3/b12_val.yaml --dry-run`（不呼叫；預估 5 案上限約 USD 0.08），
+  確認後 `python scripts/run_t3.py --config configs/t3/b12_val.yaml --allow-paid`。超過預算會停止並寫檔（狀態 stopped_budget）。
 - ✅ 已完成（2026-12-08，359 s，沒有 crashed）。**T1 test（鎖定後，只跑一次）**：`bash scripts/run_t1_test.sh test`（run_id 固定 t1_test；失敗會標 crashed，只能重跑同一指令從斷點續跑，不得改設定）。
   輸出 runs/t1_test/metrics.json、per_case_*.jsonl、g1_candidates_test_t3_150.jsonl。預估約 4 分鐘（calib 預演 201 s；test 368 案）。
 - ✅ 已完成（2026-12-08 使用者執行；docs 57 s、峰值 3.28 GB）。**4-2a 句向量**（本機 RTX 5070 Laptop 8 GB；模型讀 models/Qwen3-Embedding-0.6B，fp16、max_length 1024）：
@@ -64,6 +76,17 @@
   - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+### P9 5-1 2026-12-08｜run_t3、B12、Colab 資料包與 notebook（不碰 test）
+- src/kggse/t3.py（選項字串「法規名第N條」、證據卡＝條文全文含項款編號＋附表摘要、不顯示 q、提示、解析、H1／H2 判定）；
+  scripts/run_t3.py（g1｜b11｜b8｜b12｜qual｜g1_fine；每 10 案 append、可續跑；test 需 /lock-final t3、run_id 鎖定、不得 --limit／換模型）。
+- gen_select：continuation_logprobs_cached（前綴 KV cache 共用；預設逐一續寫＋cache 裁回前綴，不複製 cache）。fp32 下與不共用版本差 3e-5（< 1e-3）；
+  bf16 下差約 0.15（精度誤差），最高分選項相同。本機 0.6B：每案 24.6 s → 10.9 s。transformers 5.24 的 cache 參數改名與 crop 負數語意都已相容。
+- scripts/make_t3_inputs.py → data/interim/t3/val_tune/（20 案 seed 20261127；few-shot osha-103-003-149、osha-104-003-25；卡片 79 張）。
+  G1 候選＝final t1_box_phi 的 Platt＋λ̂ 套在 val_tune 分數上（平均 9.25、最多 32 條）；B8＝RRF 前 10。
+- scripts/make_colab_bundle.py → bundle_val.tar.gz（1.93 MB；143 檔；檢查：test 0、人名 0〔13 個確認姓名＋規則〕、身分證 0）。
+  乾淨環境模擬（只有 git 檔＋資料包）跑 B8 1 案成功。notebooks/colab_t3.md 8 格。
+- B12：llm_client 加 omit_temperature 與 stop_reason；Sonnet 5.5 定價已在官方頁確認（$2／$10 per MTok）。dry-run：5 案上限約 USD 0.08。
+- 冒煙測試（Qwen3-0.6B、3 案）：G1、B11、B8 流程與輸出格式正常（run smoke_*，不計入正式結果）。
 ### P11 6-1 2026-12-08｜/lock-final t1 → T1 test（只跑一次）
 - 鎖定：results/TEST_LOCK.json（12 個設定、run_ids t1→t1_test、aux_manifests t1_inputs）；審查報告 results/audit_lock_t1.md；commit db0c1ea、tag test-lock-t1。
 - 備份：backups/t1_lock_2026-12-08/（30 檔、47.18 MiB；checkpoint 7、訓練設定 7、final 12、TEST_LOCK、雜湊清單 3＋SHA256SUMS）；.gitignore 加 backups/。

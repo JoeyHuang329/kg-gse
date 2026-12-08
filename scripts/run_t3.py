@@ -1,0 +1,269 @@
+"""T3 執行（5-1；62 §5、§6；05 MVS v2）：G1、B11、B8、B12、qual、G1-fine。可續跑，每 10 案 append。
+
+  python scripts/run_t3.py --config configs/t3/g1_eta1_val.yaml [--limit 3] [--model Qwen/Qwen3-0.6B --run-id smoke_g1]
+  python scripts/run_t3.py --config configs/t3/b12_val.yaml --dry-run           # 只印提示與預估 token／費用，不呼叫
+  python scripts/run_t3.py --config configs/t3/b12_val.yaml --allow-paid        # 實際呼叫（使用者執行；預算 CLAUDE_BUDGET_USD）
+
+輸入（make_t3_inputs.py 產生；Colab 資料包也是這些）：<inputs>/cases.jsonl、cand_g1.jsonl（CRC 集合＋q）、cand_b8.jsonl（RRF 前 10）、
+cards.json、fewshot.jsonl、children.json；判定 H1／H2 用 data/interim/versions、laws、alignment/concepts.json、configs 的
+law_classes.yaml 與 article_effective_overrides.yaml（LawIndex；CC-9）。
+- G1：gen_select.select_citations，PMI_DC＋η·log q，結束選項 q_end＝0.5，max_k＝min(|S|, 8)；前綴 KV cache 共用（kv_cache）。
+- B11：G1、η＝0。B8：Qwen3-8B 自由生成（max_new_tokens 400、貪婪），citations.py 解析；解析失敗計數、不丟掉。
+- B12：Claude Sonnet 5.5，經 kggse.llm_client（提示與條文同 B8；預算上限；超過即停止並寫檔）。
+- qual：讀 G1 run 的輸出，生成 3–5 句理由（max_new_tokens 300；不算指標）。G1-fine（選做）：G1 選出條文的項款子選擇（子節點 q 均勻）。
+每案輸出：選出的條文、引用判定（VALID／H1／H2／OUT_OF_SCOPE）、不在 gold、秒數、token 數（G1 另記前向次數）。
+test 開頭的 split：TEST_LOCK 必須含本設定（/lock-final t3）、run_id 必須是 TEST_LOCK 的 run_ids["t3_<method>"]、不得 --limit、
+不得換模型；已完成的 test run 不可重跑（common.guard_split mode="resume"）。
+"""
+from __future__ import annotations
+import argparse, hashlib, json, sys, time
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from kggse.stages.common import append_jsonl, close_run, done_ids, guard_split, is_test_split, open_run  # noqa: E402
+from kggse.t3 import ANSWER_PREFIX, END_OPTION, build_messages, cite_str, judge_citations, load_jsonl, parse_output  # noqa: E402
+
+FLUSH = 10
+
+
+def load_cfg(path: str) -> dict:
+    raw = Path(path).read_bytes()
+    cfg = yaml.safe_load(raw.decode("utf-8"))
+    p = Path(path).resolve()
+    cfg["_path"] = str(p.relative_to(ROOT)) if p.is_relative_to(ROOT) else str(path)
+    cfg["_sha256"] = hashlib.sha256(raw).hexdigest()
+    cfg["_common"] = yaml.safe_load((ROOT / cfg["common"]).read_text(encoding="utf-8"))
+    return cfg
+
+
+class HF:
+    """Qwen3（HF transformers）：chat template（thinking 關閉）、G1 計分、貪婪生成。"""
+
+    def __init__(self, name: str, dtype: str, device: str):
+        import torch
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+        self.torch = torch
+        self.tok = AutoTokenizer.from_pretrained(name)
+        dt = getattr(torch, dtype) if device != "cpu" else torch.float32
+        self.model = AutoModelForCausalLM.from_pretrained(name, dtype=dt).to(device).eval()
+        self.n_forward = 0
+
+    def chat(self, system: str, user: str) -> str:
+        msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        return self.tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True, enable_thinking=False)
+
+    def n_tokens(self, text: str) -> int:
+        return len(self.tok(text, add_special_tokens=False).input_ids)
+
+    def scorer(self, batch: int):
+        from kggse.gen_select import continuation_logprobs_cached
+
+        def f(model, tok, prefix, conts):
+            self.n_forward += 1 + (len(conts) + batch - 1) // batch
+            return continuation_logprobs_cached(model, tok, prefix, conts, batch_size=batch)
+        return f
+
+    def generate(self, prompt: str, max_new_tokens: int) -> tuple[str, int]:
+        torch = self.torch
+        ids = self.tok(prompt, return_tensors="pt", add_special_tokens=False).to(self.model.device)
+        with torch.no_grad():
+            out = self.model.generate(**ids, max_new_tokens=max_new_tokens, do_sample=False, temperature=None, top_p=None,
+                                      top_k=None, pad_token_id=self.tok.pad_token_id or self.tok.eos_token_id)
+        gen = out[0, ids["input_ids"].shape[1]:]
+        return self.tok.decode(gen, skip_special_tokens=True), int(gen.shape[0])
+
+
+def summarize(rows: list[dict]) -> dict:
+    """run 層級的指標（62 §6）：引用 P／R／F1（micro）、不在 gold 的引用率、H1／H2 率、解析失敗率、example-F1、平均秒數。"""
+    if not rows:
+        return {}
+    tp = sum(len(set(r["pred"]) & set(r["gold"])) for r in rows)
+    npred = sum(len(r["pred"]) for r in rows)
+    ngold = sum(len(r["gold"]) for r in rows)
+    cited = sum(r["n_cited"] for r in rows)
+    valid = sum(r["n_valid"] for r in rows)
+    p = tp / npred if npred else 0.0
+    rc = tp / ngold if ngold else 0.0
+
+    def ex(r):
+        P, G = set(r["pred"]), set(r["gold"])
+        return 1.0 if not P and not G else (2 * len(P & G) / (len(P) + len(G)) if (P or G) else 0.0)
+    return {"n_cases": len(rows), "cite_p": p, "cite_r": rc, "cite_f1": 2 * p * rc / (p + rc) if p + rc else 0.0,
+            "ex_f1": sum(ex(r) for r in rows) / len(rows),
+            "not_in_gold_rate": (sum(r["n_not_in_gold"] for r in rows) / valid) if valid else None,
+            "h1_rate": sum(r["n_h1"] for r in rows) / cited if cited else 0.0,
+            "h2_rate": sum(r["n_h2"] for r in rows) / cited if cited else 0.0,
+            "parse_failure_rate": sum(r["parse_failure"] for r in rows) / len(rows),
+            "avg_seconds": sum(r["seconds"] for r in rows) / len(rows)}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", required=True)
+    ap.add_argument("--method", default=None, help="g1|b11|b8|b12|qual|g1_fine（預設取設定檔）")
+    ap.add_argument("--split", default=None, help="預設取設定檔")
+    ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--model", default=None, help="換模型（冒煙測試用；test 禁止）")
+    ap.add_argument("--run-id", default=None, help="覆寫 run_id（冒煙測試用；test 禁止）")
+    ap.add_argument("--inputs", default=None, help="覆寫輸入資料夾（Colab：解壓後的路徑）")
+    ap.add_argument("--dry-run", action="store_true", help="B12：只印提示與預估，不呼叫 API")
+    ap.add_argument("--allow-paid", action="store_true", help="B12：允許付費呼叫（使用者執行）")
+    ap.add_argument("--device", default=None)
+    a = ap.parse_args()
+    cfg = load_cfg(a.config)
+    com = cfg["_common"]
+    method = a.method or cfg["method"]
+    split = a.split or cfg["split"]
+    if method != cfg["method"] or split != cfg["split"]:
+        if is_test_split(split):
+            raise SystemExit("test 不得以參數覆寫設定檔的 method／split")
+    run_id = a.run_id or cfg["run_id"]
+    if is_test_split(split):
+        if a.model or a.run_id:
+            raise SystemExit("test 不得換模型或覆寫 run_id")
+        guard_split(split, a.limit, lock_config=cfg["_path"], stage=f"t3_{method}", run_id=run_id, mode="resume")
+    inputs = Path(a.inputs) if a.inputs else ROOT / cfg["inputs"]
+    cases = load_jsonl(inputs / "cases.jsonl")
+    limit = a.limit if a.limit is not None else cfg.get("limit_cases")
+    if limit:
+        cases = cases[:limit]
+    cards = json.loads((inputs / "cards.json").read_text(encoding="utf-8"))
+    fews = load_jsonl(inputs / "fewshot.jsonl")
+    g1c = {r["case_id"]: r["candidates"] for r in load_jsonl(inputs / "cand_g1.jsonl")}
+    b8c = {r["case_id"]: r["candidates"] for r in load_jsonl(inputs / "cand_b8.jsonl")}
+    system_tmpl = (ROOT / com["prompt"]["system"]).read_text(encoding="utf-8")
+
+    if method == "b12" and a.dry_run:
+        from kggse.llm_client import est_tokens, from_config
+        cl = from_config(str(ROOT / "configs" / "llm.yaml"))
+        ests = []
+        for i, c in enumerate(cases):
+            sysm, user = build_messages(system_tmpl, c, b8c[c["case_id"]], cards, fews)
+            ests.append(est_tokens(sysm + user))
+            if i == 0:
+                print("＝＝＝ system ＝＝＝\n" + sysm + "\n＝＝＝ user（第 1 案）＝＝＝\n" + user)
+        avg = sum(ests) / len(ests)
+        cost = cl.projected_cost(len(cases), int(avg), com["b12"]["max_tokens"], com["b12"]["provider"])
+        print(json.dumps({"n_cases": len(cases), "est_in_tokens_avg": round(avg), "est_in_tokens_max": max(ests),
+                          "max_out_tokens": com["b12"]["max_tokens"], "est_usd_upper": round(cost, 4),
+                          "note": "est_tokens 為保守估計（中文 1 字≈1.1 token）；輸出以 max_tokens 上限計"}, ensure_ascii=False))
+        return 0
+
+    from kggse.labels import LawIndex
+    idx = LawIndex.load(ROOT / "data" / "interim", ROOT / "configs" / "law_classes.yaml",
+                        ROOT / "configs" / "article_effective_overrides.yaml")
+    mcfg = dict(cfg)
+    mcfg["run_id"] = run_id
+    if a.model:
+        mcfg["model_override"] = a.model
+    run = open_run(mcfg, split, n_cases=len(cases))
+    out_f = run / "outputs.jsonl"
+    done = done_ids(out_f)
+    todo = [c for c in cases if c["case_id"] not in done]
+    print(f"{run_id}：{len(done)} 案已完成，剩 {len(todo)} 案")
+
+    hf = None
+    if method in ("g1", "b11", "b8", "qual", "g1_fine"):
+        hf = HF(a.model or com["model"]["name"], com["model"]["dtype"], a.device or ("cuda" if __import__("torch").cuda.is_available() else "cpu"))
+    client = None
+    if method == "b12":
+        from kggse.llm_client import BudgetExceeded, from_config
+        client = from_config(str(ROOT / "configs" / "llm.yaml"))
+    prior = {}
+    if method in ("qual", "g1_fine"):
+        src = ROOT / "runs" / cfg["g1_run"] / "outputs.jsonl" if cfg.get("g1_run") else None
+        if src is None or not src.exists():
+            raise SystemExit(f"{method} 需要 G1 的輸出（設定檔 g1_run）：{src}")
+        prior = {r["case_id"]: r for r in load_jsonl(src)}
+    children = json.loads((inputs / "children.json").read_text(encoding="utf-8")) if (inputs / "children.json").exists() else {}
+
+    buf, stopped = [], None
+    for c in todo:
+        t0 = time.time()
+        gold = set(c["gold_specific"])
+        rec = {"case_id": c["case_id"], "method": method, "event_date": c["event_date"], "gold": sorted(gold)}
+        if method in ("g1", "b11"):
+            from kggse.gen_select import select_citations
+            cand = g1c[c["case_id"]]
+            ids = [x["id"] for x in cand]
+            sysm, user = build_messages(system_tmpl, c, ids, cards, fews)
+            ctx = hf.chat(sysm, user) + ANSWER_PREFIX
+            strs = [cite_str(x) for x in ids]
+            q = {cite_str(x["id"]): x["q"] for x in cand}
+            hf.n_forward = 0
+            eta = float(cfg.get("eta", 1.0)) if method == "g1" else 0.0
+            chosen, trace = select_citations(hf.model, hf.tok, ctx, strs, q, eta, domain_prefix=com["g1"]["domain_prefix"],
+                                             end_option=END_OPTION, q_end=com["g1"]["q_end"],
+                                             max_k=min(len(strs), com["g1"]["max_k"]), use_pmi=com["g1"]["pmi"],
+                                             scorer=hf.scorer(com["g1"]["score_batch"])) if strs else ([], [])
+            back = dict(zip(strs, ids))
+            text = ANSWER_PREFIX + "".join(f"<cite>{s}</cite>" for s in chosen)
+            rec.update(output=text, n_candidates=len(strs), n_forward=hf.n_forward, prompt_tokens=hf.n_tokens(ctx),
+                       eta=eta, chosen_ids=[back[s] for s in chosen])
+        elif method == "b8":
+            sysm, user = build_messages(system_tmpl, c, b8c[c["case_id"]], cards, fews)
+            prompt = hf.chat(sysm, user)
+            text, ntok = hf.generate(prompt, com["b8"]["max_new_tokens"])
+            rec.update(output=text, prompt_tokens=hf.n_tokens(prompt), gen_tokens=ntok)
+        elif method == "b12":
+            sysm, user = build_messages(system_tmpl, c, b8c[c["case_id"]], cards, fews)
+            try:
+                r = client.chat([{"role": "user", "content": user}], task="b12", system=sysm,
+                                max_tokens=com["b12"]["max_tokens"], allow_paid=a.allow_paid, only=[com["b12"]["provider"]])
+            except BudgetExceeded as e:
+                stopped = f"budget: {e}"
+                break
+            text = r["text"]
+            rec.update(output=text, prompt_tokens=r["in_tok"], gen_tokens=r["out_tok"], usd=r.get("usd", 0.0),
+                       cached=r.get("cached"), stop_reason=r.get("stop_reason"))
+        elif method == "qual":
+            g = prior.get(c["case_id"])
+            if not g:
+                continue
+            ids = g.get("chosen_ids") or []
+            sysm, user = build_messages(system_tmpl, c, [x["id"] for x in g1c[c["case_id"]]], cards, fews)
+            prompt = hf.chat(sysm, user + "\n" + g["output"] + "\n\n請用 3–5 句說明為什麼本案適用上述條文（只依案情事實與條文內容）。")
+            text, ntok = hf.generate(prompt, com["qual"]["max_new_tokens"])
+            rec.update(output=g["output"], rationale=text, chosen_ids=ids, gen_tokens=ntok)
+        elif method == "g1_fine":
+            from kggse.gen_select import select_citations
+            g = prior.get(c["case_id"])
+            if not g:
+                continue
+            sysm, user = build_messages(system_tmpl, c, [x["id"] for x in g1c[c["case_id"]]], cards, fews)
+            base = hf.chat(sysm, user) + g["output"] + "\n適用項款："
+            fine = {}
+            for aid in g.get("chosen_ids") or []:
+                kids = children.get(aid) or []
+                if len(kids) < 2:
+                    continue
+                labs = [f"{cite_str(aid)}{lab}" for _, lab in kids]
+                qu = {s: 1.0 / len(labs) for s in labs}
+                pick, _ = select_citations(hf.model, hf.tok, base, labs, qu, 0.0, domain_prefix="適用項款：<cite>",
+                                           end_option="〔無其他項款〕", q_end=0.5, max_k=len(labs), use_pmi=True,
+                                           scorer=hf.scorer(com["g1"]["score_batch"]))
+                fine[aid] = [kids[labs.index(s)][0] for s in pick]
+            rec.update(output=g["output"], chosen_ids=g.get("chosen_ids"), fine=fine)
+        refs, ntags = parse_output(rec["output"])
+        rec.update(judge_citations(refs, c["event_date"], idx, gold), n_cite_tags=ntags, seconds=round(time.time() - t0, 2))
+        buf.append(rec)
+        if len(buf) >= FLUSH:
+            append_jsonl(out_f, buf); buf = []
+    if buf:
+        append_jsonl(out_f, buf)
+    rows = load_jsonl(out_f) if out_f.exists() else []
+    summ = summarize(rows)
+    if stopped:
+        close_run(run, "stopped_budget", reason=stopped, metrics=summ)
+        print(f"⚠ 停止：{stopped}（已完成 {len(rows)} 案，已寫檔）")
+        return 0
+    close_run(run, "done" if len(rows) >= len(cases) else "running", metrics=summ)
+    print(json.dumps({"run": run_id, **{k: (round(v, 4) if isinstance(v, float) else v) for k, v in summ.items()}}, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

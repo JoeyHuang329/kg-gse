@@ -39,6 +39,7 @@ class Provider:
     tpd: int | None = None       # 每日 token 上限（自我節流，避免撞牆）
     rpd: int | None = None
     extra: dict = field(default_factory=dict)   # 例如 {"reasoning_effort": "low"}
+    omit_temperature: bool = False   # Claude Sonnet 5.5 等：非預設 temperature 會回 400 → 不送 temperature（5-1）
 
 
 def est_tokens(text: str) -> int:
@@ -167,7 +168,9 @@ class LLMClient:
         if p.kind == "anthropic":
             url = p.base_url.rstrip("/") + "/v1/messages"
             headers = {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
-            body = {"model": p.model, "max_tokens": max_tokens, "temperature": temperature, "messages": messages}
+            body = {"model": p.model, "max_tokens": max_tokens, "messages": messages}
+            if not p.omit_temperature:
+                body["temperature"] = temperature
             if system:
                 body["system"] = system
             body.update(p.extra)
@@ -199,6 +202,8 @@ class LLMClient:
             text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
             u = data.get("usage", {})
             tin, tout = u.get("input_tokens", 0), u.get("output_tokens", 0)
+            return {"text": text, "provider": p.name, "model": p.model, "in_tok": tin, "out_tok": tout,
+                    "stop_reason": data.get("stop_reason")}
         else:
             text = data["choices"][0]["message"].get("content") or ""
             u = data.get("usage", {})

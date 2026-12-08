@@ -34,13 +34,15 @@ providers:
     model: claude-sonnet-5-5
     api_key_env: ANTHROPIC_API_KEY
     paid: true
-    price_in: 2.0
+    price_in: 2.0        # platform.claude.com/docs/en/about-claude/pricing（2026-12-08 再確認：$2／$10 per MTok，無長上下文加價）
     price_out: 10.0
+    omit_temperature: true                      # Sonnet 5.5：非預設 temperature 回 400（B12 原訂 temperature 0 無法送出）
+    extra: {thinking: {type: between_tools}}    # Sonnet 5.5 關閉 thinking 的方式（disabled 會回 400）
 
 # 各任務允許的供應商與是否可付費（stages 讀這一段；allow_paid 只有使用者同意後才改成 true）
 tasks:
   facts:        {only: [groq_gptoss120b, groq_qwen, claude_haiku], allow_paid: false, max_tokens: 900}
   elements:     {only: [groq_gptoss120b, groq_qwen, claude_haiku], allow_paid: false, max_tokens: 900}
   verify_adjud: {only: [groq_gptoss120b, groq_qwen], allow_paid: false, max_tokens: 300}
-  b12:          {only: [claude_sonnet], allow_paid: false, max_tokens: 900}
+  b12:          {only: [claude_sonnet], allow_paid: false, max_tokens: 400}   # 付費需 run_t3 --allow-paid（使用者執行）
   b13:          {only: [groq_gptoss120b], allow_paid: false, max_tokens: 900}

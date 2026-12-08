@@ -1,0 +1,8 @@
+# B8：Qwen3-8B 自由生成（RRF 前 10 條全文；max_new_tokens 400；貪婪）
+run_id: t3_b8_val
+task: T3
+method: b8
+split: val_tune
+common: configs/t3/common.yaml
+inputs: data/interim/t3/val_tune
+seed: 20261127

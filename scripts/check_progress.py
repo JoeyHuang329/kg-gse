@@ -265,6 +265,13 @@ STAGES_MVS = [
                                                          "data/interim/cand/candidates_calib.jsonl"], 3, True, 10),
     ]),
     ("M5", "T3 val：G1 vs B11 vs B8（12/9 晚上，Colab）", [
+        ("T3 程式 run_t3＋t3 元件＋測試", ["scripts/run_t3.py", "src/kggse/t3.py", "tests/test_t3.py"], 3, True, 0),
+        ("T3 設定 configs/t3（common＋各方法 val）", ["configs/t3/common.yaml", "configs/t3/prompt_system.txt", "configs/t3/*_val.yaml"], 8, True, 0),
+        ("T3 輸入（val_tune）data/interim/t3/val_tune", ["data/interim/t3/val_tune/cases.jsonl", "data/interim/t3/val_tune/cand_g1.jsonl",
+                                                  "data/interim/t3/val_tune/cand_b8.jsonl", "data/interim/t3/val_tune/cards.json",
+                                                  "data/interim/t3/val_tune/fewshot.jsonl"], 5, True, 0),
+        ("Colab 資料包 bundle_val＋notebook", ["data/interim/colab/bundle_val.tar.gz", "data/interim/colab/bundle_val.tar.gz.sha256",
+                                              "notebooks/colab_t3.md"], 3, True, 0),
         ("T3 val 結果（runs 中 T3）", [], 0, True, 0),
         ("configs/final/*.yaml", ["configs/final/*.yaml"], 2, True, 0),
     ]),
@@ -290,7 +297,8 @@ def runs_summary() -> dict:
         task = str((m.get("config") or {}).get("task", "")).upper() or ("T3" if "t3" in meta.parent.name else "T1" if "t1" in meta.parent.name else "?")
         split, status = m.get("split", ""), m.get("status", "")
         out["runs"].append((meta.parent.name, task, split, status))
-        if split == "val_tune" and status == "done":
+        smoke = meta.parent.name.startswith(("smoke_", "colab_smoke_", "sim_", "rehearsal"))   # 冒煙測試／預演不算正式結果
+        if split == "val_tune" and status == "done" and not smoke:
             out["val_t1" if task.startswith("T1") else "val_t3"] += 1
         if str(split).startswith("test"):   # CC-1：test、test_t3_150、test_t3_60…
             out["test_done" if status == "done" else "test_crashed" if status == "crashed" else "test_running"] += 1

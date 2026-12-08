@@ -1,0 +1,10 @@
+# （選做）G1-fine：G1 選出條文的項款子選擇（V-03）
+run_id: t3_g1_fine_val
+task: T3
+method: g1_fine
+split: val_tune
+common: configs/t3/common.yaml
+inputs: data/interim/t3/val_tune
+eta: 1.0
+g1_run: t3_g1_eta1_val   # 讀這個 G1 run 的輸出（η 掃描後改成選定的 η）
+seed: 20261127

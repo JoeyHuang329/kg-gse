@@ -142,7 +142,8 @@ def guard_split(split: str | None, limit: int | None = None, lock_config: str | 
     3. TEST_LOCK["aux_manifests"] 登記的輸入清單（例：t1_inputs.SHA256SUMS）與其中每個檔的雜湊一致。
     4. 該 stage 已有完成（status＝done）的 test run → 拒絕（test 只跑一次）。
     5. mode＝"begin"（管線開頭）：runs/<run_id>/meta.json 不存在，或 status＝crashed（只允許從斷點續跑）；
-       mode＝"step"（之後的每一步）：meta 必須存在且 status＝running（必須先 begin）。"""
+       mode＝"step"（之後的每一步）：meta 必須存在且 status＝running（必須先 begin）；
+       mode＝"resume"（T3 單一程序、Colab 斷線後重跑同一指令）：meta 不存在、running 或 crashed 都可以（done 已在第 4 點擋下）。"""
     if not is_test_split(split):
         return
     lock = read_lock()
@@ -163,7 +164,10 @@ def guard_split(split: str | None, limit: int | None = None, lock_config: str | 
         raise SystemExit(f"拒絕 {split}：{stage} 已有完成的 test run（{done}）；test 只跑一次")
     meta_f = ROOT / "runs" / run_id / "meta.json"
     status = json.loads(meta_f.read_text(encoding="utf-8")).get("status") if meta_f.exists() else None
-    if mode == "begin":
+    if mode == "resume":
+        if status not in (None, "running", "crashed"):
+            raise SystemExit(f"拒絕 {split}：{run_id} 的狀態是 {status}")
+    elif mode == "begin":
         if status not in (None, "crashed"):
             raise SystemExit(f"拒絕 {split}：{run_id} 的狀態是 {status}；只有 crashed 才能從斷點續跑")
     elif status != "running":

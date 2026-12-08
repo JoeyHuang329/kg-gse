@@ -1,0 +1,9 @@
+# G1：PMI_DC＋η·log q，η=1（val_tune 20 案的 η 掃描；62 §5）
+run_id: t3_g1_eta1_val
+task: T3
+method: g1
+split: val_tune
+common: configs/t3/common.yaml
+inputs: data/interim/t3/val_tune
+eta: 1
+seed: 20261127

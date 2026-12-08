@@ -1,0 +1,9 @@
+# B12：Claude Sonnet 5.5（提示與條文同 B8；先跑 5 案 val 確認費用；V-08）
+run_id: t3_b12_val
+task: T3
+method: b12
+split: val_tune
+common: configs/t3/common.yaml
+inputs: data/interim/t3/val_tune
+limit_cases: 5
+seed: 20261127
