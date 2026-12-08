@@ -1,0 +1,50 @@
+{
+ "locked_at": "2026-12-08T21:13:27+08:00",
+ "git_commit": "e1aecf0f71f18fa9e68d46d17b3e91762f53c99b",
+ "data_version": "v1",
+ "configs": {
+  "eval.yaml": "305a03c6007e343e289daefdd75e4e3fa8e960c684634f2cf4e5d2707157d3c9",
+  "t1_a15_nophi.yaml": "8673d46ea2c687ad7860cbdaf432e980f1af4c3e52c23e5e35a0f1eab7c12b7f",
+  "t1_a15_phi.yaml": "684a6f4c71c89c8bc59747cfc2026b3df36ba6ee80cb5c31e8c33eccc840c730",
+  "t1_a1_nophi.yaml": "de37a033a22c1a926b531dc41267b82b4628032ff8809cd34a29e9163426fd5c",
+  "t1_a1_phi.yaml": "987d2818112e5814deed92616ef1f30f5c6f9260e1d7850d525fde15d590c8ef",
+  "t1_b0.yaml": "53f0243f9ef2674e370c5e6c32e4e091eac79a931ef1554ca882a3c2a962b7dc",
+  "t1_b1.yaml": "7ecc2a9155bf5ee1f5220e2ab7b3caf19a4367886884863461afde6d280c8672",
+  "t1_b2.yaml": "bb7d11d8de36b81e7f60bf56ee8d2b93f2459267a29feb93cdc2f4eeed7522c2",
+  "t1_b5.yaml": "4c7fe2f7da80e27a891bf7f7b3a719a9a441ad1d4afb8dbec692f40e2bd3f05c",
+  "t1_box_nophi.yaml": "881f0d52c485573c40f19d9baf3c4a4138fa805dc59a802944d8ceb665b99ad5",
+  "t1_box_phi.yaml": "4eba00585b20bee7fd5bb37708f36fb35560741d1426e672ba228eba6528eca1",
+  "t1_rrf.yaml": "08894e3b9bb5b01ac1c2ffbb0be3c925b9dcd3bb61d7798ff2728ebe81ed7740"
+ },
+ "stages": [
+  {
+   "stage": "t1",
+   "locked_at": "2026-12-08T21:13:27+08:00",
+   "git_commit": "e1aecf0f71f18fa9e68d46d17b3e91762f53c99b",
+   "configs": [
+    "eval.yaml",
+    "t1_a15_nophi.yaml",
+    "t1_a15_phi.yaml",
+    "t1_a1_nophi.yaml",
+    "t1_a1_phi.yaml",
+    "t1_b0.yaml",
+    "t1_b1.yaml",
+    "t1_b2.yaml",
+    "t1_b5.yaml",
+    "t1_box_nophi.yaml",
+    "t1_box_phi.yaml",
+    "t1_rrf.yaml"
+   ],
+   "run_id": "t1_test",
+   "aux_manifests": {
+    "data/interim/frozen_aux/t1_inputs.SHA256SUMS": "999aa17837a0fb1adc3b04d9c753830b61e218753c37e97e24712fd325f20cc0"
+   }
+  }
+ ],
+ "run_ids": {
+  "t1": "t1_test"
+ },
+ "aux_manifests": {
+  "data/interim/frozen_aux/t1_inputs.SHA256SUMS": "999aa17837a0fb1adc3b04d9c753830b61e218753c37e97e24712fd325f20cc0"
+ }
+}
