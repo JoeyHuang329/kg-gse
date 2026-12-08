@@ -45,6 +45,16 @@ class AlignRow:
     also: str = ""     # SPLIT/MERGE 時的另一個條號
 
 
+ALIGN_KEYS = {"keep_tau": "tau", "same_number_bonus": "same_key_bonus", "split_tau": "split_tau"}
+
+
+def align_params(cfg: dict) -> dict:
+    """CC-19：data.yaml 的 alignment 區塊 → align_versions 的關鍵字參數（keep_tau→tau、same_number_bonus→same_key_bonus、
+    split_tau）。缺的鍵用 align_versions 的預設值。review_below 不影響配對，只由 stages.align_versions 用來標 NEEDS_REVIEW。"""
+    a = (cfg or {}).get("alignment", {}) or {}
+    return {arg: float(a[k]) for k, arg in ALIGN_KEYS.items() if k in a}
+
+
 def align_versions(old: dict[str, str], new: dict[str, str], tau: float = 0.35,
                    same_key_bonus: float = 0.15, split_tau: float = 0.5) -> list[AlignRow]:
     """old/new: {條號 key: 條文文字}。刪除條文（「（刪除）」）請先排除，或保留讓它被標成 DELETED。"""

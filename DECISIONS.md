@@ -105,4 +105,5 @@
 | CC-16 | ✅ | align_check10 10/10 同一義務 → concept_min_score 維持 0.5。資料卡寫明抽查只能估計假陽性。實況：concept 連結由版本對齊（相似度 ≥ 0.35，同條號在指派時 +0.15）決定，concept_min_score 鍵沒有程式讀取；a29-5（0.4418）因此仍連結（2026-12-08） |
 | CC-17 | ✅ | 引用核對新增 VERSION_TEXT（句子含有只出現在非事故日版本同條同項款的文字，≥ 6 字），取代 SUSPECT_VERSION，與 SUSPECT_NUMBER 分開計數；只比對報告檔案年度次年年底前已公布的版本。taichung-108-002-01 歸 VERSION_TEXT。suspect_v3 只報判定，不報精確度（2026-12-08） |
 | CC-18 | ✅ | refers_check10 10/10 正確。跨法規 REFERS_TO 依來源條（項）施行日（CC-9 覆寫）選目標版本，目標版本也須已施行（103 條邊改連）。項款目標文字與列舉沿用的後續項款原已在圖譜中（抽查檔沒帶出，已補）。另：引用偵測接受漏寫「條」（「第25第1.2項」）（2026-12-08） |
+| CC-19 | ✅ | data.yaml 刪除 concept_min_score，改寫程式實際使用的版本對齊規則 alignment: {keep_tau: 0.35, same_number_bonus: 0.15, review_below: 0.5}（另列 split_tau: 0.5，原為函式預設）；version_align.align_params 讀取、stages.align_versions 使用。以 HEAD 程式與新程式各跑一次，對齊輸出逐檔相同（2026-12-08） |
 

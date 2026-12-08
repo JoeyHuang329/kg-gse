@@ -248,6 +248,8 @@ STAGES_MVS = [
         ("test_t3_150／test_t3_60", ["data/processed/v*/test_t3_150.jsonl", "data/processed/v*/test_t3_60.jsonl"], 2, True, 10),
     ]),
     ("M4", "T1：召回＋盒子＋圖聚合消融＋CRC（12/9 白天）", [
+        ("圖聚合 graph_agg＋測試（V-05）", ["src/kggse/graph_agg.py", "tests/test_graph_agg.py"], 2, True, 0),
+        ("包含對 hier_pairs（V-01，只用 train）", ["data/interim/hier/hier_pairs.jsonl"], 1, True, 1),
         ("句向量快取", ["data/interim/emb/**/*.npy", "data/interim/**/*.npy"], 1, True, 0),
         ("T1 val 結果（runs 中 split=val_tune 的 T1）", [], 0, True, 0),
         ("候選檔 candidates", ["data/processed/*/candidates_*.jsonl", "data/interim/**/candidates_*.jsonl"], 1, True, 10),

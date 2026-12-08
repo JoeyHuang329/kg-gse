@@ -68,13 +68,16 @@ def concept_rule_lines(sp, train_c) -> list[str]:
     low = sum(1 for s in scores if s is not None and s < 0.5)
     return ["- **concept 的實際連結規則（CC-16）**：相鄰版本的條文以字元 2–3-gram TF-IDF 餘弦相似度做一對一指派（匈牙利演算法；"
             "同條號在指派時加 0.15，只影響「誰配誰」），配對的原始相似度 ≥ 0.35 就沿用同一 concept_id；0.35–0.5 只標 NEEDS_REVIEW，"
-            "不切斷 concept。data.yaml 的 concept_min_score＝0.5 沒有被程式使用（V-07 的 0.5／0.7 是抽查後的決策門檻）。"
+            "不切斷 concept。這些門檻寫在 data.yaml 的 alignment（keep_tau、same_number_bonus、review_below；CC-19）。"
             "例：設施規則 a29-5（2014→2020，0.4418）同條號、相似度 ≥ 0.35 → 同一 concept；人工判定為同一義務。",
             f"- test gold 的跨版本 concept 連結（train 最常見的條 ID → test 的不同版本 ID）{len(pairs)} 組，其中對齊鏈上最低分 < 0.5 的 {low} 組。",
             "- 版本對齊抽查只抽「內容有變」的組，只能估計假陽性（把不同義務連成同一 concept），無法估計假陰性（同一義務沒連上）。", ""]
 
 
 def main() -> int:
+    if (V1 / "SHA256SUMS").exists():
+        print("v1 已凍結（SHA256SUMS 存在），不覆寫 DATA_CARD.md（硬規則 6）")
+        return 1
     import yaml
     ls = json.loads((CASES / "label_stats.json").read_text(encoding="utf-8"))
     sr = json.loads((CASES / "splits_report.json").read_text(encoding="utf-8"))
@@ -184,7 +187,7 @@ def main() -> int:
     al = read_rows(KG / "align_check10.csv")
     ca, na = judged_counts(al, "同一義務？")
     L.append(f"- 版本對齊抽查 align_check10（內容有變的組，{len(al)} 組）：" + ("、".join(f"{k} {v}" for k, v in ca.items() if k) if na else "待填") +
-             f" → concept_min_score 維持 {cfg['concept_min_score']}（CC-16；V-07：錯 ≥ 3 組才改 0.7）。")
+             f" → 對齊規則維持（keep_tau {cfg['alignment']['keep_tau']}、review_below {cfg['alignment']['review_below']}；CC-16、CC-19）。")
     rf = read_rows(KG / "refers_check10.csv")
     cr, nr = judged_counts(rf, "正確？")
     L.append(f"- REFERS_TO 抽查 refers_check10（{len(rf)} 組）：" + ("、".join(f"{k} {v}" for k, v in cr.items() if k) if nr else "待填") +

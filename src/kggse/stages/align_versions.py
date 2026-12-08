@@ -73,7 +73,7 @@ def esc(t: str) -> str:
 def run(cfg: dict) -> dict:
     global REVIEW_SCORE
     from ..versions import VersionRegistry, SCOPE_START
-    from ..version_align import align_versions, concept_ids
+    from ..version_align import align_versions, align_params, concept_ids
     from ..basis_category import build_basis_table
     from .parse_laws import load_versions
     interim = ROOT / cfg.get("interim", "data/interim")
@@ -82,7 +82,9 @@ def run(cfg: dict) -> dict:
     for f in out.glob("*.csv"):
         f.unlink()
     scope_start = str(cfg.get("alignment", {}).get("scope_start", SCOPE_START))
-    REVIEW_SCORE = float(cfg.get("alignment", {}).get("review_score_below", 0.5))
+    a_cfg = cfg.get("alignment", {})
+    REVIEW_SCORE = float(a_cfg.get("review_below", a_cfg.get("review_score_below", 0.5)))   # CC-19
+    a_params = align_params(cfg)
     reg = VersionRegistry.load(interim / "versions" / "registry.json")
     vdict = load_versions(interim / "laws")
     lmap = law_class_map(cfg)
@@ -100,7 +102,7 @@ def run(cfg: dict) -> dict:
             texts.append({a["key"]: article_text(a) for a in d["articles"] if not a["deleted"]})
         chain = []
         for (va, ta), (vb, tb) in zip(zip(scoped, texts), zip(scoped[1:], texts[1:])):
-            rows = align_versions(ta, tb)
+            rows = align_versions(ta, tb, **a_params)
             chain.append(rows)
             name = f"{law}__{va.effective_from}__{vb.effective_from}.csv"
             with (out / name).open("w", encoding="utf-8-sig", newline="") as f:

@@ -1,18 +1,18 @@
 # PROGRESS（每個工作階段結束前由 Claude 更新；/handoff 會自動整理）
 
 ## 現在
-- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；下一個：M4
+- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅：graph_agg、點模型、指標、包含對、CC-19）
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）
 - 最後一次全綠測試：2026-12-08，424 passed, 1 skipped（凍結 v1 後）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-1. M4（64 §4-1 起）。repo 改 Private 後再 push（V-14）。
+1. M4 4-2 起（64 §4）。repo 改 Private 後再 push（V-14）。
 2. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 ## 待使用者確認（MVS 下可延後，不擋 M3）
-- concept_min_score 鍵沒有程式讀取（實際對齊門檻 0.35）：要不要把鍵改名或刪除，以免誤會？（不影響 v1 資料）
-- osha-106-002-18（SUSPECT_NUMBER：設施規則 a23 vs a24）未人工判定；只統計，不改 gold。
+- 母法依據節點（職安法 a6/p1、a6/p1/s5、a23/p1 等 9 個）在 legal_nodes 沒有 text_with_context（只有「條」節點有）。count_hier_pairs 另組 derived_text（法規名｜章｜第N條第M項第K款：項首句＋款文字，data/interim/hier/basis_nodes.jsonl），M4 編碼母法依據時用它：是否同意？
+- v1 的對齊中間檔早於 3-1（cffeb41）的 norm_text 接線：用目前程式重跑時，相似度分數有差（最大 0.27）、4 列 NEEDS_REVIEW 不同，「職業安全衛生顧問服務機構與其顧問服務人員之認可及管理規則」2 個版本 6 個條的 concept_id 不同。v1 所有案件的 concept 參照（2,907 個）都不受影響。v1 已凍結，interim 對齊檔已還原成凍結時的內容；要在之後的 v2 重建，還是記為已知限制？
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
 - 條文部分尚未生效（36 條中 17 條只有某項／款／附表列未生效）：目前整條標 NOT_YET_EFFECTIVE＋EFFECTIVE_PARTIAL_SCOPE；要不要細到項／附表列？
@@ -23,6 +23,8 @@
 - 舊名「勞工安全衛生法」的引用 2 筆未自動連（OLD_NAME_RENUMBER_CHECK）。
 
 ## 已知問題／技術債
+- osha-106-002-18（設施規則 a23 → 應為 a24）：已在 suspect20_dev 第 21 列判為「不一致」，不需要再判；gold 依規則不修改（2026-12-08 使用者確認）。
+- v1 對齊中間檔與目前程式輸出不同步（見「待使用者確認」）；不影響 v1 案件標籤。
 - case_id 是檔內序號：3-1c 收回漏切的案件後，osha 有 229 個 case_id 位移（對照表 data/interim/cases/case_id_map_3-1c.csv；你核對過的 osha-104-003-131 → osha-104-003-132）。凍結 v1 後不再變動。
 - NO_EVENT_DATE 由 182 → 186（新收回的案件中 4 案無日期；CC-6 照常排除）。
 - 案件文字已知雜訊（寫進資料卡）：跨頁時插在句中的照片說明內容（例：「斷掉之桃花心木樹幹」）無法可靠判斷，保留；TYPE_TAB_MISMATCH 59 案（側欄是彙編分章，例：「其他11」下的溺斃），只標旗標。
@@ -40,6 +42,17 @@
 - （空）
 
 ## 工作階段紀錄（新的寫在最上面）
+### P6 4-1 2026-12-08｜graph_agg、點模型、指標、包含對、CC-19
+- CC-19：data.yaml 的 concept_min_score 刪除，改 alignment.{keep_tau 0.35, same_number_bonus 0.15, review_below 0.5, split_tau 0.5}；version_align.align_params 讀取。
+  HEAD 程式與新程式輸出逐檔相同。另發現 v1 的對齊中間檔早於 norm_text 接線（見待確認）；interim 已還原成凍結時內容。make_datacard 在 v1 已凍結時拒絕覆寫。
+- src/kggse/graph_agg.py：RelMeanAgg（1 層、關係平均、無注意力）＋build_adjacency（torch.sparse COO；HAS_PART 遞移閉包；SAME_CONCEPT 經 Concept 節點收縮成條↔條，對稱所以不另給反向 W；端點不在 index 時沿 HAS_PART 上升）。
+  真實 v1 圖（條＋項＋款＋目＋母法款別 37,876 節點）：7 個關係矩陣，建構 0.3 秒，d=1024 前向 1.9 秒（CPU）。
+- geo.py：PointApplicability（A1）、hierarchy_loss_point；configs/geo.yaml 存預設值（log_vmax 0.0、λ1 0.1、λ2 0.01 等），volume_loss 未給 log_vmax 時讀它。
+- metrics.py：tail_labels（以 concept 計頻，同頻一起歸入，回報實際比例）、tail_f1、paired_bootstrap_ratio（兩邊分母 0／一邊分母 0 分開計數並略過）、paired_bootstrap(lower_is_better)、wilson_ci、cohen_kappa、parse_failure_rate。
+- scripts/count_hier_pairs.py（只用 train）：配對 374（共現 ≥ 2；全部 814）、涵蓋 specific concept 126／222、basis 節點 9 個（a6/p1 123 對、a23/p1 101、a32/p1 84、a20/p1 46、a6/p1/s5 14…），
+  train gold 出現 1,381 次中有包含對的 1,251（90.6%）。9 個 basis 節點都在 legal_nodes，但都沒有 text_with_context（→ derived_text，待確認）。
+- check_progress M4：加 graph_agg＋測試、hier_pairs。
+
 ### P5 3-4 2026-12-08｜CC-15～CC-18、資料卡定稿、凍結 v1
 - CC-15：test_t3 分層＝（period × 災害類型整數代碼）；缺代碼 → 名稱對應（2 案）。另修 test_t3_60：原本依層輪流取（各類型平均，
   墜落只 6/60），改為各時期內比例分配（墜落 28/60）；ge2019 30。test_t3_150 與前版重疊 71、test_t3_60 重疊 20。

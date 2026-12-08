@@ -1,9 +1,23 @@
-"""盒子適用度模型（點落入盒子＋Gumbel 盒子包含）與訓練損失。"""
+"""盒子適用度模型（點落入盒子＋Gumbel 盒子包含）、點向量對照（A1）與訓練損失。
+
+- BoxApplicability（本方法）：log P(z ∈ B_p)；階層損失 −log P(B_g | B_s)（具體條文 ⊆ 母法依據，V-01）。
+- PointApplicability（A1）：同介面；log σ((z·e)/T + b)；階層用鄰近損失 ||e_s − e_g||²。
+- 預設值（d、T、β、λ、log_vmax）在 configs/geo.yaml，用 geo_defaults() 讀取。
+"""
 from __future__ import annotations
-import math
+import functools, math
+from pathlib import Path
 import torch, torch.nn as nn, torch.nn.functional as F
 
 EULER_GAMMA = 0.5772156649015329
+GEO_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "geo.yaml"
+
+
+@functools.lru_cache(maxsize=4)
+def geo_defaults(path: str | None = None) -> dict:
+    """configs/geo.yaml 的內容（box、point、loss）。"""
+    import yaml
+    return yaml.safe_load(Path(path or GEO_CONFIG).read_text(encoding="utf-8"))
 
 def log1mexp(x: torch.Tensor) -> torch.Tensor:
     """穩定計算 log(1 - exp(x))，x <= 0。"""
@@ -60,6 +74,33 @@ def applicability_loss(logp: torch.Tensor, y: torch.Tensor, mask: torch.Tensor, 
 def hierarchy_loss(model: BoxApplicability, h_general, h_specific):
     return -model.log_cond_prob(h_general, h_specific).mean()
 
-def volume_loss(model: BoxApplicability, h_prov, log_vmax: float):
+def volume_loss(model: BoxApplicability, h_prov, log_vmax: float | None = None):
+    """盒子 log 期望體積超過 log_vmax 的部分（relu）取平均；log_vmax 未給時讀 configs/geo.yaml 的 loss.log_vmax。"""
+    if log_vmax is None:
+        log_vmax = float(geo_defaults()["loss"]["log_vmax"])
     lo, hi = model.boxes(h_prov)
     return F.relu(model.log_volume(lo, hi) - log_vmax).mean()
+
+
+class PointApplicability(nn.Module):
+    """A1 點向量對照（V-01）：條文 → 點 e_p；案件 → 點 z。分數 = log σ((z·e_p)/T + b)，b 為可學的純量。
+    介面與 BoxApplicability 相同：log_contain(h_case [B,d_case], h_prov [B,K,d_prov]) → [B,K]。"""
+    def __init__(self, d_prov: int, d_case: int, d_emb: int = 64, temp: float = 0.1):
+        super().__init__()
+        self.e = nn.Sequential(nn.Linear(d_prov, 256), nn.GELU(), nn.Linear(256, d_emb))
+        self.z = nn.Sequential(nn.Linear(d_case, 256), nn.GELU(), nn.Linear(256, d_emb))
+        self.b = nn.Parameter(torch.zeros(()))
+        self.temp = temp
+
+    def embed(self, h_prov: torch.Tensor) -> torch.Tensor:
+        return self.e(h_prov)
+
+    def log_contain(self, h_case: torch.Tensor, h_prov: torch.Tensor) -> torch.Tensor:
+        z = self.z(h_case).unsqueeze(1)                               # [B,1,d]
+        e = self.e(h_prov)                                            # [B,K,d]
+        return F.logsigmoid((z * e).sum(-1) / self.temp + self.b)
+
+
+def hierarchy_loss_point(model: PointApplicability, h_general, h_specific):
+    """A1 的階層損失（鄰近）：mean ||e_s − e_g||²。"""
+    return (model.embed(h_specific) - model.embed(h_general)).pow(2).sum(-1).mean()

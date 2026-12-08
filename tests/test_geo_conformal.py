@@ -52,3 +52,49 @@ def test_crc_controls_fnr_on_synthetic():
     lam, ok = crc_lambda([q for q, _ in cal], [g for _, g in cal], alpha=0.1)
     emp = sum(fnr(predict_set(q, lam), g) for q, g in test) / len(test)
     assert ok and emp <= 0.12, (lam, emp)
+
+
+# ---- 4-1：A1 點模型、包含對訓練、log_vmax 由設定讀取（63 §1.8） ----
+from kggse.geo import PointApplicability, hierarchy_loss_point, geo_defaults
+
+
+def test_point_and_box_same_output_shape():
+    torch.manual_seed(0)
+    hc, hp = torch.randn(3, 24), torch.randn(3, 5, 32)
+    box = BoxApplicability(d_prov=32, d_case=24, d_box=8)
+    pt = PointApplicability(d_prov=32, d_case=24, d_emb=8)
+    lb, lp = box.log_contain(hc, hp), pt.log_contain(hc, hp)
+    assert lb.shape == lp.shape == (3, 5)
+    assert torch.all(lp <= 0) and torch.all(lb <= 0)
+
+
+def test_box_hierarchy_training_raises_containment():
+    torch.manual_seed(0)
+    m = BoxApplicability(d_prov=16, d_case=16, d_box=8)
+    hg, hs = torch.randn(12, 16), torch.randn(12, 16)
+    before = m.log_cond_prob(hg, hs).exp().mean().item()
+    opt = torch.optim.Adam(m.parameters(), lr=1e-2)
+    for _ in range(200):
+        opt.zero_grad(); hierarchy_loss(m, hg, hs).backward(); opt.step()
+    after = m.log_cond_prob(hg, hs).exp().mean().item()
+    assert after > before and after > 0.5
+
+
+def test_point_proximity_loss_decreases():
+    torch.manual_seed(0)
+    m = PointApplicability(d_prov=16, d_case=16, d_emb=8)
+    hg, hs = torch.randn(12, 16), torch.randn(12, 16)
+    before = hierarchy_loss_point(m, hg, hs).item()
+    opt = torch.optim.Adam(m.parameters(), lr=1e-2)
+    for _ in range(200):
+        opt.zero_grad(); hierarchy_loss_point(m, hg, hs).backward(); opt.step()
+    assert hierarchy_loss_point(m, hg, hs).item() < before
+
+
+def test_volume_loss_reads_log_vmax_from_config():
+    torch.manual_seed(0)
+    m = BoxApplicability(d_prov=8, d_case=8, d_box=4)
+    h = torch.randn(5, 8)
+    cfg = float(geo_defaults()["loss"]["log_vmax"])
+    assert torch.allclose(volume_loss(m, h), volume_loss(m, h, log_vmax=cfg))
+    assert volume_loss(m, h, log_vmax=-100.0) > volume_loss(m, h, log_vmax=100.0)

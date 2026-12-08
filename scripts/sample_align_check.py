@@ -5,7 +5,7 @@
    new_id＝test gold 的條 ID，兩者不同）。只從「內容有變」的組抽（對齊鏈上有 SAME 以外的類型，或去掉標點與項次標記後文字不同；
    內容沒變的組不需要人工判斷：同一義務是必然的），
    不足 10 組才補文字相同的組；seed 20261127。score＝沿相鄰版本對齊鏈的最小對齊分數（M2 alignment）；kinds＝鏈上的對齊類型。
-   使用者填「同一義務？」（y／n）＋note。錯 ≥ 3 組 → data.yaml concept_min_score 改 0.7（V-07）。
+   使用者填「同一義務？」（y／n）＋note。錯 ≥ 3 組 → 提高 data.yaml alignment.keep_tau（V-07；CC-19 起 concept_min_score 已刪除）。
 2. data/interim/kg/refers_check10.csv（M2 遺留驗收「REFERS_TO 抽 10 條」）
    REFERS_TO 以（來源條, 來源項, 參照字串）為一組（範圍參照「第五條至第八條」→ 多個目標）；依 ref_kind 分層
    （internal 4、relative 3、external 3），每部法規最多一組；seed 20261127。使用者填「正確？」（y／n）＋note。

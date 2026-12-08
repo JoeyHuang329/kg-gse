@@ -1,0 +1,8 @@
+# 幾何適用度模型的預設值（63 §1.8、62 §4）。訓練設定檔（configs/t1_*.yaml）沒寫的鍵用這裡的值。
+box: {d_box: 64, temp: 0.1, gumbel_beta: 0.1}
+point: {d_emb: 64, temp: 0.1}          # A1：log σ((z·e)/T + b)
+loss:
+  lambda_sub: 0.1       # 62 §4：L = L_app + λ1 L_sub + λ2 L_vol
+  lambda_vol: 0.01
+  log_vmax: 0.0         # volume_loss：盒子 log 期望體積超過此值才受罰（d=64、β=0.1 時約為每維邊長 1.2 的盒子）
+  kappa: 1.0            # applicability_loss 的自對抗負例溫度
