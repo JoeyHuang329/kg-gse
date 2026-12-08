@@ -50,7 +50,9 @@ print(subprocess.run(['git', '-C', REPO, 'log', '-1', '--oneline'], capture_outp
 > 第二次以後的 `fetch` 會失敗（remote 已移除權杖），是預期行為。要換 commit：「中斷連線並刪除執行階段」後從格 0 重來。
 
 **格 3：安裝（不覆蓋 Colab 內建的 torch）**（約 1–2 分鐘）
-預期：最後一行印出 torch 版本、transformers 版本（≥ 4.51）與 `NVIDIA L4`。
+`requirements-colab.txt` 固定 transformers 5.24.1、tokenizers 0.23.3、huggingface-hub 2.6.0（本機冒煙測試的版本），其餘不固定；
+用一般的 pip install（不加 --no-deps），讓 pip 解析間接相依、不覆蓋 Colab 內建且相容的套件。
+預期：最後一行印出 torch 版本、`5.24.1` 與 `NVIDIA L4`；pip 若印出相依衝突的警告，把訊息貼給 Claude Code。
 ```python
 %cd /content/kg-gse
 !pip install -q -e . --no-deps

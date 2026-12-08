@@ -1,30 +1,14 @@
 # Colab（T3：Qwen3-8B on L4）額外安裝的套件。不列 torch：沿用 Colab 內建版本。
-# 用法（notebooks/colab_t3.md 格 2）：pip install -q -r requirements-colab.txt && pip install -q --no-deps -e .
-# 列出完整的相依（含間接相依），所以 `pip install --no-deps -r requirements-colab.txt` 也能 import（2026-12-08 本機乾淨 venv 驗證：
-#   transformers 5.27.0；AutoTokenizer、apply_chat_template(enable_thinking=False)、snapshot_download、kggse.t3／labels／llm_client 都可 import）。
-# accelerate 需要 torch 才能 import，乾淨 venv 只確認已安裝；Colab 有內建 torch。本機開發與冒煙測試用的是 transformers 5.24.1。
-transformers>=4.51
-accelerate
-tokenizers
-safetensors
-huggingface-hub
-numpy
-packaging
+# 用法（notebooks/colab_t3.md 格 3）：pip install -q -e . --no-deps && pip install -q -r requirements-colab.txt
+#   （一般 pip install、不加 --no-deps：間接相依由 pip 解析；Colab 已內建且符合的套件不會被升級或覆蓋。）
+# 固定為本機開發與冒煙測試（Qwen3-0.6B）時的版本：
+transformers==5.24.1
+tokenizers==0.23.3
+huggingface-hub==2.6.0
+# 不固定：
+accelerate          # 本機環境沒有安裝（run_t3 以 .to(device) 載入模型，不用 accelerate 的 device_map），無本機版本可固定
 pyyaml
-regex
-tqdm
 requests
-urllib3
-idna
-charset-normalizer
-certifi
-typing-extensions
-filelock
-fsspec
-httpx2
-httpcore2
-truststore
-h11
-jinja2
-markupsafe
 python-dotenv
+numpy
+jinja2              # apply_chat_template 需要

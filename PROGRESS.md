@@ -3,7 +3,7 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅、4-2a ✅、4-2b ✅ 召回定案 CC-20：K=50、α=0.1；4-3b ✅、4-4 ✅ final 設定＋eval.yaml＋calib 預演；尚未鎖定）
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
-- 最後一次全綠測試：497 passed, 6 skipped, 1 warning in 136.25s（5-1b，2026-12-08）
+- 最後一次全綠測試：497 passed, 6 skipped, 1 warning in 137.04s（5-1c，2026-12-08）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
@@ -48,8 +48,8 @@
 
 ## 待使用者執行（本機終端機／Colab）
 - **5-1 T3 val（Colab；docs/plans/67 雙帳號：帳號 A 算、帳號 B 存）**：
-  1. repo 改 Private 並 push（V-14）。**Colab 格 2 的 COMMIT＝本次 commit「P9: Colab 雙帳號（67）、requirements-colab、CC-29」**
-     （`git log --grep "P9: Colab 雙帳號" --format=%h`）。
+  1. repo 改 Private 並 push（V-14）。**Colab 格 2 的 COMMIT＝commit「P9: requirements-colab 固定版本」**
+     （`git log --grep "P9: requirements-colab 固定版本" --format=%h`；不是 bb2c0a3）。
   2. bundle 本機路徑：`data/interim/colab/bundle_val.tar.gz`（1.93 MB）與 `data/interim/colab/bundle_val.tar.gz.sha256`
      → 放到帳號 B 的 `kg-gse-colab/bundles/`（67 第 6 節；電腦版同步或瀏覽器上傳）。
      解壓後的雜湊清單：`bundle_manifest/bundle_val.SHA256SUMS`（143 檔）。
@@ -76,6 +76,10 @@
   - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+### P9 5-1c 2026-12-08｜requirements-colab 固定版本
+- 固定 transformers==5.24.1、tokenizers==0.23.3、huggingface-hub==2.6.0（本機冒煙測試的版本）；accelerate 本機沒有安裝、無版本可固定，不固定；
+  其餘間接相依不列、不固定。notebook 格 3 改為一般 pip install（不加 --no-deps）。乾淨 venv `pip install --dry-run` 解析成功（64 個套件、無衝突）。
+- docs/plans/63–67 納入 git。
 ### P9 5-1b 2026-12-08｜Colab 雙帳號（67）、requirements-colab、CC-29
 - CC-29（B12 不送 temperature、拒答計入解析失敗、不換模型）寫進 DECISIONS。
 - notebooks/colab_t3.md 依 67 第 4 節（方案甲）／第 5 節（方案乙）改寫，寫入實際參數：`--split val_tune`、`configs/t3/<方法>_val.yaml`。
