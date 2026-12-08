@@ -49,3 +49,43 @@ def test_t3_missing_comparison_reported_not_crash(tmp_path):
 def test_ratio_ci_skips_zero_denominators():
     out = E.ratio_ci([0, 1, 0], [0, 2, 0], 300, 1)
     assert out["value"] == 0.5 and out["n_valid_boot"] <= 300
+
+
+def test_merge_h3_counts_wilson_kappa(tmp_path):
+    import csv, subprocess
+    key = tmp_path / "key.csv"
+    with key.open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f); w.writerow(["item_id", "method", "case_id", "cited_id"])
+        for i, m in enumerate(["G1", "G1", "B8", "B8"], 1):
+            w.writerow([f"H{i:02d}", m, "c", "x"])
+    def rater(p, js):
+        with p.open("w", encoding="utf-8-sig", newline="") as f:
+            w = csv.writer(f); w.writerow(["item_id", "judgment"])
+            for i, j in enumerate(js, 1):
+                w.writerow([f"H{i:02d}", j])
+    rater(tmp_path / "r1.csv", ["真的誤用", "可辯護的合理引用", "真的誤用", "真的誤用"])
+    rater(tmp_path / "r2.csv", ["真的誤用", "可辯護的合理引用", "真的誤用", "無法判斷"])
+    out = tmp_path / "m.json"
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "merge_h3.py"), "--key", str(key), "--rater1", str(tmp_path / "r1.csv"),
+                    "--rater2", str(tmp_path / "r2.csv"), "--out", str(out), "--g1-sampled", "2"], check=True, capture_output=True)
+    m = json.loads(out.read_text(encoding="utf-8"))
+    assert m["by_method"]["B8"]["misuse"] == 2 and m["by_method"]["G1"]["defensible"] == 1 and m["kappa_n"] == 4
+    assert 0 < m["kappa"] < 1 and m["by_method"]["B8"]["misuse_ci"][1] == 1.0
+    rater(tmp_path / "bad.csv", ["錯"])
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "merge_h3.py"), "--key", str(key), "--rater1", str(tmp_path / "bad.csv"),
+                        "--out", str(out)], capture_output=True, text=True)
+    assert r.returncode != 0
+
+
+def test_qual3_pick_rule():
+    import make_qual3
+    g1 = {"a": {"pred": ["x"], "gold": ["y"]}, "b": {"pred": ["y"], "gold": ["y"]}, "c": {"pred": ["z"], "gold": ["z"]},
+          "d": {"pred": ["w"], "gold": ["w"]}, "e": {"pred": ["v"], "gold": ["v"]}}
+    qual = {k: {} for k in "abcde" if k != "c"}
+    assert make_qual3.pick(list("abcde"), g1, qual) == ["b", "d", "e"]      # 依固定順序；需 G1 選對且有理由
+
+
+def test_sample_h3_not_in_gold():
+    import sample_h3
+    assert sample_h3.not_in_gold([{"case_id": "a", "pred": ["x", "y"], "gold": ["y"]}, {"case_id": "b", "pred": [], "gold": ["z"]}]) \
+        == [("a", "x")]
