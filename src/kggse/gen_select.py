@@ -54,7 +54,10 @@ def continuation_logprobs_cached(model, tok, prefix: str, conts: list[str], batc
     dev = next(model.parameters()).device
     kw = _cache_kw(model)
     pre = tok(prefix, add_special_tokens=False).input_ids
-    out = model(input_ids=torch.tensor([pre], device=dev), use_cache=True)
+    try:                                       # 只取最後一個位置的 logits（CC-30 c：長前綴的全序列 logits 會 OOM 後重試）
+        out = model(input_ids=torch.tensor([pre], device=dev), use_cache=True, logits_to_keep=1)
+    except TypeError:
+        out = model(input_ids=torch.tensor([pre], device=dev), use_cache=True)
     cache = getattr(out, "cache", None)
     if cache is None:
         cache = out.past_key_values
@@ -98,27 +101,45 @@ def continuation_logprobs_cached(model, tok, prefix: str, conts: list[str], batc
 def select_citations(model, tok, context: str, cands: list[str], q: dict[str, float], eta: float,
                      domain_prefix: str = "適用條文：<cite>", open_tag: str = "<cite>", close_tag: str = "</cite>",
                      end_option: str = "〔無其他適用條文〕", q_end: float = 0.5, max_k: int = 8, use_pmi: bool = True,
-                     scorer=None):
-    """逐槽選擇條文，直到「結束選項」勝出。回傳 [(條文, 分數明細)]。
-    scorer：計分函式（預設 continuation_logprobs；run_t3 用 continuation_logprobs_cached）。"""
+                     scorer=None, lm_norm: str = "sum", stop_rule: str = "end_option"):
+    """逐槽選擇條文，直到「結束選項」勝出（或達 max_k）。回傳 (chosen, trace)。
+    scorer：計分函式（預設 continuation_logprobs；run_t3 用 continuation_logprobs_cached）。
+    lm_norm：sum（逐 token 加總，預設）｜mean（LM 與 domain 的 log p 都除以續寫的 token 數；候選與結束選項相同；CC-30 b）。
+    stop_rule：end_option（結束選項勝出才停）｜q_threshold（另外：最佳候選的 q < q_end 也停；CC-30 備案）。
+    trace：每槽 {"opts": {選項: [lm, dom, prior, n_tok]}, "pick": 選項或 None}（lm、dom 已依 lm_norm 處理；PMI＝lm−dom）。"""
     scorer = scorer or continuation_logprobs
+    if lm_norm not in ("sum", "mean") or stop_rule not in ("end_option", "q_threshold"):
+        raise ValueError(f"lm_norm={lm_norm} stop_rule={stop_rule}")
     chosen, trace = [], []
     dom_cache: dict[str, float] = {}
+    ntok: dict[str, int] = {}
+
+    def n_of(o):
+        if o not in ntok:
+            ntok[o] = len(tok(o + close_tag, add_special_tokens=False).input_ids)
+        return ntok[o]
     while len(chosen) < max_k:
         remaining = [c for c in cands if c not in chosen]
         options = remaining + [end_option]
         prefix = context + "".join(f"{open_tag}{c}{close_tag}" for c in chosen) + open_tag
-        lp = scorer(model, tok, prefix, [o + close_tag for o in options])
+        lm = scorer(model, tok, prefix, [o + close_tag for o in options])
+        if lm_norm == "mean":
+            lm = [v / n_of(o) for v, o in zip(lm, options)]
+        dom = [0.0] * len(options)
         if use_pmi:
             need = [o for o in options if o not in dom_cache]
             for o, v in zip(need, scorer(model, tok, domain_prefix, [o + close_tag for o in need])):
-                dom_cache[o] = v
-            lp = [a - dom_cache[o] for a, o in zip(lp, options)]
+                dom_cache[o] = v / n_of(o) if lm_norm == "mean" else v
+            dom = [dom_cache[o] for o in options]
         prior = [eta * math.log(max(q[c], 1e-6)) for c in remaining] + [eta * math.log(q_end)]
-        total = [a + b for a, b in zip(lp, prior)]
+        total = [a - d + b for a, d, b in zip(lm, dom, prior)]
         best = max(range(len(options)), key=lambda i: total[i])
-        trace.append({o: (round(a, 3), round(b, 3)) for o, a, b in zip(options, lp, prior)})
-        if options[best] == end_option:
+        pick = options[best]
+        if pick != end_option and stop_rule == "q_threshold" and q[pick] < q_end:
+            pick = end_option
+        trace.append({"opts": {o: [round(a, 4), round(d, 4), round(b, 4), n_of(o)] for o, a, d, b in zip(options, lm, dom, prior)},
+                      "pick": None if pick == end_option else pick})
+        if pick == end_option:
             break
-        chosen.append(options[best])
+        chosen.append(pick)
     return chosen, trace

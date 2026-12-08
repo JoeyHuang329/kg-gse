@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_cite_str_and_answer():
     assert cite_str("職業安全衛生設施規則@2014-07-01/a224") == "職業安全衛生設施規則第224條"
     assert cite_str("營造安全衛生設施標準@2014-06-26/a11-1") == "營造安全衛生設施標準第11條之1"
-    assert answer_str(["A@1/a2"]) == "適用條文：<cite>A第2條</cite>"
+    assert answer_str(["A@1/a2"]) == "適用條文：<cite>A第2條</cite><cite>〔無其他適用條文〕</cite>"     # 模板 v2（CC-30 a）
+    assert answer_str(["A@1/a2"], end=False) == "適用條文：<cite>A第2條</cite>"
     with pytest.raises(ValueError):
         cite_str("A@1/a2/p1")
 
@@ -41,6 +42,9 @@ def test_parse_output_cite_tags_and_fallback():
     refs, n = parse_output("本案違反職業安全衛生設施規則第二百二十四條。")
     assert n == 0 and refs and refs[0].article == 224
     assert parse_output("無法判斷")[0] == []
+    refs, n = parse_output("適用條文：<cite>營造安全衛生設施標準第19條</cite><cite>〔無其他適用條文〕</cite>")
+    assert n == 1 and [r.article for r in refs] == [19]                       # 結束選項不是引用
+    assert parse_output("適用條文：<cite>〔無其他適用條文〕</cite>") == ([], 0)
 
 
 @pytest.fixture(scope="module")
@@ -70,6 +74,8 @@ def test_judge_valid_h1_h2_out_of_scope(idx):
     assert st[(law, "a224")] == "VALID" and st[(law, "a9999")] == "H1" and st[(law, m)] == "H2"
     assert "OUT_OF_SCOPE" in st.values()
     assert j["n_not_in_gold"] == 0 and j["pred"] == sorted(gold) and not j["parse_failure"]
+    assert judge_citations([], date, idx, gold)["parse_failure"]
+    assert not judge_citations([], date, idx, gold, explicit_empty=True)["parse_failure"]   # 明確答「沒有」
 
 
 class CharTok:
@@ -148,3 +154,59 @@ def test_runs_symlink_to_drive_and_fsync(tmp_path, monkeypatch):
     (tmp_path / "runs").symlink_to(tmp_path / "not_mounted" / "runs")
     with pytest.raises(SystemExit, match="Drive"):
         common.open_run({"run_id": "t3_y_val"}, "val_tune")
+
+
+def _fixed_scorer(table):
+    """測試用計分：依（前綴最後一段, 續寫）查表；回傳逐 token 加總的 log p。"""
+    def f(model, tok, prefix, conts):
+        return [table[("dom" if prefix == "D" else "ctx", c)] for c in conts]
+    return f
+
+
+class SpaceTok:
+    def __call__(self, text, add_special_tokens=False):
+        class R:
+            pass
+        r = R()
+        r.input_ids = list(range(len(text.split("|"))))      # 「|」分隔的段數＝token 數
+        return r
+
+
+def test_select_citations_lm_norm_mean_and_trace():
+    tok = SpaceTok()
+    cands = ["a|a|a|a|a|a|a|a|a", "b"]                     # 候選 a 有 10 個 token（含 close_tag 段）、結束選項 2 個
+    table = {("ctx", cands[0] + "|"): -2.0, ("ctx", cands[1] + "|"): -9.0, ("ctx", "E|"): -3.0,
+             ("dom", cands[0] + "|"): -40.0, ("dom", cands[1] + "|"): -10.0, ("dom", "E|"): -12.0}
+    q = {cands[0]: 0.5, cands[1]: 0.5}
+    kw = dict(domain_prefix="D", open_tag="", close_tag="|", end_option="E", q_end=0.5, max_k=1, scorer=_fixed_scorer(table))
+    ch, tr = select_citations(None, tok, "C", cands, q, 1.0, lm_norm="sum", **kw)
+    assert ch == [cands[0]]                                 # sum：PMI 38 vs 結束 9 → 長候選勝
+    assert tr[0]["opts"][cands[0]] == [-2.0, -40.0, round(1.0 * __import__("math").log(0.5), 4), 10] and tr[0]["pick"] == cands[0]
+    ch, tr = select_citations(None, tok, "C", cands, q, 1.0, lm_norm="mean", **kw)
+    assert ch == [] and tr[0]["pick"] is None               # mean：候選 3.8／token vs 結束 4.5／token → 結束選項勝
+    assert tr[0]["opts"][cands[0]][:2] == [-0.2, -4.0] and tr[0]["opts"]["E"][:2] == [-1.5, -6.0]
+
+
+def test_select_citations_q_threshold_stop():
+    tok = SpaceTok()
+    cands = ["x", "y"]
+    table = {("ctx", "x|"): -1.0, ("ctx", "y|"): -1.0, ("ctx", "E|"): -50.0,
+             ("dom", "x|"): -9.0, ("dom", "y|"): -9.0, ("dom", "E|"): -9.0}
+    q = {"x": 0.9, "y": 0.2}
+    kw = dict(domain_prefix="D", open_tag="", close_tag="|", end_option="E", q_end=0.5, max_k=2, scorer=_fixed_scorer(table))
+    assert select_citations(None, tok, "C", cands, q, 1.0, **kw)[0] == ["x", "y"]               # end_option：結束選項一直輸
+    ch, tr = select_citations(None, tok, "C", cands, q, 1.0, stop_rule="q_threshold", **kw)
+    assert ch == ["x"] and tr[-1]["pick"] is None                                              # y 的 q 0.2 < 0.5 → 停
+    with pytest.raises(ValueError):
+        select_citations(None, tok, "C", cands, q, 1.0, lm_norm="max", **kw)
+
+
+def test_replay_q_threshold_is_prefix_of_path():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from summarize_t3 import END, replay_q_threshold
+    tr = [{"opts": {"x": [0, 0, 0, 1], "y": [-1, 0, 0, 1], END: [-5, 0, 0, 1]}, "pick": "x"},
+          {"opts": {"y": [0, 0, 0, 1], END: [-5, 0, 0, 1]}, "pick": "y"}]
+    r = {"trace": tr, "chosen_ids": ["L@1/a1", "L@1/a2"], "q": {"x": 0.9, "y": 0.3}, "gold": ["L@1/a1"]}
+    assert replay_q_threshold([r], 0.0)[0]["chosen_ids"] == ["L@1/a1", "L@1/a2"]       # q_end=0 → 與原路徑相同
+    out = replay_q_threshold([r], 0.5)[0]
+    assert out["chosen_ids"] == ["L@1/a1"] and out["n_not_in_gold"] == 0 and not out["parse_failure"]

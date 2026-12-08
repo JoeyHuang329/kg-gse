@@ -1,5 +1,5 @@
 # B12：Claude Sonnet 5.5（提示與條文同 B8；先跑 5 案 val 確認費用；V-08）
-run_id: t3_b12_val
+run_id: t3_r2_b12_val   # CC-30：模板 v2（第一輪未執行）
 task: T3
 method: b12
 split: val_tune

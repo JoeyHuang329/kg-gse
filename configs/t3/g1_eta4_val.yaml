@@ -1,0 +1,9 @@
+# G1：PMI_DC＋η·log q，η=4（val_tune 20 案的 η 掃描；62 §5）
+run_id: t3_r2_g1_eta4_val   # CC-30 第二輪（模板 v2）；η=4 是第二輪新增（第一輪沒有）
+task: T3
+method: g1
+split: val_tune
+common: configs/t3/common.yaml
+inputs: data/interim/t3/val_tune
+eta: 4
+seed: 20261127

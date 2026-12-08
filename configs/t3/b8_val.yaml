@@ -1,5 +1,5 @@
 # B8：Qwen3-8B 自由生成（RRF 前 10 條全文；max_new_tokens 400；貪婪）
-run_id: t3_b8_val
+run_id: t3_r2_b8_val   # CC-30 第二輪（模板 v2）；第一輪 run 保留為 t3_b8_val
 task: T3
 method: b8
 split: val_tune

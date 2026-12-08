@@ -1,5 +1,5 @@
 # B11：G1，η=0（只用 PMI，不用 q）
-run_id: t3_b11_val
+run_id: t3_r2_b11_val   # CC-30 第二輪（模板 v2）；第一輪 run 保留為 t3_b11_val
 task: T3
 method: b11
 split: val_tune

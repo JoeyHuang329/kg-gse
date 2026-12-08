@@ -3,12 +3,12 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅、4-2a ✅、4-2b ✅ 召回定案 CC-20：K=50、α=0.1；4-3b ✅、4-4 ✅ final 設定＋eval.yaml＋calib 預演；尚未鎖定）
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
-- 最後一次全綠測試：497 passed, 6 skipped, 1 warning in 137.04s（5-1c，2026-12-08）
+- 最後一次全綠測試：500 passed, 6 skipped, 1 warning in 171.57s（5-2 CC-30，2026-12-09）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-1. M5：等使用者在 Colab 跑 T3 val（notebooks/colab_t3.md）與本機 B12 val → 「T3 val 完成」後選 η、寫 configs/final_t3/。repo 改 Private 後再 push（V-14）。
+1. M5：第一輪 T3 val 的 G1 結束選項從未勝出 → CC-30（模板 v2、lm_norm mean、logits_to_keep、trace）。等使用者在 Colab 跑第二輪 val（t3_r2_*；notebooks/colab_t3.md 格 6）與本機 B12 val（模板 v2）→ 「T3 val 完成」後 `python scripts/summarize_t3.py`（含 CC-30 備案判定）→ 選 η、寫 configs/final_t3/。repo 改 Private 後再 push（V-14）。
 2. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 ## 待使用者確認（MVS 下可延後，不擋 M3）
 - ✅ 已裁決（CC-26～28，4-3b）——原 4-3 停損紀錄：BOX 最佳 top-k ex-F1 0.332（box_d64_T0.1_dep1）vs A1 0.384、RRF 0.442、B1 0.504；CRC ex-F1 0.169 vs A1 0.227、RRF 0.226。包含機率 ≈ 1.000（L_sub 幾乎無約束力）。表：results/tables/t1_val_tune.md；曲線：runs/t1_*_val/history.json。
@@ -47,18 +47,17 @@
 - ML 測試需要 tokenizers、transformers（已裝在 .venv，pyproject 的 dev extra 未含）。
 
 ## 待使用者執行（本機終端機／Colab）
-- **5-1 T3 val（Colab；docs/plans/67 雙帳號：帳號 A 算、帳號 B 存）**：
-  1. repo 改 Private 並 push（V-14）。**Colab 格 2 的 COMMIT＝commit「P9: requirements-colab 固定版本」**
-     （`git log --grep "P9: requirements-colab 固定版本" --format=%h`；不是 bb2c0a3）。
-  2. bundle 本機路徑：`data/interim/colab/bundle_val.tar.gz`（1.93 MB）與 `data/interim/colab/bundle_val.tar.gz.sha256`
-     → 放到帳號 B 的 `kg-gse-colab/bundles/`（67 第 6 節；電腦版同步或瀏覽器上傳）。
-     解壓後的雜湊清單：`bundle_manifest/bundle_val.SHA256SUMS`（143 檔）。
-  3. 帳號 A：Colab Secrets `GITHUB_TOKEN`、`HF_TOKEN`；照 `notebooks/colab_t3.md` 格 0–7（方案甲）或格 1′／5′／7′（方案乙）。
-  4. 預估：開機（clone、安裝、下載 16 GB 權重到 /content）約 5–8 分鐘；格 6 約 20–30 分鐘。
-  5. 跑完把 `kg-gse-colab/runs/t3_*_val/` 取回本機 `runs/`，回覆「T3 val 完成」。
-- **5-1 B12 val（本機；付費 API）**：`.env` 需有 `ANTHROPIC_API_KEY`、`CLAUDE_BUDGET_USD=5`。
+- **5-2 T3 val 第二輪（CC-30；Colab；docs/plans/67 雙帳號）**：第一輪（t3_*_val、commit 23fbce2）保留，表在 results/tables/t3_val_round1.md。
+  1. repo 改 Private 並 push（V-14）。**Colab 格 2 的 COMMIT＝commit「P9: CC-30 T3 模板 v2」**
+     （`git log --grep "P9: CC-30" --format=%h`；不是 23fbce2）。
+  2. bundle 重新產生：`data/interim/colab/bundle_val.tar.gz`（1.93 MB；sha256 1444dbcc919f…，見同目錄 `.sha256`）
+     → 覆蓋帳號 B 的 `kg-gse-colab/bundles/` 中的同名兩個檔。包內 143 個資料檔的內容和第一輪相同（few-shot 答案的結束選項在執行時由程式加上），只是重新打包。
+  3. 照 `notebooks/colab_t3.md` 格 0–7；格 6 跑 G1 η∈{0.5,1,2,4}、B11、B8（run_id t3_r2_*）。G1-fine 這輪不跑。
+  4. 預估：開機約 5–8 分鐘；格 6 約 20–45 分鐘（結束選項開始作用後會比第一輪的 20.3 秒／案快；第一輪的 OOM 重試已修）。約 2–3 個運算單元。
+  5. 跑完把 `kg-gse-colab/runs/t3_r2_*_val/` 取回本機 `runs/`，回覆「T3 val 完成」。
+- **5-2 B12 val（本機；付費 API；模板 v2）**：`.env` 需有 `ANTHROPIC_API_KEY`、`CLAUDE_BUDGET_USD=5`。
   先 `python scripts/run_t3.py --config configs/t3/b12_val.yaml --dry-run`（不呼叫；預估 5 案上限約 USD 0.08），
-  確認後 `python scripts/run_t3.py --config configs/t3/b12_val.yaml --allow-paid`。超過預算會停止並寫檔（狀態 stopped_budget）。
+  確認後 `python scripts/run_t3.py --config configs/t3/b12_val.yaml --allow-paid`（run_id t3_r2_b12_val）。超過預算會停止並寫檔（狀態 stopped_budget）。
 - ✅ 已完成（2026-12-08，359 s，沒有 crashed）。**T1 test（鎖定後，只跑一次）**：`bash scripts/run_t1_test.sh test`（run_id 固定 t1_test；失敗會標 crashed，只能重跑同一指令從斷點續跑，不得改設定）。
   輸出 runs/t1_test/metrics.json、per_case_*.jsonl、g1_candidates_test_t3_150.jsonl。預估約 4 分鐘（calib 預演 201 s；test 368 案）。
 - ✅ 已完成（2026-12-08 使用者執行；docs 57 s、峰值 3.28 GB）。**4-2a 句向量**（本機 RTX 5070 Laptop 8 GB；模型讀 models/Qwen3-Embedding-0.6B，fp16、max_length 1024）：

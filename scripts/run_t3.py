@@ -83,6 +83,12 @@ class HF:
         return self.tok.decode(gen, skip_special_tokens=True), int(gen.shape[0])
 
 
+def answer_text(chosen: list[str], com: dict) -> str:
+    """G1 的輸出字串；模板 v2（CC-30 a）起以結束選項收尾，與 few-shot 答案一致（解析時略過結束選項）。"""
+    end = f"<cite>{END_OPTION}</cite>" if com["prompt"].get("end_cite", False) else ""
+    return ANSWER_PREFIX + "".join(f"<cite>{s}</cite>" for s in chosen) + end
+
+
 def summarize(rows: list[dict]) -> dict:
     """run 層級的指標（62 §6）：引用 P／R／F1（micro）、不在 gold 的引用率、H1／H2 率、解析失敗率、example-F1、平均秒數。"""
     if not rows:
@@ -205,11 +211,14 @@ def main() -> int:
             chosen, trace = select_citations(hf.model, hf.tok, ctx, strs, q, eta, domain_prefix=com["g1"]["domain_prefix"],
                                              end_option=END_OPTION, q_end=com["g1"]["q_end"],
                                              max_k=min(len(strs), com["g1"]["max_k"]), use_pmi=com["g1"]["pmi"],
-                                             scorer=hf.scorer(com["g1"]["score_batch"])) if strs else ([], [])
+                                             scorer=hf.scorer(com["g1"]["score_batch"]),
+                                             lm_norm=com["g1"].get("lm_norm", "sum"),
+                                             stop_rule=cfg.get("stop_rule", com["g1"].get("stop_rule", "end_option"))) if strs else ([], [])
             back = dict(zip(strs, ids))
-            text = ANSWER_PREFIX + "".join(f"<cite>{s}</cite>" for s in chosen)
+            text = answer_text(chosen, com)
             rec.update(output=text, n_candidates=len(strs), n_forward=hf.n_forward, prompt_tokens=hf.n_tokens(ctx),
-                       eta=eta, chosen_ids=[back[s] for s in chosen])
+                       eta=eta, chosen_ids=[back[s] for s in chosen], q={s: q[s] for s in strs},
+                       end_chosen=bool(trace) and trace[-1]["pick"] is None, trace=trace)
         elif method == "b8":
             sysm, user = build_messages(system_tmpl, c, b8c[c["case_id"]], cards, fews)
             prompt = hf.chat(sysm, user)
@@ -255,7 +264,9 @@ def main() -> int:
                 fine[aid] = [kids[labs.index(s)][0] for s in pick]
             rec.update(output=g["output"], chosen_ids=g.get("chosen_ids"), fine=fine)
         refs, ntags = parse_output(rec["output"])
-        rec.update(judge_citations(refs, c["event_date"], idx, gold), n_cite_tags=ntags, seconds=round(time.time() - t0, 2))
+        empty = ntags == 0 and END_OPTION in (rec["output"] or "")
+        rec.update(judge_citations(refs, c["event_date"], idx, gold, explicit_empty=empty), n_cite_tags=ntags,
+                   seconds=round(time.time() - t0, 2))
         buf.append(rec)
         if len(buf) >= FLUSH:
             append_jsonl(out_f, buf); buf = []

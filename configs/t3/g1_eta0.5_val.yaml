@@ -1,5 +1,5 @@
 # G1：PMI_DC＋η·log q，η=0.5（val_tune 20 案的 η 掃描；62 §5）
-run_id: t3_g1_eta0.5_val
+run_id: t3_r2_g1_eta0.5_val   # CC-30 第二輪（模板 v2）；第一輪 run 保留為 t3_g1_eta0.5_val
 task: T3
 method: g1
 split: val_tune

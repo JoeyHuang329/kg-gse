@@ -86,24 +86,26 @@ os.makedirs(f'{IO}/runs', exist_ok=True); os.makedirs(f'{IO}/logs', exist_ok=Tru
 ```
 > run_t3 會檢查 runs 這個符號連結的目標存在；Drive 沒掛載時會停下，不會把結果寫到暫存磁碟。
 
-**格 6：執行 val**（20 案；G1 每個 η 約 3–5 分鐘、B11 約 3–5 分鐘、B8 約 1–2 分鐘，各加模型載入約 1 分鐘；合計約 20–30 分鐘）
-預期：每個 run 先印「t3_…_val：0 案已完成，剩 20 案」，最後印一行
-`{"run": "t3_…_val", "n_cases": 20, "cite_f1": …, "not_in_gold_rate": …, "h1_rate": 0.0, "h2_rate": 0.0, …}`
-（G1／B11 的 H1、H2 必定是 0；B8 可能不是 0）。輸出在 `kg-gse-colab/runs/t3_*_val/{meta.json,outputs.jsonl}`。
+**格 6：執行 val — CC-30 第二輪（模板 v2）**（20 案；G1 四個 η＋B11 各約 2.5–7 分鐘，B8 約 2–3 分鐘，各加模型載入約 1 分鐘；合計約 20–45 分鐘）
+預期：每個 run 先印「t3_r2_…_val：0 案已完成，剩 20 案」，最後印一行
+`{"run": "t3_r2_…_val", "n_cases": 20, "cite_f1": …, "not_in_gold_rate": …, "h1_rate": 0.0, "h2_rate": 0.0, …}`
+（G1／B11 的 H1、H2 必定是 0；B8 可能不是 0）。輸出在 `kg-gse-colab/runs/t3_r2_*_val/{meta.json,outputs.jsonl}`；第一輪的 `t3_*_val/` 保留、不要刪。
+CC-30 後不應再出現大量 `CUDACachingAllocator … OOM` 警告；若仍出現，把 log 帶回本機。G1-fine 這輪不跑。
 ```python
 %cd /content/kg-gse
 import datetime; TS = datetime.datetime.now().strftime('%m%d_%H%M')
-LOG = f"{IO}/logs/val_{TS}.log"
+LOG = f"{IO}/logs/val_r2_{TS}.log"
 !python scripts/run_t3.py --method g1  --split val_tune --config configs/t3/g1_eta0.5_val.yaml 2>&1 | tee -a "{LOG}"
 !python scripts/run_t3.py --method g1  --split val_tune --config configs/t3/g1_eta1_val.yaml   2>&1 | tee -a "{LOG}"
 !python scripts/run_t3.py --method g1  --split val_tune --config configs/t3/g1_eta2_val.yaml   2>&1 | tee -a "{LOG}"
+!python scripts/run_t3.py --method g1  --split val_tune --config configs/t3/g1_eta4_val.yaml   2>&1 | tee -a "{LOG}"
 !python scripts/run_t3.py --method b11 --split val_tune --config configs/t3/b11_val.yaml       2>&1 | tee -a "{LOG}"
 !python scripts/run_t3.py --method b8  --split val_tune --config configs/t3/b8_val.yaml        2>&1 | tee -a "{LOG}"
 ```
 摘要（可選，數秒）：
 ```python
 import json, glob
-for m in sorted(glob.glob('/content/kg-gse/runs/t3_*_val/meta.json')):
+for m in sorted(glob.glob('/content/kg-gse/runs/t3_r2_*_val/meta.json')):
     d = json.load(open(m)); s = d.get('metrics', {})
     print(d['run_id'], d['status'], {k: round(v, 4) if isinstance(v, float) else v for k, v in s.items()})
 ```
@@ -155,5 +157,5 @@ os.makedirs('/content/kg-gse/runs', exist_ok=True); os.makedirs('/content/io/log
 ---
 
 ## 跑完之後（本機）
-照 67 第 6 節把 `kg-gse-colab/runs/t3_*_val/` 取回本機 `runs/`，回覆「T3 val 完成」。
+照 67 第 6 節把 `kg-gse-colab/runs/t3_r2_*_val/` 取回本機 `runs/`，回覆「T3 val 完成」。本機執行 `python scripts/summarize_t3.py` 產生第二輪的表（含 CC-30 備案的判定）。
 η 依事前規則在 val 上選（62 §5：引用 F1 最高者），之後才寫 `configs/final_t3/`。

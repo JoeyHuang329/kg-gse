@@ -73,8 +73,9 @@ def case_block(x_main: str, card_ids, cards: dict[str, str]) -> str:
     return "【案情事實】\n" + x_main.strip() + "\n\n【候選條文】\n" + "\n\n".join(cards[a] for a in card_ids)
 
 
-def answer_str(art_ids) -> str:
-    return ANSWER_PREFIX + "".join(f"<cite>{cite_str(a)}</cite>" for a in art_ids)
+def answer_str(art_ids, end: bool = True) -> str:
+    """few-shot 答案；模板 v2（CC-30 a）以結束選項 <cite>〔無其他適用條文〕</cite> 收尾。"""
+    return ANSWER_PREFIX + "".join(f"<cite>{cite_str(a)}</cite>" for a in art_ids) + (f"<cite>{END_OPTION}</cite>" if end else "")
 
 
 def build_messages(system_tmpl: str, case: dict, card_ids, cards, fewshots) -> tuple[str, str]:
@@ -89,17 +90,17 @@ def build_messages(system_tmpl: str, case: dict, card_ids, cards, fewshots) -> t
 # ---------------- 解析與判定 ----------------
 def parse_output(text: str):
     """→ (refs, n_cite_tags)。有 <cite> 時只解析 <cite> 內的字串；沒有時掃全文（仍計入，但 n_cite_tags＝0）。"""
-    pieces = CITE_RE.findall(text or "")
+    pieces = [p for p in CITE_RE.findall(text or "") if p.strip() != END_OPTION]     # 結束選項不是引用
     refs = []
     if pieces:
         for p in pieces:
             refs += parse_citation_block(p)
-    elif text:
+    elif text and END_OPTION not in text:
         refs, _ = parse_segment(normalize(text), None)
     return refs, len(pieces)
 
 
-def judge_citations(refs, event_date: str, idx, gold: set[str]) -> dict:
+def judge_citations(refs, event_date: str, idx, gold: set[str], explicit_empty: bool = False) -> dict:
     """refs → 每個引用的判定，以及案件層級的統計（條層級去重）。"""
     from .labels import resolve_ref, _akey
     rows, seen = [], set()
@@ -131,7 +132,7 @@ def judge_citations(refs, event_date: str, idx, gold: set[str]) -> dict:
             "n_h1": sum(r["status"] == "H1" for r in rows), "n_h2": sum(r["status"] == "H2" for r in rows),
             "n_out_of_scope": sum(r["status"] == "OUT_OF_SCOPE" for r in rows),
             "n_not_in_gold": sum(not r["in_gold"] for r in valid), "pred": sorted({r["id"] for r in valid}),
-            "parse_failure": len(rows) == 0}
+            "parse_failure": len(rows) == 0 and not explicit_empty}     # 只寫結束選項＝明確答「沒有」，不算解析失敗
 
 
 def load_jsonl(p: Path) -> list[dict]:

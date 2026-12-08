@@ -6,8 +6,12 @@ prompt:
   system: configs/t3/prompt_system.txt        # G1、B8、B12 共用同一模板
   table_chars: 300                            # 附表摘要截斷字數
   show_q: false                               # C9：不顯示 q 給 LLM
+  version: 2                                  # CC-30 a：系統提示與 few-shot 答案以 <cite>〔無其他適用條文〕</cite> 收尾
+  end_cite: true                              # G1 輸出字串也以結束選項收尾（解析時略過）
 val_cases: {n: 20, seed: 20261127, rule: "val_tune 的 case_id 排序後以 seed 抽 20 案；抽出的順序即執行順序"}
-g1: {q_end: 0.5, pmi: true, domain_prefix: "適用條文：<cite>", max_k: 8, kv_cache: true, score_batch: 1}   # 1＝逐一續寫＋cache 裁回前綴（不複製 cache）
+g1: {q_end: 0.5, pmi: true, domain_prefix: "適用條文：<cite>", max_k: 8, kv_cache: true, score_batch: 1,   # 1＝逐一續寫＋cache 裁回前綴（不複製 cache）
+     lm_norm: mean,              # CC-30 b：LM／domain log p 逐 token 平均（候選與結束選項相同）；診斷 PMI 範圍／η·log q 範圍 = 8.2 > 5
+     stop_rule: end_option}      # CC-30 備案：q_threshold（最佳候選 q < q_end 也停），只在觸發條件成立時用
 b8: {top: 10, max_new_tokens: 400, greedy: true}
 b12: {provider: claude_sonnet, model: claude-sonnet-5-5, max_tokens: 400, budget_usd: 5,
       note: "Sonnet 5.5 不接受非預設 temperature（400）→ 不送 temperature；thinking 以 between_tools 關閉"}
