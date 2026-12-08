@@ -1,16 +1,31 @@
 # PROGRESS（每個工作階段結束前由 Claude 更新；/handoff 會自動整理）
 
 ## 現在
-- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅、4-2a ✅、4-2b ✅ 召回定案 CC-20：K=50、α=0.1；4-3b ✅、4-4 ✅ final 設定＋eval.yaml＋calib 預演；尚未鎖定）
+- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1–M5 ✅；M6：T1 已鎖定且 test 完成（t1_test）、**T3 已鎖定**（2026-12-09，COMMIT_TEST 61b3eaf、tag test-lock-t3），等 Colab／B12 test；M7：工具與草稿骨架完成（run_m7.sh 預演通過），等 test 結果
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
-- 最後一次全綠測試：508 passed, 7 skipped, 1 warning in 138.31s（T3 鎖定後，2026-12-09）
+- 最後一次全綠測試：514 passed, 7 skipped, 1 warning in 141.51s（M7 工具，2026-12-09）
 - API 花費累計：USD 0.072（B12 val 5 案；之後的重跑都是快取，0 元）（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-1. M6（T3）：**T3 已鎖定**（2026-12-09；commit 61b3eaf「P11: lock t3 configs」、tag test-lock-t3；審查 results/audit_lock_t3.md）。等使用者在 Colab 跑 T3 test（notebooks/colab_t3.md「test」一節）與本機 B12 test → 12/10 11:30–12:00 取回 → 6-3（apply_time_rule、score_t3、h3_40、qual3）。repo 改 Private 後再上傳 GitHub（V-14）。
-2. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
+**起床後第一件事：跑 T3 test**（詳細步驟見「待使用者執行」的 6-2；COMMIT_TEST＝**61b3eaf**）
+1. 本機：repo 改 Private（V-14）→ `git push && git push --tags`。
+2. 帳號 B 的 `kg-gse-colab/bundles/` 上傳 `data/interim/colab/bundle_test.tar.gz` 與 `.sha256`（sha256 83ddaf1e…903c）。
+3. Colab（帳號 A）：「中斷連線並刪除執行階段」→ L4 → 格 0–5（格 2 `COMMIT = '61b3eaf'`；格 4 `BUNDLE = 'bundle_test.tar.gz'`，最後一行改成 test_t3_150，預期 150）
+   → 格 T0 → T1（前 60 案 G1→B8→B11，約 30 分鐘）→ T2（qual）→ T3（續跑到 150，約 35–40 分鐘）→ T6（打包下載）→ 格 7。
+4. 本機 B12（與 Colab 同時）：
+   `python scripts/run_t3.py --config configs/final_t3/t3_b12.yaml --split test_t3_150 --dry-run`
+   `python scripts/run_t3.py --config configs/final_t3/t3_b12.yaml --split test_t3_150 --allow-paid --stop-after 60`
+   `python scripts/run_t3.py --config configs/final_t3/t3_b12.yaml --split test_t3_150 --allow-paid`
+5. 12/10 11:30–12:00：附錄 A／B 取回 Colab 結果 → 回覆 6-3。Claude 會執行 `bash scripts/run_m7.sh test`
+   （verify_runs → apply_time_rule〔判定只寫一次〕→ score_t3 → evaluate → make_tables），再 `sample_h3.py`（h3_40 交給評分者）與 `make_qual3.py`。
+6. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
+
 ## 待使用者確認（MVS 下可延後，不擋 M3）
+- 【M7，2026-12-09 夜】同期來源比較（V-09；62 §8：train＋val 中 104–107 年 taichung vs osha 的 B2 Recall@50、平均 gold 條數、平均敘述長度）
+  還沒寫成程式（不碰 test，test 結果出來前後都能做）；草稿限制章留 {{same_period_source_comparison}}。要我在 6-3 一起做嗎？
+- 【M7】h3_40 的評分者：README_評分說明.md 寫「法律系同學（主）＋隊友（若有，算 κ）」；請確認 12/10 誰評、評分檔名（merge_h3.py 預設 h3_40_rater1.csv／rater2.csv）。
+- 【M7】表 6 代表性（results/representativeness.json）已用 test 的災害類型（描述性欄位，不是標籤或模型輸出）算好；災害類型代碼→名稱用標準分類表（scripts/representativeness.py 的 CODE），請確認可以用在報告。
 - ✅ 已裁決（CC-26～28，4-3b）——原 4-3 停損紀錄：BOX 最佳 top-k ex-F1 0.332（box_d64_T0.1_dep1）vs A1 0.384、RRF 0.442、B1 0.504；CRC ex-F1 0.169 vs A1 0.227、RRF 0.226。包含機率 ≈ 1.000（L_sub 幾乎無約束力）。表：results/tables/t1_val_tune.md；曲線：runs/t1_*_val/history.json。
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
@@ -86,6 +101,17 @@
   - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+### P12–P13 2026-12-09 夜（使用者睡覺期間）｜M7 工具、預演、草稿骨架
+- 完成（每項都跑全套 pytest 後 commit）：
+  - c4ce672：scripts/run_m7.sh（test｜rehearsal）、verify_runs.py、evaluate.py（4 項主要比較＋Holm、探索性 a–d、source×period 2×2〔n<10 不報 CI〕、T3 點估計）、
+    make_tables.py（表 1、2、2m、3、4、5、6；H1／H2「比率（筆數）」；比較 ③ 與 P／R／F1 並列）、score_t3.py（--decision、--per-case-dir）。
+    預演：`bash scripts/run_m7.sh rehearsal`（T1 用 runs/rehearsal_calib；T3 用有 done_at 的 smoke_tr_* val run；輸出 data/interim/rehearsal_m7/，不寫 results/）。
+  - a5010f6：sample_h3.py（CC-33）、merge_h3.py（Wilson CI、兩位評分者 κ）、docs/human_eval/README_評分說明.md（三類定義＋虛構例子）、make_qual3.py；val 預演通過。
+  - 9d40ea4：representativeness.py（表 6：test vs 公開網 107–115，TVD 0.076，無占比 ≥1% 的缺類型）、export_fig2.py（圖 2：升降機標準第 8 條，8 節點 11 邊）、
+    results/figures/fig1_architecture.md（Mermaid）。
+  - 0ab470e：results/draft_method.md、draft_data.md、draft_limitations.md（test 數字全部 {{placeholder}}；主張限定條文引用層面；不含原文、人名、事業單位名稱）。
+- 沒有碰任何 test 輸出、沒有執行任何 test 開頭的 split、沒有呼叫付費 API（smoke_tr_b12 全部命中快取，0 元）。
+- 程序：0ab470e 是在全套 pytest 通過後又改了 draft_data.md 兩行文字才 commit；之後重跑全套仍為全綠（514 passed）。
 ### P9 5-1c 2026-12-08｜requirements-colab 固定版本
 - 固定 transformers==5.24.1、tokenizers==0.23.3、huggingface-hub==2.6.0（本機冒煙測試的版本）；accelerate 本機沒有安裝、無版本可固定，不固定；
   其餘間接相依不列、不固定。notebook 格 3 改為一般 pip install（不加 --no-deps）。乾淨 venv `pip install --dry-run` 解析成功（64 個套件、無衝突）。
