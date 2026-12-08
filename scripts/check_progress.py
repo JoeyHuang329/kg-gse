@@ -364,6 +364,12 @@ def deep_checks() -> list[Check]:
                                 set(t150) <= sets["test"] and t150[:len(t60)] == t60, f"{len(t150)}／{len(t60)} 案"))
         except Exception as e:  # noqa: BLE001
             cs.append(Check(f"{sp.name} 可讀", False, str(e)))
+    t1_inputs = ROOT / "data" / "interim" / "frozen_aux" / "t1_inputs.SHA256SUMS"     # 4-4 審查第 3 點
+    if t1_inputs.exists():
+        sys.path.insert(0, str(ROOT / "src"))
+        from kggse.frozen_aux import verify_list
+        n, bad = verify_list(t1_inputs, ROOT)
+        cs.append(Check("t1_inputs 雜湊一致（test 會讀的其他輸入）", n > 0 and not bad, f"{n} 個檔" + (f"；問題：{bad[:3]}" if bad else "")))
     lock = ROOT / "results" / "TEST_LOCK.json"
     if lock.exists():
         try:
@@ -374,6 +380,18 @@ def deep_checks() -> list[Check]:
                 if not cand or hashlib.sha256(cand[0].read_bytes()).hexdigest() != h:
                     bad.append(name)
             cs.append(Check("TEST_LOCK 與 final 設定一致", not bad, f"{len(L.get('configs') or {})} 個設定" + (f"；不一致：{bad}" if bad else "")))
+            sys.path.insert(0, str(ROOT / "src"))
+            from kggse.stages.common import verify_aux_manifests
+            aux_bad = verify_aux_manifests(L)
+            cs.append(Check("TEST_LOCK 輸入清單一致（aux_manifests）", not aux_bad,
+                            f"{len(L.get('aux_manifests') or {})} 份清單" + (f"；問題：{aux_bad[:3]}" if aux_bad else "")))
+            extra = []
+            for st, rid in (L.get("run_ids") or {}).items():
+                for meta in g("runs/*/meta.json"):
+                    m = json.loads(meta.read_text(encoding="utf-8"))
+                    if str(m.get("split", "")).startswith("test") and (m.get("config") or {}).get("stage") == st and m.get("run_id") != rid:
+                        extra.append(m.get("run_id"))
+            cs.append(Check("每個 stage 只有 TEST_LOCK 指定的 test run", not extra, "多出：" + "、".join(extra) if extra else "OK"))
             top = L.get("locked_at", "")
             when = {n: st.get("locked_at", top) for st in (L.get("stages") or []) for n in st.get("configs", [])}
             early, unlocked = [], []

@@ -99,12 +99,72 @@ def append_jsonl(path: Path, rows: list[dict]) -> None:
 DEFAULT_LOCK_CONFIG = "configs/final/eval.yaml"
 
 
-def guard_split(split: str | None, limit: int | None = None, lock_config: str | None = None) -> None:
-    """管線各步驟（句向量、候選全集、召回、推論）的 test 保護（CC-1）：split 不是 test 開頭 → 直接通過；
-    是 → TEST_LOCK.json 必須存在，且 lock_config（預設 configs/final/eval.yaml）的雜湊在鎖定清單中、不得 --limit。"""
+def read_lock() -> dict | None:
+    f = ROOT / "results" / "TEST_LOCK.json"
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+
+
+def test_runs(stage: str) -> list[dict]:
+    """runs/*/meta.json 中 split 為 test 開頭、屬於 stage 的 run（config.stage＝stage，或 run_id＝TEST_LOCK 中該 stage 的 run_id）。"""
+    lock = read_lock() or {}
+    allowed = (lock.get("run_ids") or {}).get(stage)
+    out = []
+    for f in sorted((ROOT / "runs").glob("*/meta.json")):
+        try:
+            m = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if is_test_split(m.get("split")) and ((m.get("config") or {}).get("stage") == stage or m.get("run_id") == allowed):
+            out.append(m)
+    return out
+
+
+def verify_aux_manifests(lock: dict) -> list[str]:
+    """TEST_LOCK 的 aux_manifests：{manifest 路徑: manifest 的 SHA256} → 問題清單（manifest 本身與其中每個檔都要一致）。"""
+    from ..frozen_aux import sha256, verify_list
+    bad = []
+    for rel, h in (lock.get("aux_manifests") or {}).items():
+        mf = ROOT / rel
+        if not mf.exists() or sha256(mf) != h:
+            bad.append(f"{rel}：manifest 缺檔或雜湊不同")
+            continue
+        _, b = verify_list(mf, ROOT)
+        bad += b
+    return bad
+
+
+def guard_split(split: str | None, limit: int | None = None, lock_config: str | None = None, *,
+                stage: str = "t1", run_id: str | None = None, mode: str = "step") -> None:
+    """管線各步驟（句向量、候選全集、召回、推論）的 test 保護（CC-1；4-4 審查第 1、3 點）。
+    split 不是 test 開頭 → 直接通過。是 → 依序檢查：
+    1. TEST_LOCK.json 存在；lock_config（預設 configs/final/eval.yaml）的雜湊在鎖定清單中；不得 --limit。
+    2. run_id 必須是 TEST_LOCK["run_ids"][stage]（每個 stage 唯一允許的 test run，例：t1 → t1_test）。
+    3. TEST_LOCK["aux_manifests"] 登記的輸入清單（例：t1_inputs.SHA256SUMS）與其中每個檔的雜湊一致。
+    4. 該 stage 已有完成（status＝done）的 test run → 拒絕（test 只跑一次）。
+    5. mode＝"begin"（管線開頭）：runs/<run_id>/meta.json 不存在，或 status＝crashed（只允許從斷點續跑）；
+       mode＝"step"（之後的每一步）：meta 必須存在且 status＝running（必須先 begin）。"""
     if not is_test_split(split):
         return
-    if not (ROOT / "results" / "TEST_LOCK.json").exists():
-        raise SystemExit(f"拒絕 {split}：test 尚未鎖定（先 /lock-final t1；CC-1）")
+    lock = read_lock()
+    if lock is None:
+        raise SystemExit(f"拒絕 {split}：test 尚未鎖定（先 /lock-final {stage}；CC-1）")
     path = ROOT / (lock_config or DEFAULT_LOCK_CONFIG)
     require_test_lock(load_config(str(path)), str(split), limit)
+    allowed = (lock.get("run_ids") or {}).get(stage)
+    if not allowed:
+        raise SystemExit(f"TEST_LOCK.json 沒有 {stage} 的 run_id（run_ids）")
+    if run_id != allowed:
+        raise SystemExit(f"拒絕 {split}：{stage} 唯一允許的 test run_id 是 {allowed}（收到 {run_id}）")
+    bad = verify_aux_manifests(lock)
+    if bad:
+        raise SystemExit(f"拒絕 {split}：鎖定的輸入與 TEST_LOCK 不一致：{bad[:5]}")
+    done = [m["run_id"] for m in test_runs(stage) if m.get("status") == "done"]
+    if done:
+        raise SystemExit(f"拒絕 {split}：{stage} 已有完成的 test run（{done}）；test 只跑一次")
+    meta_f = ROOT / "runs" / run_id / "meta.json"
+    status = json.loads(meta_f.read_text(encoding="utf-8")).get("status") if meta_f.exists() else None
+    if mode == "begin":
+        if status not in (None, "crashed"):
+            raise SystemExit(f"拒絕 {split}：{run_id} 的狀態是 {status}；只有 crashed 才能從斷點續跑")
+    elif status != "running":
+        raise SystemExit(f"拒絕 {split}：{run_id} 尚未開始或已結束（狀態 {status}）；先執行 kggse.stages.test_run begin")

@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 from kggse.metrics import prf, tail_labels  # noqa: E402
 from kggse.retrieval import concept_freq  # noqa: E402
-from kggse.stages.common import close_run, guard_split, is_test_split, open_run  # noqa: E402
+from kggse.stages.common import close_run, guard_split, is_test_split, load_config, open_run, require_test_lock  # noqa: E402
 from kggse.t1 import platt_q, set_metrics, topk_set  # noqa: E402
 
 V1 = ROOT / "data" / "processed" / "v1"
@@ -92,13 +92,15 @@ def main() -> int:
     ap.add_argument("--export-subset", default=None, help="G1 候選要匯出的案件子集（test 預設 test_t3_150；其他 split 預設全部）")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
-    guard_split(args.split)
+    run_id = args.run_id or f"t1_final_{args.split}"
+    guard_split(args.split, run_id=run_id)                      # TEST_LOCK、唯一 run_id、輸入清單、已 begin
     t0 = time.time()
     ecfg = yaml.safe_load(EVAL_CFG.read_text(encoding="utf-8"))
     names = ecfg["t1"]["methods_primary"] + ecfg["t1"]["methods_exploratory"]
-    run_id = args.run_id or f"t1_final_{args.split}"
+    for name in names:                                          # 4-4 審查第 2 點：每個 final 設定都比對 TEST_LOCK 的雜湊
+        require_test_lock(load_config(str(FINAL / f"{name}.yaml")), args.split, None)
     cases = load_jsonl(V1 / f"{args.split}.jsonl")
-    meta_cfg = {"run_id": run_id, "task": "T1", "split": args.split, "methods": names,
+    meta_cfg = {"run_id": run_id, "task": "T1", "stage": "t1", "split": args.split, "methods": names,
                 "_path": str(EVAL_CFG.relative_to(ROOT)), "_sha256": sha(EVAL_CFG)}
     run = open_run(meta_cfg, args.split, n_cases=len(cases))
     emb_dir, cand_dir = Path(args.emb_dir), Path(args.cand_dir)
@@ -128,7 +130,8 @@ def main() -> int:
             scores = {cid: {d["id"]: d[key] - d["rank_rrf"] * 1e-9 for d in r["detail"][:K]} for cid, r in cand_rows.items()}
         else:
             if data is None:
-                data = Data(cfg["model"].get("depth", 1), K=K, phi=True, splits=(args.split,), cand_dir=cand_dir, emb_dir=emb_dir)
+                data = Data(cfg["model"].get("depth", 1), K=K, phi=True, splits=(args.split,), cand_dir=cand_dir, emb_dir=emb_dir,
+                            run_id=run_id)
                 tables = (data.h_rows.to(args.device), data.means.to(args.device), data.has.to(args.device))
             model = T1Model({"model": cfg["model"]}, data).to(args.device)
             model.load_state_dict(torch.load(ROOT / cfg["checkpoint"], map_location=args.device, weights_only=True))

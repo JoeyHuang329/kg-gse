@@ -39,9 +39,9 @@ CHUNK = 500
 DEFAULT_MODEL = ROOT / "models" / "Qwen3-Embedding-0.6B"
 
 
-def refuse_test(split: str | None, limit: int | None = None) -> None:
+def refuse_test(split: str | None, limit: int | None = None, run_id: str | None = None) -> None:
     """test 開頭的 split：鎖定後才可計算（/lock-final t1 之後；CC-1）→ common.guard_split（TEST_LOCK＋eval.yaml 雜湊、不得 --limit）。"""
-    guard_split(split, limit)
+    guard_split(split, limit, run_id=run_id)
 
 
 def load_jsonl(p: Path) -> list[dict]:
@@ -91,8 +91,8 @@ def run_nodes(enc: "Encoder | None", out_dir: Path, batch_size: int, limit: int 
     return meta
 
 
-def case_texts(split: str) -> dict[str, tuple[list[str], list[str]]]:
-    refuse_test(split)
+def case_texts(split: str, run_id: str | None = None) -> dict[str, tuple[list[str], list[str]]]:
+    refuse_test(split, run_id=run_id)
     cs = load_jsonl(V1 / f"{split}.jsonl")
     return {f"cases_{split}": ([c["case_id"] for c in cs], [QUERY_PREFIX + norm_text(c["X_main"]) for c in cs])}
 
@@ -165,8 +165,9 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=None, help="冒煙測試：只算前 N 筆（輸出到 --out-dir）")
     ap.add_argument("--out-dir", default=None)
     ap.add_argument("--device", default=None)
+    ap.add_argument("--run-id", default=None, help="test 時必填：TEST_LOCK 中唯一允許的 run_id（t1_test）")
     args = ap.parse_args()
-    refuse_test(args.split, args.limit)
+    refuse_test(args.split, args.limit, args.run_id)
     if args.what == "cases" and not args.split:
         raise SystemExit("--what cases 需要 --split（train／val_tune／calib）")
     if args.limit and not args.out_dir:
@@ -176,7 +177,7 @@ def main() -> int:
     if args.what == "nodes":
         print(json.dumps(run_nodes(enc, out_dir, args.batch_size, args.limit), ensure_ascii=False))
         return 0
-    jobs = doc_texts() if args.what == "docs" else case_texts(args.split)
+    jobs = doc_texts() if args.what == "docs" else case_texts(args.split, args.run_id)
     for name, (ids, texts) in jobs.items():
         if args.limit:
             ids, texts = ids[:args.limit], texts[:args.limit]

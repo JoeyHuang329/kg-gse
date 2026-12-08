@@ -71,10 +71,11 @@ def load_config(path: str) -> dict:
 class Data:
     """條文表（文件端的列＋其直接項）、鄰居平均、案件向量、候選、包含對、φ。"""
 
-    def __init__(self, depth, K: int = 50, phi: bool = False, splits=SPLITS, cand_dir: Path = CAND, emb_dir: Path = EMB):
+    def __init__(self, depth, K: int = 50, phi: bool = False, splits=SPLITS, cand_dir: Path = CAND, emb_dir: Path = EMB,
+                 run_id: str | None = None):
         for sp in splits:
-            guard_split(sp)                                          # CC-1：test 需 TEST_LOCK＋eval.yaml
-        self.splits, self.emb_dir = tuple(splits), emb_dir
+            guard_split(sp, run_id=run_id)                                          # CC-1：test 需 TEST_LOCK＋eval.yaml
+        self.splits, self.emb_dir, self.run_id = tuple(splits), emb_dir, run_id
         node_ids = json.loads((EMB / "node_ids.json").read_text(encoding="utf-8"))
         H = torch.from_numpy(np.load(EMB / "nodes_ctx.npy"))
         nidx = {n: i for i, n in enumerate(node_ids)}
@@ -143,7 +144,7 @@ class Data:
     def _build_phi(self):
         from retrieve import Scorer, phi_features
         for s in self.splits:
-            sc = Scorer(s, cases=self.cases[s], emb_dir=self.emb_dir)
+            sc = Scorer(s, cases=self.cases[s], emb_dir=self.emb_dir, run_id=self.run_id)
             bad = 0
             for c in self.cases[s]:
                 U, scores, rk, fr, order = sc.score_case(c)

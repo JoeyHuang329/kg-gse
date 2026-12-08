@@ -14,7 +14,7 @@ disable-model-invocation: true
 1. 列出該階段的設定檔；確認每一個都指向凍結的資料版本，並附上 val_tune 上選擇依據的 run_id。
 2. 交給 leakage-auditor 子代理做「test 使用」與「調參來源」審查；報告存 `results/audit_lock_<階段>.md`。有不通過 → 停止。
 3. 向使用者顯示要鎖定的檔案清單與審查結論，**等使用者明確回覆「鎖定」**。
-4. 寫入 `results/TEST_LOCK.json`：
+4. 寫入 `results/TEST_LOCK.json`（用 `python scripts/lock_final.py --stage <階段>`；另寫入 `run_ids`（每個 stage 唯一允許的 test run_id，t1 → t1_test）與 `aux_manifests`（t1：`data/interim/frozen_aux/t1_inputs.SHA256SUMS` 的雜湊））：
    - 檔案不存在：`{"locked_at": <ISO>, "git_commit": <HEAD>, "data_version": ..., "configs": {<檔名>: <sha256>}, "stages": [{"stage": "<階段>", "locked_at": <ISO>, "configs": [<檔名>...]}]}`
    - 檔案已存在（第二階段）：**只新增**本階段的設定到 `configs` 與 `stages`；不得改動既有項目與最上層的 `locked_at`。
      檔名不得與既有項目重複（重複就停止並詢問）。

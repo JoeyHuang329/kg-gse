@@ -1,12 +1,13 @@
 {
- "what": "T1 test 管線預演（4-4）：bash scripts/run_t1_test.sh calib rehearsal_calib；calib 當成 test，只確認流程、格式、耗時",
+ "what": "T1 test 管線預演（4-4）：bash scripts/run_t1_test.sh calib rehearsal_calib；calib 當成 test，只確認流程、格式、耗時（4-4 審查修正後重跑：加 begin 步驟與 crashed 標記）",
  "date": "2026-12-08",
  "timing_seconds": {
-  "embed": 101,
-  "universe": 2,
+  "begin": 31,
+  "embed": 93,
+  "universe": 3,
   "retrieve": 8,
-  "infer": 65,
-  "total": 176
+  "infer": 66,
+  "total": 201
  },
  "n_cases": 125,
  "methods": [

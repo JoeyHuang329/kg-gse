@@ -85,3 +85,27 @@ def guard_overwrite(paths: Iterable[Path | str], force: bool = False, root: Path
     if hits:
         raise SystemExit(f"拒絕覆寫 {SNAPSHOT} 已登記的檔案（CC-23）：{hits[:5]}{' …' if len(hits) > 5 else ''}；"
                          "確定要重建請加 --force（之後須升版本並重寫 kg 快照）")
+
+
+# ---------------- 通用：檔案清單 manifest（t1_inputs 等；4-4 審查第 3 點） ----------------
+def write_list_manifest(manifest: Path, files: Iterable[str], root: Path = ROOT, force: bool = False) -> list[str]:
+    """把 files（相對 root）的 SHA256 寫進 manifest（sha256sum 格式）。已存在且未加 force → 拒絕。"""
+    files = sorted(dict.fromkeys(files))
+    if manifest.exists() and not force:
+        raise SystemExit(f"{manifest} 已存在；要重寫請加 --force")
+    missing = [f for f in files if not (root / f).exists()]
+    if missing:
+        raise SystemExit(f"缺檔：{missing[:5]}")
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text("".join(f"{sha256(root / f)}  {f}\n" for f in files), encoding="utf-8")
+    return files
+
+
+def verify_list(manifest: Path, root: Path = ROOT) -> tuple[int, list[str]]:
+    """回傳 (登記檔數, 問題清單)；manifest 不存在 → (0, ["manifest 不存在"])。"""
+    if not manifest.exists():
+        return 0, [f"{manifest.name}：manifest 不存在"]
+    reg = read_manifest(manifest)
+    bad = [f"{f}：缺檔" if not (root / f).exists() else f"{f}：雜湊不同"
+           for f, h in reg.items() if not (root / f).exists() or sha256(root / f) != h]
+    return len(reg), bad

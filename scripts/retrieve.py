@@ -53,8 +53,9 @@ class Scorer:
     split="train" 時 B0／共現用 5 折（CC-25）。"""
 
     def __init__(self, split: str, rrf_k: int = 60, alpha: float = 5.0, folds: int = 5, fold_seed: int = 20261127,
-                 dense: bool = True, doc_text: str = "ctx", cases: list[dict] | None = None, emb_dir: Path | None = None):
-        guard_split(split)                                              # CC-1：test 需 TEST_LOCK＋eval.yaml
+                 dense: bool = True, doc_text: str = "ctx", cases: list[dict] | None = None, emb_dir: Path | None = None,
+                 run_id: str | None = None):
+        guard_split(split, run_id=run_id)                                              # CC-1：test 需 TEST_LOCK＋eval.yaml
         sys.path.insert(0, str(ROOT / "scripts"))
         from build_candidates_universe import load_universe
         self.u = load_universe()
@@ -129,11 +130,12 @@ def main() -> int:
     ap.add_argument("--doc-text", choices=("ctx", "plain"), default="ctx")
     ap.add_argument("--emb-dir", default=None, help="案件句向量目錄（管線預演／test 用；預設 data/interim/emb）")
     ap.add_argument("--out-dir", default=None, help="輸出目錄（預設 data/interim/cand）")
+    ap.add_argument("--run-id", default=None, help="test 時必填（TEST_LOCK 的 run_id）")
     args = ap.parse_args()
-    guard_split(args.split)
+    guard_split(args.split, run_id=args.run_id)
     out_dir = Path(args.out_dir) if args.out_dir else CAND
     sc_ = Scorer(args.split, rrf_k=args.rrf_k, alpha=args.alpha, folds=args.folds, fold_seed=args.fold_seed,
-                 dense=not args.no_dense, doc_text=args.doc_text, emb_dir=Path(args.emb_dir) if args.emb_dir else None)
+                 dense=not args.no_dense, doc_text=args.doc_text, emb_dir=Path(args.emb_dir) if args.emb_dir else None, run_id=args.run_id)
     u, cases, freq, concept_of = sc_.u, sc_.cases, sc_.freq, sc_.concept_of
     dense = sc_.dense
     suffix = "" if args.doc_text == "ctx" else "_plain"

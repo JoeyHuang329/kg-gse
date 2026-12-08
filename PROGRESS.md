@@ -3,7 +3,7 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅、4-2a ✅、4-2b ✅ 召回定案 CC-20：K=50、α=0.1；4-3b ✅、4-4 ✅ final 設定＋eval.yaml＋calib 預演；尚未鎖定）
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
-- 最後一次全綠測試：485 passed, 1 skipped, 1 warning in 160.03s（4-4，2026-12-08）
+- 最後一次全綠測試：493 passed, 1 skipped, 1 warning in 159.62s（4-4b，2026-12-08）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
@@ -20,6 +20,15 @@
 - 「前條」遇到「之一」條（教育訓練規則 a19「前條第一項第二款至第四款」字面指 a18-1、文義似指 a18）：照字面或前一個整數條？
 - 只寫「第八條第二款」而該條有多項時：停在條層級；是否接受「唯一有款的那一項」推定？
 - 舊名「勞工安全衛生法」的引用 2 筆未自動連（OLD_NAME_RENUMBER_CHECK）。
+
+## 報告用：限制（寫報告時併入；4-4 鎖定前審查）
+- 「test 只跑一次」的用語改為「**test 的模型輸出只計算一次**」。鎖定前有三處讀過 test 的 gold 標籤，都只做描述性統計、沒有用於調參或選模型：
+  (1) 資料卡 §6 的 concept 覆蓋率（scripts/make_datacard.py）；(2) V-07 版本對齊抽查的抽樣來源（scripts/sample_align_check.py；CC-16 沒有改任何參數）；
+  (3) 表 1b 引用核對（results/tables/t1b_citation_verify.md，全部案件，門檻沒有調參）。
+- X_main 依 62 §3 含「原因分析」，其中有改寫自條文的句子（例：「告知承攬人…應採取之措施」；calib 的 osha-106-002-31 有逐字的條文內容，
+  因為不是「第N條」形式而沒有遮蔽），四個切分都有。這可能是 B1（BM25）表現強的原因之一。X_hard（只用發生經過）列為未來規劃。
+- 其他已寫在 configs/final/eval.yaml 開頭的限制：維度不同（BOX d64、A15 d32、A1 d256）、val 上比較 ④ 方向不符、第二輪設計看過 val、
+  val 全部是 2017 年職安署案件、1 個種子；以及 data/interim/frozen_aux/kg-v1_NOTES.md 的對齊檔說明。
 
 ## 已知問題／技術債
 - osha-106-002-18（設施規則 a23 → 應為 a24）：已在 suspect20_dev 第 21 列判為「不一致」，不需要再判；gold 依規則不修改（2026-12-08 使用者確認）。
@@ -53,6 +62,16 @@
   - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+### P7 4-4b 2026-12-08｜鎖定前審查（leakage-auditor）與第 1–3 點修正（仍未鎖定）
+- 審查：沒有阻擋鎖定的問題；5 點注意事項。使用者選 A：鎖定前修第 1–3 點。
+- 1 唯一 test run：TEST_LOCK 新增 run_ids（t1 → t1_test）；common.guard_split 檢查唯一 run_id、該 stage 沒有完成的 test run、
+  mode＝begin 時 meta 不存在或 crashed、mode＝step 時必須 running。新增 kggse.stages.test_run（begin／crash）；run_t1_test.sh 先 begin、
+  失敗時 trap 標 crashed（寫明步驟與 exit code）；每一步帶 --run-id。
+- 2 infer_t1 對每個 configs/final/t1_*.yaml 呼叫 require_test_lock（比對 TEST_LOCK 中的雜湊）。
+- 3 data/interim/frozen_aux/t1_inputs.SHA256SUMS（154 檔：registry、法規 JSON 133、hier_pairs、node_texts、node_ids、nodes_ctx、
+  docs_ctx(_ids)、doc_ids、geo.yaml、retrieval.yaml、本機句向量模型 11 檔）；scripts/lock_final.py 把它的雜湊寫進 TEST_LOCK 的
+  aux_manifests；guard_split 與 check_progress --deep 都驗證。
+- 4、5 點寫進「報告用：限制」。calib 預演重跑通過（201 s；CRC FNR 不變）。
 ### P7 4-4 2026-12-08｜T1 final 設定、eval.yaml、test 管線預演（未鎖定）
 - scripts/make_final_t1.py → configs/final/t1_*.yaml 11 檔（主要 8＋探索 3）；數值取自 results/t1_val_tune.json（k、Platt、λ̂），
   記錄 checkpoint／訓練設定／data-v1／kg-v1／句向量／retrieval.yaml 的 SHA256。configs/final/eval.yaml 由草稿定稿（草稿刪除）。

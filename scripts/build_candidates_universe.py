@@ -23,8 +23,8 @@ V1 = ROOT / "data" / "processed" / "v1"
 OUT = ROOT / "data" / "interim" / "cand"
 
 
-def load_split(name: str) -> list[dict]:
-    guard_split(name)                       # test 開頭：/lock-final t1 之後才可用（CC-1）
+def load_split(name: str, run_id: str | None = None) -> list[dict]:
+    guard_split(name, run_id=run_id)                       # test 開頭：/lock-final t1 之後才可用（CC-1）
     return [json.loads(l) for l in (V1 / f"{name}.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
@@ -33,9 +33,9 @@ def load_universe() -> Universe:
     return Universe(idx)
 
 
-def single_split(split: str, out: Path) -> int:
+def single_split(split: str, out: Path, run_id: str | None = None) -> int:
     """管線模式：universe_<split>.jsonl、case_combo_<split>.json、universe_ceiling_<split>.json。"""
-    cs = load_split(split)
+    cs = load_split(split, run_id)
     u = load_universe()
     out.mkdir(parents=True, exist_ok=True)
     groups = group_by_combo(u, [c["event_date"] for c in cs])
@@ -73,9 +73,10 @@ def main() -> int:
     ap.add_argument("--splits", default="train,val_tune,calib")
     ap.add_argument("--split", default=None, help="管線模式（4-4）：只建這個 split 的全集與上限，寫到 --out-dir，不動 doc_ids.json")
     ap.add_argument("--out-dir", default=None)
+    ap.add_argument("--run-id", default=None, help="test 時必填（TEST_LOCK 的 run_id）")
     args = ap.parse_args()
     if args.split:
-        return single_split(args.split, Path(args.out_dir) if args.out_dir else OUT)
+        return single_split(args.split, Path(args.out_dir) if args.out_dir else OUT, args.run_id)
     splits = [s for s in args.splits.split(",") if s]
     cfg = yaml.safe_load((ROOT / "configs" / "data.yaml").read_text(encoding="utf-8"))
     u = load_universe()
