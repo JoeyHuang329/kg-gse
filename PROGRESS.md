@@ -3,12 +3,12 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅、4-2a ✅、4-2b ✅ 召回定案 CC-20：K=50、α=0.1；4-3b ✅、4-4 ✅ final 設定＋eval.yaml＋calib 預演；尚未鎖定）
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
-- 最後一次全綠測試：509 passed, 6 skipped, 1 warning in 138.46s（T3 鎖定前審查修正，2026-12-09）
+- 最後一次全綠測試：508 passed, 7 skipped, 1 warning in 138.31s（T3 鎖定後，2026-12-09）
 - API 花費累計：USD 0.072（B12 val 5 案；之後的重跑都是快取，0 元）（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-1. M6（T3）：5-3 完成（configs/final_t3 5 檔、test 機制 CC-32、test 輸入與清單、lock_final --stage t3 --dry-run）。**等使用者回覆後執行 /lock-final t3**（leakage-auditor 審查 → 「鎖定」→ lock_final --stage t3、commit、tag test-lock-t3、make_colab_bundle --split test_t3_150）。repo 改 Private 後再上傳 GitHub（V-14）。
+1. M6（T3）：**T3 已鎖定**（2026-12-09；commit 61b3eaf「P11: lock t3 configs」、tag test-lock-t3；審查 results/audit_lock_t3.md）。等使用者在 Colab 跑 T3 test（notebooks/colab_t3.md「test」一節）與本機 B12 test → 12/10 11:30–12:00 取回 → 6-3（apply_time_rule、score_t3、h3_40、qual3）。repo 改 Private 後再上傳 GitHub（V-14）。
 2. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 ## 待使用者確認（MVS 下可延後，不擋 M3）
 - ✅ 已裁決（CC-26～28，4-3b）——原 4-3 停損紀錄：BOX 最佳 top-k ex-F1 0.332（box_d64_T0.1_dep1）vs A1 0.384、RRF 0.442、B1 0.504；CRC ex-F1 0.169 vs A1 0.227、RRF 0.226。包含機率 ≈ 1.000（L_sub 幾乎無約束力）。表：results/tables/t1_val_tune.md；曲線：runs/t1_*_val/history.json。
@@ -56,14 +56,19 @@
 
 ## 待使用者執行（本機終端機／Colab）
 - ✅ 已完成（2026-12-08 Colab；2026-12-09 B12 本機，USD 0.072）：5-2 T3 val 第二輪（CC-30；runs/t3_r2_*_val；results/tables/t3_val.md）。
-- **6-2 T3 test（/lock-final t3 之後才可執行；docs/plans/68 階段 3.3–4）**：
-  1. 鎖定後 `git push && git push --tags`；Colab 格 2 的 COMMIT＝鎖定後的 commit（鎖定時寫在這裡）。
-  2. 上傳 `data/interim/colab/bundle_test.tar.gz` 與 `.sha256`（鎖定後產生）到帳號 B 的 `kg-gse-colab/bundles/`。
-  3. Colab：`notebooks/colab_t3.md` 的「test」一節（格 T0–T3、T5、T6）。預估：前 60 案（G1→B8→B11）約 30 分鐘，150 案共約 1 小時（＋開機 5–8 分鐘）。
-  4. 本機 B12（與 Colab 同時）：
+- **6-2 T3 test（已鎖定，可以執行；docs/plans/68 階段 3.3–4）**：
+  1. 本機：`git push && git push --tags`（GitHub 上要看得到 61b3eaf 與 tag test-lock-t3）。
+  2. **COMMIT_TEST＝61b3eaf**（61b3eaf83b41e5112cee8c6d705349bfecf19ef8，「P11: lock t3 configs」）→ Colab 格 2 的 `COMMIT`。
+     之後的 commit（例：本則 PROGRESS 更新）也可以，但一律以 61b3eaf 為準，避免混淆。
+  3. 上傳 `data/interim/colab/bundle_test.tar.gz`（2.07 MB）與 `bundle_test.tar.gz.sha256` 到帳號 B 的 `kg-gse-colab/bundles/`。
+     sha256＝83ddaf1e4b10d4ba7baf438ab49986d6c66301f6855f414e12e6d033b21f903c；解壓後清單 `bundle_manifest/bundle_test.SHA256SUMS`（144 檔，含 t3_inputs.SHA256SUMS）。
+  4. Colab：「中斷連線並刪除執行階段」→ L4 → 格 0–5（格 2 COMMIT_TEST、格 4 `BUNDLE = 'bundle_test.tar.gz'`，最後一行預期 150）
+     → 格 T0 → T1（前 60 案：G1→B8→B11，約 30 分鐘）→ T2（qual）→ T3（續跑到 150，約 35–40 分鐘）→ T6（打包）→ 格 7。
+  5. 本機 B12（與 Colab 同時）：
      `python scripts/run_t3.py --config configs/final_t3/t3_b12.yaml --split test_t3_150 --dry-run`
-     `python scripts/run_t3.py --config configs/final_t3/t3_b12.yaml --split test_t3_150 --allow-paid --stop-after 60`（約 USD 0.87）
+     `python scripts/run_t3.py --config configs/final_t3/t3_b12.yaml --split test_t3_150 --allow-paid --stop-after 60`（約 USD 0.87；開始前會預檢預算）
      `python scripts/run_t3.py --config configs/final_t3/t3_b12.yaml --split test_t3_150 --allow-paid`（續跑到 150；共約 USD 2.2）
+  6. 12/10 11:30–12:00：附錄 A／B 取回 → 回覆 6-3。判定只看每案 done_at（含時區）≤ 2026-12-10T12:00:00+08:00。
 - ✅ 已完成（2026-12-08，359 s，沒有 crashed）。**T1 test（鎖定後，只跑一次）**：`bash scripts/run_t1_test.sh test`（run_id 固定 t1_test；失敗會標 crashed，只能重跑同一指令從斷點續跑，不得改設定）。
   輸出 runs/t1_test/metrics.json、per_case_*.jsonl、g1_candidates_test_t3_150.jsonl。預估約 4 分鐘（calib 預演 201 s；test 368 案）。
 - ✅ 已完成（2026-12-08 使用者執行；docs 57 s、峰值 3.28 GB）。**4-2a 句向量**（本機 RTX 5070 Laptop 8 GB；模型讀 models/Qwen3-Embedding-0.6B，fp16、max_length 1024）：
