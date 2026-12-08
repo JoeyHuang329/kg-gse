@@ -11,7 +11,10 @@
 - 不含人名：案件文字（cases、fewshot）以 cases.find_names 掃描為 0，且 name_decisions.csv 中確認的姓名都不出現；
 - 不含身分證格式字串（[A-Z][12]\\d{8}）：所有文字檔。
 
-用法：python scripts/make_colab_bundle.py --split val_tune
+test_t3_150（5-3）：TEST_LOCK 中沒有 t3 階段 → 拒絕。成員＝t3_inputs.SHA256SUMS 中的資料檔（configs/ 在 git，不放；兩份清單先驗證）；
+  另檢查：cases.jsonl 沒有任何 gold 欄位（gold 不離開本機）、案件 ID 正好是 v1 的 test_t3_150（固定順序）。輸出 bundle_test.tar.gz。
+
+用法：python scripts/make_colab_bundle.py --split val_tune ｜ --split test_t3_150
 """
 from __future__ import annotations
 import argparse, csv, hashlib, io, json, re, sys, tarfile
@@ -19,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from kggse.stages.common import is_test_split  # noqa: E402
+from kggse.stages.common import is_test_split, read_lock  # noqa: E402
 
 OUT = ROOT / "data" / "interim" / "colab"
 PID = re.compile(r"(?<![A-Za-z0-9])[A-Z][12]\d{8}(?!\d)")
@@ -27,6 +30,36 @@ PID = re.compile(r"(?<![A-Za-z0-9])[A-Z][12]\d{8}(?!\d)")
 
 def sha(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
+
+
+def test_members() -> list[Path]:
+    """test：TEST_LOCK 的 t3 清單（先驗證）→ 資料檔。"""
+    from kggse.frozen_aux import read_manifest, sha256, verify_list
+    lock = read_lock() or {}
+    st = [x for x in lock.get("stages", []) if x.get("stage") == "t3"]
+    if not st:
+        raise SystemExit("拒絕：TEST_LOCK 中沒有 t3 階段（先 /lock-final t3；CC-4）")
+    mans = {**st[0].get("aux_manifests", {}), **st[0].get("local_manifests", {})}
+    for rel, h in mans.items():
+        if sha256(ROOT / rel) != h or verify_list(ROOT / rel, ROOT)[1]:
+            raise SystemExit(f"{rel} 與 TEST_LOCK 不一致")
+    inputs = [r for r in mans if r.endswith("t3_inputs.SHA256SUMS")][0]
+    # 清單本身也放進包：Colab 端的 guard_split 驗證「清單的雜湊＝TEST_LOCK」與「清單中每個檔」（configs/ 由 git 提供）
+    return [ROOT / f for f in read_manifest(ROOT / inputs) if f.startswith("data/")] + [ROOT / inputs]
+
+
+def check_test(files: list[Path]) -> dict:
+    t3 = ROOT / "data" / "interim" / "t3" / "test_t3_150"
+    cases = [json.loads(l) for l in (t3 / "cases.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+    if any(k.startswith("gold") for c in cases for k in c):
+        raise SystemExit("test 的 cases.jsonl 含 gold 欄位")
+    order = [json.loads(l)["case_id"] for l in (ROOT / "data/processed/v1/test_t3_150.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+    if [c["case_id"] for c in cases] != order:
+        raise SystemExit("cases.jsonl 不是 test_t3_150 的固定順序")
+    for f in files:
+        if f.suffix in (".json", ".jsonl") and '"gold_specific' in f.read_text(encoding="utf-8", errors="ignore") and f.name != "fewshot.jsonl":
+            raise SystemExit(f"{f.name} 含 gold_specific")
+    return {"n_cases": len(cases), "gold_fields": 0}
 
 
 def members(split: str) -> list[Path]:
@@ -45,6 +78,28 @@ def confirmed_names() -> set[str]:
     with f.open(encoding="utf-8-sig") as fh:                 # 檔頭有 BOM
         return {r["name"] for r in csv.DictReader(fh) if (r.get("decision") or r.get("confirmed?") or "").strip().lower() == "y"
                 and r.get("name")}
+
+
+def check_names(split: str, files: list[Path]) -> dict:
+    """人名與身分證格式字串（val、test 共用）。"""
+    from kggse import cases as C
+    t3 = ROOT / "data" / "interim" / "t3" / split
+    conf = confirmed_names()
+    if not conf:
+        raise SystemExit("name_decisions.csv 沒有讀到任何確認的姓名（BOM／欄名？）")
+    C.use_name_decisions(yes=conf)
+    names = []
+    for name in ("cases.jsonl", "fewshot.jsonl"):
+        for l in (t3 / name).read_text(encoding="utf-8").splitlines():
+            if l.strip():
+                txt = json.loads(l).get("X_main") or ""
+                names += C.find_names(txt) + [n for n in conf if n in txt]
+    if names:
+        raise SystemExit(f"案件文字中疑似有未遮蔽的人名：{sorted(set(names))[:5]}")
+    pid = [f.name for f in files if f.suffix in (".json", ".jsonl") and PID.search(f.read_text(encoding="utf-8", errors="ignore"))]
+    if pid:
+        raise SystemExit(f"有身分證格式字串：{pid[:3]}")
+    return {"n_confirmed_names_checked": len(conf), "name_hits": 0, "pid_hits": 0}
 
 
 def check(split: str, files: list[Path]) -> dict:
@@ -84,11 +139,16 @@ def main() -> int:
     ap.add_argument("--split", default="val_tune")
     a = ap.parse_args()
     if is_test_split(a.split):
-        raise SystemExit("test 資料包在 /lock-final t3 之後由 6-2 產生（CC-4）")
-    files = members(a.split)
-    chk = check(a.split, files)
+        if a.split != "test_t3_150":
+            raise SystemExit("test 資料包只有 test_t3_150（固定順序；V-12 的 60 案是它的前綴）")
+        files = test_members()
+        chk = check_test(files)
+        chk.update(check_names(a.split, files))
+    else:
+        files = members(a.split)
+        chk = check(a.split, files)
     OUT.mkdir(parents=True, exist_ok=True)
-    tag = "val" if a.split == "val_tune" else a.split
+    tag = "val" if a.split == "val_tune" else ("test" if is_test_split(a.split) else a.split)
     tgz = OUT / f"bundle_{tag}.tar.gz"
     sums = "".join(f"{sha(f.read_bytes())}  {f.relative_to(ROOT).as_posix()}\n" for f in files)
     with tarfile.open(tgz, "w:gz") as tf:

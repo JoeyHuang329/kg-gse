@@ -83,7 +83,7 @@ def main() -> int:
         n_h2 = sum(r.get("n_h2", 0) for r in rows)
         out[prefix] = {"status": meta.get("status"), "git_commit": meta.get("git_commit"), "config_sha256": meta.get("config_sha256"),
                        "n_cases": n, **m, "n_h1": n_h1, "n_h2": n_h2, "avg_pred": avg_k, "early_stops": early}
-        lines.append(f"| {label} | {n} | {n_h1}（{m['h1_rate']:.3f}） | {n_h2}（{m['h2_rate']:.3f}） | {m['cite_p']:.3f} | {m['cite_r']:.3f} | "
+        lines.append(f"| {label} | {n} | {m['h1_rate']:.3f}（{n_h1}） | {m['h2_rate']:.3f}（{n_h2}） | {m['cite_p']:.3f} | {m['cite_r']:.3f} | "
                      f"**{m['cite_f1']:.3f}** | {m['not_in_gold_rate']:.3f} | {m['parse_failure_rate']:.3f} | {avg_k:.2f}"
                      f"{'' if early is None else f'（早停 {early}/{n}）'} | {m['avg_seconds']:.1f} |")
     etas = {e: out.get(f"{pre}g1_eta{e:g}") for e in ETAS[a.round]}
@@ -108,9 +108,10 @@ def main() -> int:
             fb_lines.append(f"- CC-30 備案：η={eta:g} 的 G1 結束選項被選中的案件 {frac:.0%} ≥ 25% → 未觸發，維持 stop_rule=end_option。")
         out["fallback"] = fb
     head = [f"# T3 val_tune（20 案；seed 20261127）{'— 第一輪（模板 v1，CC-30 之前）' if a.round == 'r1' else '— CC-30 第二輪（模板 v2）'}", "",
-            "| 方法 | 案數 | H1 次數（率） | H2 次數（率） | 引用 P | 引用 R | 引用 F1 | 不在 gold 引用率 | 解析失敗率 | 平均引用數 | 秒／案 |",
+            "| 方法 | 案數 | H1 比率（筆數） | H2 比率（筆數） | 引用 P | 引用 R | 引用 F1 | 不在 gold 引用率 | 解析失敗率 | 平均引用數 | 秒／案 |",
             "|---|---|---|---|---|---|---|---|---|---|---|"]
     foot = ["", f"- η 選擇：{out['eta_rule']} → **η = {eta}**（各 η 的引用 F1：{ {k: round(v, 4) for k, v in done.items()} }）。",
+            "- H1／H2 比率＝H1（H2）筆數 ÷ 全部引用筆數（去重後）；括號內是筆數。B12 只跑前 5 案（費用確認用；V-08）。",
             "- 引用 P／R／F1 為條層級 micro；H1＝不存在於任何版本，H2＝存在但不在事故日有效版本（CC-9 施行日覆寫）。",
             "- 早停：G1／B11 選了結束選項（在達到 min(|S|, 8) 之前停下）的案數。"] + fb_lines + [
             ("- 秒／案：Colab L4（Qwen3-8B bf16）；第一輪含大量 OOM 後重試的時間。" if a.round == "r1" else

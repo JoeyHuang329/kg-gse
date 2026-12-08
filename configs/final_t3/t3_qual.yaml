@@ -1,0 +1,14 @@
+# T3 final（5-3；CC-4、CC-30、CC-31；62 §5）。鎖定後不可修改（/lock-final t3）。
+# split 固定 test_t3_150（data/processed/v1/test_t3_150.jsonl 的固定順序）；V-12 時間規則另依 eval.yaml 判定 150 或前 60。
+# 輸入：data/interim/t3/test_t3_150/（不含 gold；data/interim/frozen_aux/t3_inputs.SHA256SUMS）；共用設定與提示模板 v2：configs/t3/common.yaml。
+# qual（V-04；不算指標）：t3_g1_test 依固定順序的前 60 案中，G1 有選出條文的案件各生成 3–5 句理由（Colab 沒有 gold）；
+# qual_3 的挑選（eval.yaml：前 3 個「G1 至少選對一條 gold」的案件）在本機以 gold 決定（6-3）。需要 t3_g1_test 已完成前 60 案。
+run_id: t3_qual_test
+task: T3
+method: qual
+split: test_t3_150
+common: configs/t3/common.yaml
+inputs: data/interim/t3/test_t3_150
+g1_run: t3_g1_test
+qual_first_n: 60
+seed: 20261127

@@ -131,11 +131,24 @@ def test_runs(stage: str) -> list[dict]:
     return out
 
 
-def verify_aux_manifests(lock: dict) -> list[str]:
-    """TEST_LOCK 的 aux_manifests：{manifest 路徑: manifest 的 SHA256} → 問題清單（manifest 本身與其中每個檔都要一致）。"""
+def stage_of(stage: str) -> str:
+    """guard 的 stage 鍵 → 鎖定階段：t1 → t1；t3_g1、t3_b8… → t3。"""
+    return stage.split("_")[0]
+
+
+def verify_aux_manifests(lock: dict, stage: str | None = None) -> list[str]:
+    """TEST_LOCK 的輸入清單：{manifest 路徑: manifest 的 SHA256} → 問題清單（manifest 本身與其中每個檔都要一致）。
+    stage＝None：最上層 aux_manifests 全部（本機 --deep）；
+    stage 指定：只驗證該鎖定階段 stages[].aux_manifests（t3 在 Colab 只有資料包，沒有 t1 的輸入，也沒有 t3 的本機來源檔
+    local_manifests；後者由 make_t3_inputs、make_colab_bundle、score_t3 與 --deep 在本機驗證）。"""
     from ..frozen_aux import sha256, verify_list
     bad = []
-    for rel, h in (lock.get("aux_manifests") or {}).items():
+    if stage is None:
+        items = dict(lock.get("aux_manifests") or {})
+    else:
+        st = [x for x in lock.get("stages", []) if x.get("stage") == stage_of(stage)]
+        items = dict(st[0]["aux_manifests"] or {}) if st and "aux_manifests" in st[0] else dict(lock.get("aux_manifests") or {})
+    for rel, h in items.items():
         mf = ROOT / rel
         if not mf.exists() or sha256(mf) != h:
             bad.append(f"{rel}：manifest 缺檔或雜湊不同")
@@ -155,7 +168,8 @@ def guard_split(split: str | None, limit: int | None = None, lock_config: str | 
     4. 該 stage 已有完成（status＝done）的 test run → 拒絕（test 只跑一次）。
     5. mode＝"begin"（管線開頭）：runs/<run_id>/meta.json 不存在，或 status＝crashed（只允許從斷點續跑）；
        mode＝"step"（之後的每一步）：meta 必須存在且 status＝running（必須先 begin）；
-       mode＝"resume"（T3 單一程序、Colab 斷線後重跑同一指令）：meta 不存在、running 或 crashed 都可以（done 已在第 4 點擋下）。"""
+       mode＝"resume"（T3 單一程序、Colab 斷線後重跑同一指令）：meta 不存在、running、crashed 或 paused 都可以（done 已在第 4 點擋下）。
+    第 3 點只驗證本 stage 的輸入清單（stage_of(stage)；T1 鎖定的輸入不在 Colab 上）。"""
     if not is_test_split(split):
         return
     lock = read_lock()
@@ -168,7 +182,7 @@ def guard_split(split: str | None, limit: int | None = None, lock_config: str | 
         raise SystemExit(f"TEST_LOCK.json 沒有 {stage} 的 run_id（run_ids）")
     if run_id != allowed:
         raise SystemExit(f"拒絕 {split}：{stage} 唯一允許的 test run_id 是 {allowed}（收到 {run_id}）")
-    bad = verify_aux_manifests(lock)
+    bad = verify_aux_manifests(lock, stage)
     if bad:
         raise SystemExit(f"拒絕 {split}：鎖定的輸入與 TEST_LOCK 不一致：{bad[:5]}")
     done = [m["run_id"] for m in test_runs(stage) if m.get("status") == "done"]
@@ -177,7 +191,7 @@ def guard_split(split: str | None, limit: int | None = None, lock_config: str | 
     meta_f = ROOT / "runs" / run_id / "meta.json"
     status = json.loads(meta_f.read_text(encoding="utf-8")).get("status") if meta_f.exists() else None
     if mode == "resume":
-        if status not in (None, "running", "crashed"):
+        if status not in (None, "running", "crashed", "paused"):     # paused：--stop-after N 停下，之後同一 run_id 續跑
             raise SystemExit(f"拒絕 {split}：{run_id} 的狀態是 {status}")
     elif mode == "begin":
         if status not in (None, "crashed"):

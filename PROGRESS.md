@@ -3,12 +3,12 @@
 ## 現在
 - 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1 ✅、M2 ✅、M3 ✅（2026-12-08 凍結 v1；check_progress --deep 全 ✅）；M4 進行中（4-1 ✅、4-1b ✅、4-2a ✅、4-2b ✅ 召回定案 CC-20：K=50、α=0.1；4-3b ✅、4-4 ✅ final 設定＋eval.yaml＋calib 預演；尚未鎖定）
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
-- 最後一次全綠測試：500 passed, 6 skipped, 1 warning in 126.17s（5-2 第二輪，2026-12-09）
+- 最後一次全綠測試：506 passed, 6 skipped, 1 warning in 138.38s（5-3，2026-12-09）
 - API 花費累計：USD 0.00（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-1. M5：T3 val 第二輪完成（CC-30；results/tables/t3_val.md）：η＝4（引用 F1 0.556；在網格邊界）；CC-30 備案未觸發（結束選項被選中 95%）。**B12 第二輪 val 尚未執行**（使用者本機；指令見「待使用者執行」）→ 補進 t3_val 表後進 5-3（configs/final_t3、--stop-after、lock_final t3、bundle_test；docs/plans/68 階段 3）。repo 改 Private 後再 push（V-14）。
+1. M6（T3）：5-3 完成（configs/final_t3 5 檔、test 機制 CC-32、test 輸入與清單、lock_final --stage t3 --dry-run）。**等使用者回覆後執行 /lock-final t3**（leakage-auditor 審查 → 「鎖定」→ lock_final --stage t3、commit、tag test-lock-t3、make_colab_bundle --split test_t3_150）。repo 改 Private 後再上傳 GitHub（V-14）。
 2. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 ## 待使用者確認（MVS 下可延後，不擋 M3）
 - ✅ 已裁決（CC-26～28，4-3b）——原 4-3 停損紀錄：BOX 最佳 top-k ex-F1 0.332（box_d64_T0.1_dep1）vs A1 0.384、RRF 0.442、B1 0.504；CRC ex-F1 0.169 vs A1 0.227、RRF 0.226。包含機率 ≈ 1.000（L_sub 幾乎無約束力）。表：results/tables/t1_val_tune.md；曲線：runs/t1_*_val/history.json。
@@ -27,6 +27,10 @@
   (3) 表 1b 引用核對（results/tables/t1b_citation_verify.md，全部案件，門檻沒有調參）。
 - X_main 依 62 §3 含「原因分析」，其中有改寫自條文的句子（例：「告知承攬人…應採取之措施」；calib 的 osha-106-002-31 有逐字的條文內容，
   因為不是「第N條」形式而沒有遮蔽），四個切分都有。這可能是 B1（BM25）表現強的原因之一。X_hard（只用發生經過）列為未來規劃。
+- T3 的 η＝4 在網格 {0.5, 1, 2, 4} 的邊界（引用 F1 隨 η 單調上升）；依 CC-30「之後不再迭代」不擴大網格。
+- CC-30 之後 G1 偏保守：val η=4 的引用 R 0.405、平均每案 0.85 條、6/20 案為空集合（gold 平均 1.85 條）。比較 ③（不在 gold 引用率，G1 vs B8）
+  有一部分來自「選得少」，報告必須與引用 P／R／F1 一起呈現；空集合案件在比例型 bootstrap 中分母為 0，依 eval.yaml 略過並計數。
+- G1-fine 不做（CC-31）：項款層級只在資料卡描述比例。
 - 其他已寫在 configs/final/eval.yaml 開頭的限制：維度不同（BOX d64、A15 d32、A1 d256）、val 上比較 ④ 方向不符、第二輪設計看過 val、
   val 全部是 2017 年職安署案件、1 個種子；以及 data/interim/frozen_aux/kg-v1_NOTES.md 的對齊檔說明。
 
@@ -47,17 +51,15 @@
 - ML 測試需要 tokenizers、transformers（已裝在 .venv，pyproject 的 dev extra 未含）。
 
 ## 待使用者執行（本機終端機／Colab）
-- **5-2 T3 val 第二輪（CC-30；Colab；docs/plans/67 雙帳號）**：第一輪（t3_*_val、commit 23fbce2）保留，表在 results/tables/t3_val_round1.md。
-  1. repo 改 Private 並 push（V-14）。**Colab 格 2 的 COMMIT＝commit「P9: CC-30 T3 模板 v2」**
-     （`git log --grep "P9: CC-30" --format=%h`；不是 23fbce2）。
-  2. bundle 重新產生：`data/interim/colab/bundle_val.tar.gz`（1.93 MB；sha256 1444dbcc919f…，見同目錄 `.sha256`）
-     → 覆蓋帳號 B 的 `kg-gse-colab/bundles/` 中的同名兩個檔。包內 143 個資料檔的內容和第一輪相同（few-shot 答案的結束選項在執行時由程式加上），只是重新打包。
-  3. 照 `notebooks/colab_t3.md` 格 0–7；格 6 跑 G1 η∈{0.5,1,2,4}、B11、B8（run_id t3_r2_*）。G1-fine 這輪不跑。
-  4. 預估：開機約 5–8 分鐘；格 6 約 20–45 分鐘（結束選項開始作用後會比第一輪的 20.3 秒／案快；第一輪的 OOM 重試已修）。約 2–3 個運算單元。
-  5. 跑完把 `kg-gse-colab/runs/t3_r2_*_val/` 取回本機 `runs/`，回覆「T3 val 完成」。
-- **5-2 B12 val（本機；付費 API；模板 v2）**：`.env` 需有 `ANTHROPIC_API_KEY`、`CLAUDE_BUDGET_USD=5`。
-  先 `python scripts/run_t3.py --config configs/t3/b12_val.yaml --dry-run`（不呼叫；預估 5 案上限約 USD 0.08），
-  確認後 `python scripts/run_t3.py --config configs/t3/b12_val.yaml --allow-paid`（run_id t3_r2_b12_val）。超過預算會停止並寫檔（狀態 stopped_budget）。
+- ✅ 已完成（2026-12-08 Colab；2026-12-09 B12 本機，USD 0.072）：5-2 T3 val 第二輪（CC-30；runs/t3_r2_*_val；results/tables/t3_val.md）。
+- **6-2 T3 test（/lock-final t3 之後才可執行；docs/plans/68 階段 3.3–4）**：
+  1. 鎖定後 `git push && git push --tags`；Colab 格 2 的 COMMIT＝鎖定後的 commit（鎖定時寫在這裡）。
+  2. 上傳 `data/interim/colab/bundle_test.tar.gz` 與 `.sha256`（鎖定後產生）到帳號 B 的 `kg-gse-colab/bundles/`。
+  3. Colab：`notebooks/colab_t3.md` 的「test」一節（格 T0–T3、T5、T6）。預估：前 60 案（G1→B8→B11）約 30 分鐘，150 案共約 1 小時（＋開機 5–8 分鐘）。
+  4. 本機 B12（與 Colab 同時）：
+     `python scripts/run_t3.py --config configs/final_t3/t3_b12.yaml --split test_t3_150 --dry-run`
+     `python scripts/run_t3.py --config configs/final_t3/t3_b12.yaml --split test_t3_150 --allow-paid --stop-after 60`（約 USD 0.87）
+     `python scripts/run_t3.py --config configs/final_t3/t3_b12.yaml --split test_t3_150 --allow-paid`（續跑到 150；共約 USD 2.2）
 - ✅ 已完成（2026-12-08，359 s，沒有 crashed）。**T1 test（鎖定後，只跑一次）**：`bash scripts/run_t1_test.sh test`（run_id 固定 t1_test；失敗會標 crashed，只能重跑同一指令從斷點續跑，不得改設定）。
   輸出 runs/t1_test/metrics.json、per_case_*.jsonl、g1_candidates_test_t3_150.jsonl。預估約 4 分鐘（calib 預演 201 s；test 368 案）。
 - ✅ 已完成（2026-12-08 使用者執行；docs 57 s、峰值 3.28 GB）。**4-2a 句向量**（本機 RTX 5070 Laptop 8 GB；模型讀 models/Qwen3-Embedding-0.6B，fp16、max_length 1024）：

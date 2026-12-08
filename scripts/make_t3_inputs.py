@@ -9,7 +9,9 @@
     gold 1–2 條且都在該案 RRF 前 10、X_main 250–700 字、兩案災害類型不同；依 seed 洗牌後取前兩個。
     證據卡＝gold＋RRF 前幾名非 gold，共 4 張（順序依 RRF 名次）。
 - 證據卡（cards.json）：所有用到的條文（t3.build_cards）。
-test 開頭的 split：TEST_LOCK.json 必須已含 t3 階段（/lock-final t3 之後；CC-4）。
+test 開頭的 split（5-3）：在 /lock-final t3 **之前**產生，因為 TEST_LOCK 的 t3 輸入清單（t3_inputs.SHA256SUMS）就是這個資料夾。
+  條件：TEST_LOCK 已含 t1 階段且 t1_test 已完成（G1 候選來自它）；T3 已鎖定 → 拒絕（輸入已凍結，不可重寫）。
+  test 的 cases.jsonl **不含 gold**（gold 不離開本機；指標由 scripts/score_t3.py 在本機計算）；不改寫 configs/t3/common.yaml。
 
 用法：python scripts/make_t3_inputs.py --split val_tune
 """
@@ -58,10 +60,17 @@ def main() -> int:
     ap.add_argument("--split", required=True)
     a = ap.parse_args()
     common = yaml.safe_load(COMMON.read_text(encoding="utf-8"))
-    if is_test_split(a.split):
+    test = is_test_split(a.split)
+    if test:
         lock = read_lock() or {}
-        if not any(s.get("stage") == "t3" for s in lock.get("stages", [])):
-            raise SystemExit("拒絕 test：T3 尚未鎖定（先 /lock-final t3；CC-4）")
+        stages = {s.get("stage") for s in lock.get("stages", [])}
+        if "t1" not in stages:
+            raise SystemExit("拒絕 test：T1 尚未鎖定（G1 候選來自 T1 test；CC-4）")
+        if "t3" in stages:
+            raise SystemExit("拒絕：T3 已鎖定，test 的 T3 輸入已凍結（t3_inputs.SHA256SUMS），不可重寫")
+        t1m = ROOT / "runs" / "t1_test" / "meta.json"
+        if not t1m.exists() or json.loads(t1m.read_text(encoding="utf-8")).get("status") != "done":
+            raise SystemExit("拒絕 test：runs/t1_test 尚未完成")
     out = OUT / a.split
     out.mkdir(parents=True, exist_ok=True)
 
@@ -78,6 +87,8 @@ def main() -> int:
     else:
         cases = load_jsonl(V1 / f"{a.split}.jsonl")
     keep = ("case_id", "event_date", "source", "period", "accident_type", "X_main", "gold_specific", "gold_specific_consistent")
+    if test:
+        keep = tuple(k for k in keep if not k.startswith("gold"))          # gold 不進 test 輸入（不離開本機）
     (out / "cases.jsonl").write_text("".join(json.dumps({k: c.get(k) for k in keep}, ensure_ascii=False) + "\n" for c in cases),
                                      encoding="utf-8")
 
@@ -147,8 +158,9 @@ def main() -> int:
 
     head = COMMON.read_text(encoding="utf-8").split("\n# ---- 由 make_t3_inputs.py 寫入")[0].rstrip()
     tail = {"val_cases_ids": common.get("val_cases_ids"), "fewshot_ids": common["fewshot_ids"]}
-    COMMON.write_text(head + "\n# ---- 由 make_t3_inputs.py 寫入（固定，不要手改） ----\n" +
-                      yaml.safe_dump(tail, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    if not test:
+        COMMON.write_text(head + "\n# ---- 由 make_t3_inputs.py 寫入（固定，不要手改） ----\n" +
+                          yaml.safe_dump(tail, allow_unicode=True, sort_keys=False), encoding="utf-8")
     sizes = [len(r["candidates"]) for r in g1 if r["case_id"] in {c["case_id"] for c in cases}]
     print(json.dumps({"split": a.split, "n_cases": len(cases), "g1_avg": round(sum(sizes) / len(sizes), 2),
                       "g1_max": max(sizes), "n_cards": len(cards), "fewshot_ids": common["fewshot_ids"]}, ensure_ascii=False))

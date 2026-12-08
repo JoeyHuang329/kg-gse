@@ -14,9 +14,13 @@ law_classes.yaml 與 article_effective_overrides.yaml（LawIndex；CC-9）。
 每案輸出：選出的條文、引用判定（VALID／H1／H2／OUT_OF_SCOPE）、不在 gold、秒數、token 數（G1 另記前向次數）。
 test 開頭的 split：TEST_LOCK 必須含本設定（/lock-final t3）、run_id 必須是 TEST_LOCK 的 run_ids["t3_<method>"]、不得 --limit、
 不得換模型；已完成的 test run 不可重跑（common.guard_split mode="resume"）。
+--stop-after N（5-3；V-12）：依固定順序處理到第 N 案就停止，狀態記為 paused；同一 run_id 再執行時從第 N+1 案續跑。test 也允許。
+test 的輸入不含 gold（gold 不離開本機）：每案只寫預測與 H1／H2／OUT_OF_SCOPE 判定（不需要 gold），不在 gold 與 P／R／F1 由
+scripts/score_t3.py 在本機計算。每案記錄 done_at（含時區；V-12 時間規則依此判定）。例外中止 → 狀態 crashed 並寫明原因。
+qual（test）：需要 t3_g1_test 已依固定順序完成前 qual_first_n（60）案；對其中 G1 有選出條文的案件生成理由，qual_3 在本機以 gold 挑選。
 """
 from __future__ import annotations
-import argparse, hashlib, json, sys, time
+import argparse, datetime as dt, hashlib, json, sys, time
 from pathlib import Path
 
 import yaml
@@ -83,6 +87,17 @@ class HF:
         return self.tok.decode(gen, skip_special_tokens=True), int(gen.shape[0])
 
 
+def plan_todo(cases: list[dict], done: set[str], stop_after: int | None) -> list[dict]:
+    """依固定順序剩下的案件；--stop-after N → 只到第 N 案（已完成的案件也算在 N 之內）。"""
+    if stop_after is not None and stop_after < 1:
+        raise SystemExit("--stop-after 必須 ≥ 1")
+    todo = [c for c in cases if c["case_id"] not in done]
+    if stop_after is None:
+        return todo
+    first = {c["case_id"] for c in cases[:stop_after]}
+    return [c for c in todo if c["case_id"] in first]
+
+
 def answer_text(chosen: list[str], com: dict) -> str:
     """G1 的輸出字串；模板 v2（CC-30 a）起以結束選項收尾，與 few-shot 答案一致（解析時略過結束選項）。"""
     end = f"<cite>{END_OPTION}</cite>" if com["prompt"].get("end_cite", False) else ""
@@ -90,9 +105,17 @@ def answer_text(chosen: list[str], com: dict) -> str:
 
 
 def summarize(rows: list[dict]) -> dict:
-    """run 層級的指標（62 §6）：引用 P／R／F1（micro）、不在 gold 的引用率、H1／H2 率、解析失敗率、example-F1、平均秒數。"""
+    """run 層級的指標（62 §6）：引用 P／R／F1（micro）、不在 gold 的引用率、H1／H2 率、解析失敗率、example-F1、平均秒數。
+    沒有 gold 的列（test 在 Colab／本機執行時）只算不需要 gold 的項目；含 gold 的指標由 score_t3.py 計算。"""
     if not rows:
         return {}
+    if any(r.get("gold") is None for r in rows):
+        cited = sum(r["n_cited"] for r in rows)
+        return {"n_cases": len(rows), "h1_rate": sum(r["n_h1"] for r in rows) / cited if cited else 0.0,
+                "h2_rate": sum(r["n_h2"] for r in rows) / cited if cited else 0.0,
+                "parse_failure_rate": sum(r["parse_failure"] for r in rows) / len(rows),
+                "avg_cited": cited / len(rows), "avg_seconds": sum(r["seconds"] for r in rows) / len(rows),
+                "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"}
     tp = sum(len(set(r["pred"]) & set(r["gold"])) for r in rows)
     npred = sum(len(r["pred"]) for r in rows)
     ngold = sum(len(r["gold"]) for r in rows)
@@ -125,6 +148,7 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true", help="B12：只印提示與預估，不呼叫 API")
     ap.add_argument("--allow-paid", action="store_true", help="B12：允許付費呼叫（使用者執行）")
     ap.add_argument("--device", default=None)
+    ap.add_argument("--stop-after", type=int, default=None, help="依固定順序處理到第 N 案就停（狀態 paused；同一 run_id 再執行會續跑）")
     a = ap.parse_args()
     cfg = load_cfg(a.config)
     com = cfg["_common"]
@@ -175,8 +199,9 @@ def main() -> int:
     run = open_run(mcfg, split, n_cases=len(cases))
     out_f = run / "outputs.jsonl"
     done = done_ids(out_f)
-    todo = [c for c in cases if c["case_id"] not in done]
-    print(f"{run_id}：{len(done)} 案已完成，剩 {len(todo)} 案")
+    todo = plan_todo(cases, done, a.stop_after)
+    print(f"{run_id}：{len(done)} 案已完成，剩 {len(cases) - len(done)} 案" +
+          (f"；本次處理到第 {a.stop_after} 案為止（{len(todo)} 案）" if a.stop_after is not None else ""))
 
     hf = None
     if method in ("g1", "b11", "b8", "qual", "g1_fine"):
@@ -191,13 +216,57 @@ def main() -> int:
         if src is None or not src.exists():
             raise SystemExit(f"{method} 需要 G1 的輸出（設定檔 g1_run）：{src}")
         prior = {r["case_id"]: r for r in load_jsonl(src)}
+        if method == "qual" and cfg.get("qual_first_n"):
+            first = [c["case_id"] for c in cases[:int(cfg["qual_first_n"])]]
+            miss = [x for x in first if x not in prior]
+            if miss:
+                raise SystemExit(f"qual 需要 {cfg['g1_run']} 依固定順序完成前 {cfg['qual_first_n']} 案（還缺 {len(miss)} 案）；"
+                                 "先跑 G1 的 --stop-after 60")
+            keep = set(first)
+            todo = [c for c in todo if c["case_id"] in keep]
     children = json.loads((inputs / "children.json").read_text(encoding="utf-8")) if (inputs / "children.json").exists() else {}
 
     buf, stopped = [], None
+    try:
+        _loop(todo, a, cfg, com, method, run_id, hf, client, prior, children, g1c, b8c, cards, fews, system_tmpl, idx, out_f, buf)
+    except _Budget as e:
+        stopped = str(e)
+        if buf:
+            append_jsonl(out_f, buf)
+    except BaseException as e:
+        if buf:
+            append_jsonl(out_f, buf)
+        if not isinstance(e, KeyboardInterrupt):
+            close_run(run, "crashed", reason=f"{type(e).__name__}: {e}"[:500], crashed_at=_now())
+        raise
+    rows = load_jsonl(out_f) if out_f.exists() else []
+    summ = summarize(rows)
+    if stopped:
+        close_run(run, "stopped_budget", reason=stopped, metrics=summ)
+        print(f"⚠ 停止：{stopped}（已完成 {len(rows)} 案，已寫檔）")
+        return 0
+    full = len(rows) >= len(cases) or (method == "qual" and cfg.get("qual_first_n"))
+    status = "done" if full else ("paused" if a.stop_after is not None and len(rows) >= a.stop_after else "running")
+    close_run(run, status, metrics=summ, versions=getattr(hf, "versions", None), n_done=len(rows))
+    print(json.dumps({"run": run_id, "status": status, "n_done": len(rows),
+                      **{k: (round(v, 4) if isinstance(v, float) else v) for k, v in summ.items()}}, ensure_ascii=False))
+    return 0
+
+
+class _Budget(Exception):
+    pass
+
+
+def _now() -> str:
+    return dt.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _loop(todo, a, cfg, com, method, run_id, hf, client, prior, children, g1c, b8c, cards, fews, system_tmpl, idx, out_f, buf):
     for c in todo:
         t0 = time.time()
-        gold = set(c["gold_specific"])
-        rec = {"case_id": c["case_id"], "method": method, "event_date": c["event_date"], "gold": sorted(gold)}
+        has_gold = "gold_specific" in c
+        gold = set(c.get("gold_specific") or [])
+        rec = {"case_id": c["case_id"], "method": method, "event_date": c["event_date"], "gold": sorted(gold) if has_gold else None}
         if method in ("g1", "b11"):
             from kggse.gen_select import select_citations
             cand = g1c[c["case_id"]]
@@ -225,13 +294,13 @@ def main() -> int:
             text, ntok = hf.generate(prompt, com["b8"]["max_new_tokens"])
             rec.update(output=text, prompt_tokens=hf.n_tokens(prompt), gen_tokens=ntok)
         elif method == "b12":
+            from kggse.llm_client import BudgetExceeded
             sysm, user = build_messages(system_tmpl, c, b8c[c["case_id"]], cards, fews)
             try:
                 r = client.chat([{"role": "user", "content": user}], task="b12", system=sysm,
                                 max_tokens=com["b12"]["max_tokens"], allow_paid=a.allow_paid, only=[com["b12"]["provider"]])
             except BudgetExceeded as e:
-                stopped = f"budget: {e}"
-                break
+                raise _Budget(f"budget: {e}")
             text = r["text"]
             rec.update(output=text, prompt_tokens=r["in_tok"], gen_tokens=r["out_tok"], usd=r.get("usd", 0.0),
                        cached=r.get("cached"), stop_reason=r.get("stop_reason"))
@@ -240,6 +309,8 @@ def main() -> int:
             if not g:
                 continue
             ids = g.get("chosen_ids") or []
+            if cfg.get("qual_first_n") and not ids:
+                continue                                    # test：只對 G1 有選出條文的案件生成理由
             sysm, user = build_messages(system_tmpl, c, [x["id"] for x in g1c[c["case_id"]]], cards, fews)
             prompt = hf.chat(sysm, user + "\n" + g["output"] + "\n\n請用 3–5 句說明為什麼本案適用上述條文（只依案情事實與條文內容）。")
             text, ntok = hf.generate(prompt, com["qual"]["max_new_tokens"])
@@ -266,21 +337,18 @@ def main() -> int:
         refs, ntags = parse_output(rec["output"])
         empty = ntags == 0 and END_OPTION in (rec["output"] or "")
         rec.update(judge_citations(refs, c["event_date"], idx, gold, explicit_empty=empty), n_cite_tags=ntags,
-                   seconds=round(time.time() - t0, 2))
+                   seconds=round(time.time() - t0, 2), done_at=_now())
+        if not has_gold:                                     # 沒有 gold：不寫任何依 gold 的欄位（score_t3.py 在本機重算）
+            rec["n_not_in_gold"] = None
+            for x in rec["citations"]:
+                x.pop("in_gold", None)
         buf.append(rec)
         if len(buf) >= FLUSH:
-            append_jsonl(out_f, buf); buf = []
+            append_jsonl(out_f, buf)
+            buf.clear()
     if buf:
         append_jsonl(out_f, buf)
-    rows = load_jsonl(out_f) if out_f.exists() else []
-    summ = summarize(rows)
-    if stopped:
-        close_run(run, "stopped_budget", reason=stopped, metrics=summ)
-        print(f"⚠ 停止：{stopped}（已完成 {len(rows)} 案，已寫檔）")
-        return 0
-    close_run(run, "done" if len(rows) >= len(cases) else "running", metrics=summ, versions=getattr(hf, "versions", None))
-    print(json.dumps({"run": run_id, **{k: (round(v, 4) if isinstance(v, float) else v) for k, v in summ.items()}}, ensure_ascii=False))
-    return 0
+        buf.clear()
 
 
 if __name__ == "__main__":

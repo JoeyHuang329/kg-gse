@@ -56,6 +56,18 @@ def test_locked_configs_protected_after_lock(tmp_path, sub):
     assert run_guard(other, tmp_path).returncode == 0
 
 
+def test_staged_lock_protects_only_locked_stage(tmp_path):
+    """CC-4 分段鎖定：只鎖了 t1 時 configs/final_t3/ 仍可寫；鎖了 t3 之後兩者都不可寫。"""
+    (tmp_path / "results").mkdir()
+    lock = tmp_path / "results" / "TEST_LOCK.json"
+    lock.write_text(json.dumps({"stages": [{"stage": "t1"}]}), encoding="utf-8")
+    ed = lambda sub: {"tool_name": "Write", "tool_input": {"file_path": str(tmp_path / sub)}}
+    assert run_guard(ed("configs/final/t1_b1.yaml"), tmp_path).returncode == 2
+    assert run_guard(ed("configs/final_t3/t3_g1.yaml"), tmp_path).returncode == 0
+    lock.write_text(json.dumps({"stages": [{"stage": "t1"}, {"stage": "t3"}]}), encoding="utf-8")
+    assert run_guard(ed("configs/final_t3/t3_g1.yaml"), tmp_path).returncode == 2
+
+
 # ---- stages.common（程式層） ----
 from kggse.stages import common  # noqa: E402
 

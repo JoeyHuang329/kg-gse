@@ -113,7 +113,25 @@
   "avg_pred": 2.85,
   "early_stops": null
  },
- "t3_r2_b12": null,
+ "t3_r2_b12": {
+  "status": "done",
+  "git_commit": "1770a2ff2621108703abc96c6c32814578378c4e",
+  "config_sha256": "13eb62a1666a4e525f7da3057696a2445dcc9cc15ad187f0e378939d984452b1",
+  "n_cases": 5,
+  "cite_p": 0.625,
+  "cite_r": 0.625,
+  "cite_f1": 0.625,
+  "ex_f1": 0.6933333333333334,
+  "not_in_gold_rate": 0.375,
+  "h1_rate": 0.0,
+  "h2_rate": 0.0,
+  "parse_failure_rate": 0.0,
+  "avg_seconds": 1.658,
+  "n_h1": 0,
+  "n_h2": 0,
+  "avg_pred": 1.6,
+  "early_stops": null
+ },
  "eta_selected": 4.0,
  "eta_rule": "62 §5：val_tune 引用 F1 最高者；同分取較小的 η",
  "fallback": {

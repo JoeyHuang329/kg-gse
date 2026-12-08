@@ -159,3 +159,57 @@ os.makedirs('/content/kg-gse/runs', exist_ok=True); os.makedirs('/content/io/log
 ## 跑完之後（本機）
 照 67 第 6 節把 `kg-gse-colab/runs/t3_r2_*_val/` 取回本機 `runs/`，回覆「T3 val 完成」。本機執行 `python scripts/summarize_t3.py` 產生第二輪的表（含 CC-30 備案的判定）。
 η 依事前規則在 val 上選（62 §5：引用 F1 最高者），之後才寫 `configs/final_t3/`。
+
+---
+
+# test（T3；/lock-final t3 之後；docs/plans/68 階段 4）
+> **只能在 T3 鎖定之後執行**。COMMIT 用鎖定後的 commit（PROGRESS「待使用者執行」會寫明 `COMMIT_TEST`）。
+> 每個方法只有一個 test run：`t3_g1_test`、`t3_b8_test`、`t3_b11_test`、`t3_qual_test`；B12 的 `t3_b12_test` 在本機跑。
+> 狀態：`--stop-after 60` 跑到第 60 案停下（paused）→ 之後不加 `--stop-after` 的同一指令會從第 61 案續跑，跑完是 done。done 之後任何再執行都會被拒絕。
+> **Colab 上沒有 gold**：每案只寫預測與 H1／H2 判定；P／R／F1、不在 gold 引用率由本機的 `scripts/score_t3.py` 計算。每案都記錄 `done_at`（V-12 依此判定）。
+> 不要為了趕時間改 `--stop-after` 的數字或順序。斷線：重跑格 0–5（COMMIT_TEST、bundle_test）→ 格 T0 → 重跑中斷的那一格（已完成的案件會跳過）。
+
+**開新的執行階段**：「執行階段」→「中斷連線並刪除執行階段」→ 確認 L4 → 依序執行格 0–5，只改兩處：
+- 格 2：`COMMIT = 'COMMIT_TEST'`（PROGRESS 寫的值）
+- 格 4：`BUNDLE = 'bundle_test.tar.gz'`；最後一行改成 `!wc -l /content/kg-gse/data/interim/t3/test_t3_150/cases.jsonl`，預期 `150`
+
+**格 T0：共用設定**（秒）
+```python
+%cd /content/kg-gse
+import datetime; TS = datetime.datetime.now().strftime('%m%d_%H%M')
+LOG = f"{IO}/logs/test_{TS}.log"
+RUN = "python scripts/run_t3.py --split test_t3_150"
+```
+
+**格 T1：前 60 案，依 G1 → B8 → B11 的順序（V-12）**（約 30 分鐘：G1 約 9 分、B8 約 7 分、B11 約 9 分，各加載入約 1 分鐘）
+預期：每個 run 最後印 `{"run": "t3_…_test", "status": "paused", "n_done": 60, …}`；G1／B11 的 `h1_rate`、`h2_rate` 為 0.0。
+```python
+!{RUN} --config configs/final_t3/t3_g1.yaml  --stop-after 60 2>&1 | tee -a "{LOG}"
+!{RUN} --config configs/final_t3/t3_b8.yaml  --stop-after 60 2>&1 | tee -a "{LOG}"
+!{RUN} --config configs/final_t3/t3_b11.yaml --stop-after 60 2>&1 | tee -a "{LOG}"
+```
+
+**格 T2：qual（需要 G1 的前 60 案；約 5–8 分鐘）**
+對 G1 前 60 案中有選出條文的案件各生成 3–5 句理由（Colab 沒有 gold；qual_3 的 3 案在本機依 eval.yaml 的規則挑）。預期最後一行 `"status": "done"`。
+```python
+!{RUN} --config configs/final_t3/t3_qual.yaml 2>&1 | tee -a "{LOG}"
+```
+
+**格 T3：續跑到 150 案（同樣順序；不加 --stop-after）**（約 35–40 分鐘）
+預期：每個 run 最後印 `"status": "done", "n_done": 150`。
+```python
+!{RUN} --config configs/final_t3/t3_g1.yaml  2>&1 | tee -a "{LOG}"
+!{RUN} --config configs/final_t3/t3_b8.yaml  2>&1 | tee -a "{LOG}"
+!{RUN} --config configs/final_t3/t3_b11.yaml 2>&1 | tee -a "{LOG}"
+```
+
+**格 T4**：G1-fine 不做（CC-31），沒有這一格。
+
+**格 T5：進度（隨時可執行；不影響 run）**
+```python
+import json, glob
+for m in sorted(glob.glob('/content/kg-gse/runs/t3_*_test/meta.json')):
+    d = json.load(open(m)); print(d['run_id'], d.get('status'), d.get('n_done'), '/', d.get('n_cases'))
+```
+
+**格 T6（＝附錄 A 的格 8，`STAGE = 'test'`）**：打包 `runs/t3_*_test` 與 `logs/test_*.log` 並下載；之後執行格 7。

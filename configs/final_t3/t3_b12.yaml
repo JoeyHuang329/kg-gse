@@ -1,0 +1,11 @@
+# T3 final（5-3；CC-4、CC-30、CC-31；62 §5）。鎖定後不可修改（/lock-final t3）。
+# split 固定 test_t3_150（data/processed/v1/test_t3_150.jsonl 的固定順序）；V-12 時間規則另依 eval.yaml 判定 150 或前 60。
+# 輸入：data/interim/t3/test_t3_150/（不含 gold；data/interim/frozen_aux/t3_inputs.SHA256SUMS）；共用設定與提示模板 v2：configs/t3/common.yaml。
+# B12：Claude Sonnet 5.5（本機；kggse.llm_client；提示與條文同 B8；不送 temperature（CC-29）；預算 USD 5，超過即停止並寫檔）。
+run_id: t3_b12_test
+task: T3
+method: b12
+split: test_t3_150
+common: configs/t3/common.yaml
+inputs: data/interim/t3/test_t3_150
+seed: 20261127
