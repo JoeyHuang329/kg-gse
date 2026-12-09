@@ -135,5 +135,37 @@ def judge_citations(refs, event_date: str, idx, gold: set[str], explicit_empty: 
             "parse_failure": len(rows) == 0 and not explicit_empty}     # 只寫結束選項＝明確答「沒有」，不算解析失敗
 
 
+FILTERS = ("none", "universe", "set")
+
+
+def filter_citations(j: dict, mode: str = "none", allowed: set[str] | None = None) -> dict:
+    """事後過濾（第二階段 74 §2.4）：judge_citations 的結果 → 同樣欄位的新結果＋過濾前的 H1／H2 筆數與被丟掉的引用。
+    none：不過濾；universe：只保留 VALID（能解析為事故日有效版本中存在的條文；H1、H2、OUT_OF_SCOPE 丟掉）＝B8F、B12F；
+    set：只保留 VALID 且 id 在 allowed（該案的候選集合）中＝B8C、B12C。
+    注意：pred 與「不在 gold」本來就只算 VALID，所以 universe 過濾不改變 P／R／F1 與不在 gold 引用率，只讓 H1＝H2＝0。
+    parse_failure 沿用過濾前（全部被丟掉＝空集合，不是解析失敗）。"""
+    if mode not in FILTERS:
+        raise ValueError(f"filter={mode}")
+    if mode == "set" and allowed is None:
+        raise ValueError("filter=set 需要 allowed")
+    rows = j["citations"]
+    if mode == "none":
+        keep = list(rows)
+    elif mode == "universe":
+        keep = [r for r in rows if r["status"] == "VALID"]
+    else:
+        keep = [r for r in rows if r["status"] == "VALID" and r["id"] in allowed]
+    kept = {id(r) for r in keep}
+    dropped = [r for r in rows if id(r) not in kept]
+    valid = [r for r in keep if r["status"] == "VALID"]
+    return {"citations": keep, "n_cited": len(keep), "n_valid": len(valid),
+            "n_h1": sum(r["status"] == "H1" for r in keep), "n_h2": sum(r["status"] == "H2" for r in keep),
+            "n_out_of_scope": sum(r["status"] == "OUT_OF_SCOPE" for r in keep),
+            "n_not_in_gold": (sum(not r["in_gold"] for r in valid) if all("in_gold" in r for r in valid) else None),
+            "pred": sorted({r["id"] for r in valid}), "parse_failure": j["parse_failure"],
+            "filter": mode, "pre_n_h1": j["n_h1"], "pre_n_h2": j["n_h2"], "n_filtered": len(dropped),
+            "dropped": [{k: r.get(k) for k in ("raw", "status", "id", "why") if r.get(k) is not None} for r in dropped]}
+
+
 def load_jsonl(p: Path) -> list[dict]:
     return [json.loads(l) for l in Path(p).read_text(encoding="utf-8").splitlines() if l.strip()]

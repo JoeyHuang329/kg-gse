@@ -1,0 +1,10 @@
+# 第二階段 val60 的 B12C（74 §2.4；只用於 --dry-run 檢查提示與預估花費；val 的正式網格只有 G1v2，見 74 §3.2）。
+# 提示、模板、few-shot 與 B12 相同；證據卡＝本方法 CRC 集合（依 q 由高到低，最多 15 張）；解析後只保留證據卡中的條文。
+run_id: t3p2_b12c_val60_p2val
+task: T3
+method: b12c
+split: val_tune
+common: configs/t3/common_p2.yaml
+inputs: data/interim/t3/val60
+max_cards: 15
+seed: 20261127

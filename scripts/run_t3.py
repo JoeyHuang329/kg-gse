@@ -11,6 +11,9 @@ law_classes.yaml 與 article_effective_overrides.yaml（LawIndex；CC-9）。
 - 第二階段（74 §2.2、§2.4）：G1 系列 method＝g1v2｜g1v2a1q（η 取設定檔）、b11v2（η＝0）；設定檔可覆寫 q_end、min_k、max_k、
   cand_g1_file（G1v2-A1q：cand_g1_a1.jsonl）；空集合記 empty_reason（no_candidates｜end_chosen）。
   鎖定 stage 鍵取設定檔的 lock_stage（第二階段 p2_<方法>_<rest|t150>），預設 t3_<method>。
+- B8C、B12C（74 §2.4）：提示、模板、few-shot、解碼與 B8／B12 完全相同，只有證據卡改成本方法的 CRC 集合（cand_g1，依 q 由高到低，
+  最多 max_cards＝15 張；被截斷的案數記在 meta 的 cards_truncated）。解析後的引用經 filter_citations(set)：只保留證據卡中的條文，
+  丟掉的寫進 dropped（過濾前的 H1／H2 另記 pre_n_h1、pre_n_h2）。B12C 與 B12 一樣需要 --allow-paid（使用者執行）。
 - B11：G1、η＝0。B8：Qwen3-8B 自由生成（max_new_tokens 400、貪婪），citations.py 解析；解析失敗計數、不丟掉。
 - B12：Claude Sonnet 5.5，經 kggse.llm_client（提示與條文同 B8；預算上限；超過即停止並寫檔）。
 - qual：讀 G1 run 的輸出，生成 3–5 句理由（max_new_tokens 300；不算指標）。G1-fine（選做）：G1 選出條文的項款子選擇（子節點 q 均勻）。
@@ -31,7 +34,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from kggse.stages.common import append_jsonl, close_run, done_ids, guard_split, is_test_split, open_run, runs_root  # noqa: E402
-from kggse.t3 import ANSWER_PREFIX, END_OPTION, build_messages, cite_str, judge_citations, load_jsonl, parse_output  # noqa: E402
+from kggse.t3 import ANSWER_PREFIX, END_OPTION, build_messages, cite_str, filter_citations, judge_citations, load_jsonl, parse_output  # noqa: E402
 
 FLUSH = 10
 
@@ -104,7 +107,7 @@ def b12_precheck(cases, run_id, a, com, b8c, cards, fews, system_tmpl) -> None:
     todo = plan_todo(cases, done, a.stop_after)
     if not todo:
         return
-    ins = [est_tokens("".join(build_messages(system_tmpl, c, b8c[c["case_id"]], cards, fews))) for c in todo]
+    ins = [est_tokens("".join(build_messages(system_tmpl, c, b8c(c), cards, fews))) for c in todo]
     avg_in = int(sum(ins) / len(ins) * B12_TOKEN_MARGIN)
     need = cl.projected_cost(len(todo), avg_in, com["b12"]["max_tokens"], com["b12"]["provider"])
     spent = cl.ledger.total_usd()
@@ -204,12 +207,14 @@ def main() -> int:
     b8c = {r["case_id"]: r["candidates"] for r in load_jsonl(inputs / "cand_b8.jsonl")}
     system_tmpl = (ROOT / com["prompt"]["system"]).read_text(encoding="utf-8")
 
-    if method == "b12" and a.dry_run:
+    max_cards = int(cfg.get("max_cards", MAX_CARDS))
+    card_ids = make_card_fn(method, g1c, b8c, max_cards)
+    if method in ("b12", "b12c") and a.dry_run:
         from kggse.llm_client import est_tokens, from_config
         cl = from_config(str(ROOT / "configs" / "llm.yaml"))
         ests = []
         for i, c in enumerate(cases):
-            sysm, user = build_messages(system_tmpl, c, b8c[c["case_id"]], cards, fews)
+            sysm, user = build_messages(system_tmpl, c, card_ids(c), cards, fews)
             ests.append(est_tokens(sysm + user))
             if i == 0:
                 print("＝＝＝ system ＝＝＝\n" + sysm + "\n＝＝＝ user（第 1 案）＝＝＝\n" + user)
@@ -236,8 +241,8 @@ def main() -> int:
                 raise SystemExit(f"qual 需要 {cfg['g1_run']} 依固定順序完成前 {cfg['qual_first_n']} 案（還缺 {len(miss)} 案）；"
                                  "先跑 G1 的 --stop-after 60")
             qual_keep = set(first)
-    if method == "b12" and not a.dry_run:
-        b12_precheck(cases, run_id, a, com, b8c, cards, fews, system_tmpl)
+    if method in ("b12", "b12c") and not a.dry_run:
+        b12_precheck(cases, run_id, a, com, card_ids, cards, fews, system_tmpl)
     mcfg = dict(cfg)
     mcfg["run_id"] = run_id
     if a.model:
@@ -255,14 +260,14 @@ def main() -> int:
     if method in G1_FAMILY + ("b8", "b8c", "qual", "g1_fine"):
         hf = HF(a.model or com["model"]["name"], com["model"]["dtype"], a.device or ("cuda" if __import__("torch").cuda.is_available() else "cpu"))
     client = None
-    if method == "b12":
+    if method in ("b12", "b12c"):
         from kggse.llm_client import BudgetExceeded, from_config
         client = from_config(str(ROOT / "configs" / "llm.yaml"))
     children = json.loads((inputs / "children.json").read_text(encoding="utf-8")) if (inputs / "children.json").exists() else {}
 
     buf, stopped = [], None
     try:
-        _loop(todo, a, cfg, com, method, run_id, hf, client, prior, children, g1c, b8c, cards, fews, system_tmpl, idx, out_f, buf)
+        _loop(todo, a, cfg, com, method, run_id, hf, client, prior, children, g1c, card_ids, cards, fews, system_tmpl, idx, out_f, buf)
     except _Budget as e:
         stopped = str(e)
         if buf:
@@ -281,7 +286,11 @@ def main() -> int:
         return 0
     full = len(rows) >= len(cases) or (method == "qual" and cfg.get("qual_first_n"))
     status = "done" if full else ("paused" if a.stop_after is not None and len(rows) >= a.stop_after else "running")
-    close_run(run, status, metrics=summ, versions=getattr(hf, "versions", None), n_done=len(rows))
+    extra = {}
+    if method in ("b8c", "b12c"):
+        extra = {"max_cards": max_cards, "cards_truncated": sum(1 for c in cases if len(g1c[c["case_id"]]) > max_cards),
+                 "n_filtered_total": sum(r.get("n_filtered", 0) for r in rows)}
+    close_run(run, status, metrics=summ, versions=getattr(hf, "versions", None), n_done=len(rows), **extra)
     print(json.dumps({"run": run_id, "status": status, "n_done": len(rows),
                       **{k: (round(v, 4) if isinstance(v, float) else v) for k, v in summ.items()}}, ensure_ascii=False))
     return 0
@@ -315,7 +324,19 @@ def _now() -> str:
     return dt.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def _loop(todo, a, cfg, com, method, run_id, hf, client, prior, children, g1c, b8c, cards, fews, system_tmpl, idx, out_f, buf):
+MAX_CARDS = 15
+
+
+def make_card_fn(method: str, g1c: dict, b8c: dict, max_cards: int = MAX_CARDS):
+    """證據卡的條文 ID：B8／B12＝RRF 前 10（cand_b8）；B8C／B12C＝本方法的 CRC 集合（cand_g1，依 q 由高到低）前 max_cards 張。"""
+    if method in ("b8c", "b12c"):
+        def f(c):
+            return [x["id"] for x in sorted(g1c[c["case_id"]], key=lambda x: -x["q"])][:max_cards]
+        return f
+    return lambda c: b8c[c["case_id"]]
+
+
+def _loop(todo, a, cfg, com, method, run_id, hf, client, prior, children, g1c, card_ids, cards, fews, system_tmpl, idx, out_f, buf):
     for c in todo:
         t0 = time.time()
         has_gold = "gold_specific" in c
@@ -347,16 +368,16 @@ def _loop(todo, a, cfg, com, method, run_id, hf, client, prior, children, g1c, b
             if gp["min_k"] or method not in ("g1", "b11"):          # 第一階段的輸出欄位不變
                 rec.update(q_end=gp["q_end"], min_k=gp["min_k"], max_k=gp["max_k"],
                            empty_reason=empty_reason(chosen, trace, strs))
-        elif method == "b8":
-            sysm, user = build_messages(system_tmpl, c, b8c[c["case_id"]], cards, fews)
+        elif method in ("b8", "b8c"):
+            sysm, user = build_messages(system_tmpl, c, card_ids(c), cards, fews)
             prompt = hf.chat(sysm, user)
             text, ntok = hf.generate(prompt, com["b8"]["max_new_tokens"])
             rec.update(output=text, prompt_tokens=hf.n_tokens(prompt), gen_tokens=ntok)
-        elif method == "b12":
+        elif method in ("b12", "b12c"):
             from kggse.llm_client import BudgetExceeded
-            sysm, user = build_messages(system_tmpl, c, b8c[c["case_id"]], cards, fews)
+            sysm, user = build_messages(system_tmpl, c, card_ids(c), cards, fews)
             try:
-                r = client.chat([{"role": "user", "content": user}], task="b12", system=sysm,
+                r = client.chat([{"role": "user", "content": user}], task=method, system=sysm,
                                 max_tokens=com["b12"]["max_tokens"], allow_paid=a.allow_paid, only=[com["b12"]["provider"]])
             except BudgetExceeded as e:
                 raise _Budget(f"budget: {e}")
@@ -395,8 +416,12 @@ def _loop(todo, a, cfg, com, method, run_id, hf, client, prior, children, g1c, b
             rec.update(output=g["output"], chosen_ids=g.get("chosen_ids"), fine=fine)
         refs, ntags = parse_output(rec["output"])
         empty = ntags == 0 and END_OPTION in (rec["output"] or "")
-        rec.update(judge_citations(refs, c["event_date"], idx, gold, explicit_empty=empty), n_cite_tags=ntags,
-                   seconds=round(time.time() - t0, 2), done_at=_now())
+        j = judge_citations(refs, c["event_date"], idx, gold, explicit_empty=empty)
+        if method in ("b8c", "b12c"):                        # 74 §2.4：只保留證據卡（候選集合）中的條文
+            shown = card_ids(c)
+            j = filter_citations(j, "set", set(shown))
+            rec.update(card_ids=shown, n_cards=len(shown), n_set=len(g1c[c["case_id"]]))
+        rec.update(j, n_cite_tags=ntags, seconds=round(time.time() - t0, 2), done_at=_now())
         if not has_gold:                                     # 沒有 gold：不寫任何依 gold 的欄位（score_t3.py 在本機重算）
             rec["n_not_in_gold"] = None
             for x in rec["citations"]:

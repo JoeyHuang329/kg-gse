@@ -123,3 +123,63 @@ def test_t3p2_manifests_verify_and_no_gold():
     assert len(rows) == 218 and not any(k.startswith("gold") for r in rows for k in r)
     g1 = [json.loads(l)["case_id"] for l in (ROOT / "data/interim/t3/test_rest_218/cand_g1.jsonl").read_text(encoding="utf-8").splitlines()]
     assert g1 == [r["case_id"] for r in rows]
+
+
+# ---- 2.4 事後過濾、B8C／B12C ----
+def _judged():
+    return {"citations": [{"raw": "a", "status": "VALID", "id": "X/a1", "in_gold": True},
+                          {"raw": "b", "status": "VALID", "id": "X/a2", "in_gold": False},
+                          {"raw": "c", "status": "H1", "why": "ARTICLE_NOT_IN_ANY_VERSION"},
+                          {"raw": "d", "status": "H2", "why": "x"}, {"raw": "e", "status": "OUT_OF_SCOPE"}],
+            "n_cited": 5, "n_valid": 2, "n_h1": 1, "n_h2": 1, "n_out_of_scope": 1, "n_not_in_gold": 1,
+            "pred": ["X/a1", "X/a2"], "parse_failure": False}
+
+
+def test_filter_citations_modes():
+    from kggse.t3 import filter_citations
+    j = _judged()
+    n = filter_citations(j, "none")
+    assert {k: n[k] for k in ("n_cited", "n_h1", "n_h2", "pred", "n_not_in_gold")} == \
+        {"n_cited": 5, "n_h1": 1, "n_h2": 1, "pred": ["X/a1", "X/a2"], "n_not_in_gold": 1} and n["n_filtered"] == 0
+    u = filter_citations(j, "universe")
+    assert u["n_h1"] == u["n_h2"] == u["n_out_of_scope"] == 0 and u["n_cited"] == 2 and u["n_filtered"] == 3
+    assert u["pred"] == j["pred"] and u["n_not_in_gold"] == j["n_not_in_gold"]          # P／R／F1 與不在 gold 不變
+    assert (u["pre_n_h1"], u["pre_n_h2"]) == (1, 1) and {d["raw"] for d in u["dropped"]} == {"c", "d", "e"}
+    s = filter_citations(j, "set", {"X/a2"})
+    assert s["pred"] == ["X/a2"] and s["n_h1"] == s["n_h2"] == 0 and s["n_filtered"] == 4 and s["n_not_in_gold"] == 1
+    e = filter_citations(j, "set", set())
+    assert e["pred"] == [] and e["parse_failure"] is False                            # 全部丟掉＝空集合，不是解析失敗
+    with pytest.raises(ValueError):
+        filter_citations(j, "set")
+
+
+def test_card_fn_b8c_top15_by_q():
+    import run_t3 as R
+    g1c = {"c": [{"id": f"a{i}", "q": i / 100} for i in range(20)]}
+    f = R.make_card_fn("b12c", g1c, {"c": ["r1", "r2"]})
+    ids = f({"case_id": "c"})
+    assert len(ids) == 15 and ids[0] == "a19" and ids[-1] == "a5"
+    assert R.make_card_fn("b8", g1c, {"c": ["r1", "r2"]})({"case_id": "c"}) == ["r1", "r2"]
+    assert R.make_card_fn("b8c", {"c": []}, {})({"case_id": "c"}) == []
+
+
+T3S = ROOT / "data" / "interim" / "t3_scores" / "test"
+
+
+@pytest.mark.skipif(not (T3S / "t3_b8_test.jsonl").exists() or not (ROOT / "runs" / "t3_b8_test").exists(), reason="沒有第一階段的逐案檔")
+def test_score_t3_filter_none_regression_and_universe(tmp_path):
+    import subprocess
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "score_t3.py"), "--runs", "t3_b8_test", "t3_b12_test",
+                        "--gold-split", "test_t3_150", "--first", "150", "--per-case-dir", str(tmp_path)],
+                       capture_output=True, text=True, cwd=ROOT)
+    assert r.returncode == 0, r.stderr[-500:]
+    for rid in ("t3_b8_test", "t3_b12_test"):                                          # none＝第一階段表 4 的逐案檔（逐位元）
+        assert (tmp_path / f"{rid}.jsonl").read_bytes() == (T3S / f"{rid}.jsonl").read_bytes()
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "score_t3.py"), "--runs", "t3_b8_test", "--gold-split",
+                        "test_t3_150", "--first", "150", "--filter", "universe", "--per-case-dir", str(tmp_path),
+                        "--out", str(tmp_path / "f.json")], capture_output=True, text=True, cwd=ROOT)
+    assert r.returncode == 0, r.stderr[-500:]
+    f = json.loads((tmp_path / "f.json").read_text(encoding="utf-8"))["t3_b8_test_F"]
+    assert f["h1_rate"] == 0 and f["h2_rate"] == 0 and f["pre_h1"] == 9
+    rows = [json.loads(l) for l in (tmp_path / "t3_b8_test_F.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert all(x["n_h1"] == 0 and x["n_h2"] == 0 for x in rows)
