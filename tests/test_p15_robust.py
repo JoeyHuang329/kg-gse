@@ -111,3 +111,17 @@ def test_rolling_repro_recorded_if_available():
     r = d["repro"].get("box_d64")
     if r and r.get("available"):
         assert r["identical"] is True
+
+
+# ---- P2：X_hard 與結構盒子 ----
+def test_x_hard_drops_only_cause_section():
+    import t1_p2_extra as E
+    x = "案名：a\n行業：b\n災害類型：c（代碼 1）\n媒介物：d\n發生經過：e\n原因分析：f"
+    assert E.x_hard(x) == "案名：a\n行業：b\n災害類型：c（代碼 1）\n媒介物：d\n發生經過：e"
+    assert E.x_hard("案名：a\n發生經過：e") == "案名：a\n發生經過：e"
+
+
+def test_struct_chapter_key():
+    import t1_p2_extra as E
+    assert E.chapter_of({"chapter": "第二章 結構部分 / 第二節 容許應力"}) == "第二章 結構部分"
+    assert E.chapter_of({"chapter": ""}) == "" and E.chapter_of({}) == ""
