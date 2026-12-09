@@ -22,16 +22,20 @@
 7. 鎖定前：`.claude/hooks/guard.py` 加入 p2（見「待使用者確認」第 1 點，需要使用者同意權限）。
 
 ## 待使用者確認（MVS 下可延後，不擋 M3）
-- 【P14-1】`.claude/hooks/guard.py` 第 27–28 行需要加入 p2（74 §0.3 #4；改 .claude/ 需要您同意，夜間沒有改）：
-  `LOCKED_DIRS = ("configs/final/", "configs/final_t3/")` → 加 `"configs/final_p2/"`；
-  `STAGE_DIRS = {"t1": "configs/final/", "t3": "configs/final_t3/"}` → 加 `"p2": "configs/final_p2/"`。
-  在 /lock-final p2 之前改即可（程式層的 lock_final、guard_split 已支援 p2）。
-- 【P14-2】B8C／B12C 的「候選集合過濾」用的是**實際給模型看的證據卡**（CRC 集合依 q 前 15 張），不是完整 CRC 集合（保守：保證引用的條文確實出現在提示中）。218 案中 CRC 集合 > 15 條的案數記在 run 的 meta（cards_truncated）。若要改成完整 CRC 集合，請在鎖定前告知。
-- 【P14-3】裁定器門檻（74 §2.6 的 0.6／0.4）以**三類 Cohen's κ**（裁定器 vs rater1）判斷；二元 κ 只報告。寫在 eval_p2.yaml 的 judge.kappa_statistic。
-- 【P14-4】judge_prompt.txt 有一條規則「條文有多項（款）時，只要任一項（款）成立就判 defensible」（與 12/9 給評分者的建議相同；但評分說明檔只寫了 key_omission）。若評分者實際沒有用這條規則，驗證 κ 可能因此偏低；要不要拿掉，請在鎖定前決定（提示鎖定後不可改）。
-- 【P14-5】事後過濾（universe）不改變 P／R／F1 與不在 gold 引用率：第一階段計分本來就只用 VALID 引用（表 4F：B8F＝B8 的 0.509／0.570／0.538／0.491，只是 H1 9→0）。因此 P2（G1v2 vs B8F）在數值上等同「G1v2 vs B8 的不在 gold 引用率」；這是定義使然，不是錯誤。報告措辭依 72 W-18。
-- 【P14-6】v1_p2 的雜湊清單命名為 `p2.SHA256SUMS`（不是 SHA256SUMS）：tests/test_leakage 把 `data/processed/v*/SHA256SUMS` 當作凍結資料版本檢查，v1_p2 只是衍生切分。
-- 【P14-7】matplotlib 不在環境中：長尾召回圖改用標準函式庫輸出 SVG（results/p2/fig_tail_recall.svg）；沒有新增套件。報告若需要 PNG，轉檔時再處理。
+- ✅ 已裁決（2026-12-10，P14-0 的回覆）：P14-1 guard.py 加 configs/final_p2/（已改）；P14-2 B8C／B12C 以實際給模型看的前 15 張證據卡過濾、meta 記 cards_truncated；P14-3 裁定器門檻用三類 κ；P14-4 judge_prompt 刪除「任一項（款）成立就判可辯護」，只保留評分說明檔有的規則；P14-5 P2 照舊，另加描述性 strict_precision（eval_p2.yaml descriptive；表 4F 已加，**P15 產生表 8 時要加一欄**）；P14-6、P14-7 同意。
+- 【P14-8】錯誤分解抽樣核對（G1；只列 ID 與數值，不含案件文字）：
+  | # | case_id | gold 條文 ID | RRF 名次 | q（BOX＋φ） | 在 CRC 集合（q ≥ 0.03） | G1 選了 | 分段 |
+  |---|---|---|---|---|---|---|---|
+  | 1 | osha-107-002-103 | 營造安全衛生設施標準@2014-06-26/a6 | 4 | 0.2452 | 是 | 否 | ③ 在 CRC、沒被選 |
+  | 2 | taichung-110-020-01 | 職業安全衛生設施規則@2020-03-02/a126 | 5 | 0.5662 | 是 | 否 | ③ 在 CRC、沒被選 |
+  | 3 | osha-107-002-99 | 職業安全衛生法@2013-07-03/a5 | 1 | 0.6496 | 是 | 否 | ③ 在 CRC、沒被選 |
+  | 4 | osha-107-003-127 | 職業安全衛生設施規則@2014-07-01/a224 | 2 | 0.7280 | 是 | 是 | 命中 |
+  | 5 | taichung-110-001-01 | 職業安全衛生設施規則@2020-03-02/a225 | 2 | 0.1262 | 是 | 否 | ③ 在 CRC、沒被選 |
+  
+  母體：G1（t3_g1_test）在 test_t3_150 的 398 條 gold；依 (case_id, 條文 ID) 排序後以 random.Random(20261127).sample 抽 5 條。
+  依據：RRF 名次取自 runs/t1_test/cand/candidates_test.jsonl 的 ranked；q＝BOX＋φ 的 Platt q（runs/t1_export_p2/scores_test_t1_box_phi.jsonl）；
+  CRC 集合＝runs/t1_test/g1_candidates_test_t3_150.jsonl（q ≥ 1−λ̂＝0.03）；是否被選＝data/interim/t3_scores/test/t3_g1_test.jsonl 的 pred。
+  分段規則：被選＝命中；否則 RRF 名次 > 50 → ①；在前 50 但不在 CRC → ②；在 CRC 但沒被選 → ③。
 - ✅ 已裁決（CC-26～28，4-3b）——原 4-3 停損紀錄：BOX 最佳 top-k ex-F1 0.332（box_d64_T0.1_dep1）vs A1 0.384、RRF 0.442、B1 0.504；CRC ex-F1 0.169 vs A1 0.227、RRF 0.226。包含機率 ≈ 1.000（L_sub 幾乎無約束力）。表：results/tables/t1_val_tune.md；曲線：runs/t1_*_val/history.json。
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
@@ -43,6 +47,7 @@
 - 舊名「勞工安全衛生法」的引用 2 筆未自動連（OLD_NAME_RENUMBER_CHECK）。
 
 ## 報告用：限制（寫報告時併入；4-4 鎖定前審查）
+- t1_export_p2（74 §2.3(b)）為了補寫分數檔重推論了兩次（第二次 --verify-rerun）；兩次的匯出檔逐位元相同，且都只匯出候選與分數，沒有產生新的評估數字。
 - 「test 只跑一次」的用語改為「**test 的模型輸出只計算一次**」。鎖定前有三處讀過 test 的 gold 標籤，都只做描述性統計、沒有用於調參或選模型：
   (1) 資料卡 §6 的 concept 覆蓋率（scripts/make_datacard.py）；(2) V-07 版本對齊抽查的抽樣來源（scripts/sample_align_check.py；CC-16 沒有改任何參數）；
   (3) 表 1b 引用核對（results/tables/t1b_citation_verify.md，全部案件，門檻沒有調參）。

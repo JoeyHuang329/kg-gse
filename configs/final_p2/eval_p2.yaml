@@ -27,6 +27,8 @@ holm_alpha: 0.05
 n_boot: 10000
 seed: 20261127
 citation_f1: "逐案加總 TP、FP、FN 後計算 2TP/(2TP+FP+FN)（與第一階段相同），比例型 bootstrap"
+descriptive:                        # 只描述，不進主要比較、不進 Holm（使用者 12/10 指示）
+  strict_precision: "TP ÷（有效預測條數＋無效引用數）；無效＝H1、H2、OUT_OF_SCOPE，也算 FP。表 8 另加一欄；過濾後的 B8F、B12F 與 P 相同"
 exploratory:
   - [t3p2_g1v2, t3p2_b11v2]          # 幾何先驗（第一階段 G1 vs B11 的重複驗證）
   - [t3p2_b8c, t3p2_b8f]             # 候選集合來源：幾何 CRC vs RRF 前 10

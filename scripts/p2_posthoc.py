@@ -71,6 +71,13 @@ def boot_mean(xs, n_boot, seed=SEED):
     return sum(xs) / n, [bs[int(0.025 * n_boot)], bs[int(0.975 * n_boot) - 1]]
 
 
+def strict_precision(rows):
+    """嚴格精確率（使用者 12/10）：TP ÷（有效預測條數＋無效引用數）；無效引用（H1、H2、OUT_OF_SCOPE）也算 FP。"""
+    tp = sum(len(set(r["pred"]) & set(r["gold"])) for r in rows)
+    den = sum(len(r["pred"]) + (r["n_cited"] - r["n_valid"]) for r in rows)
+    return tp / den if den else 0.0
+
+
 def prf(rows):
     tp = sum(len(set(r["pred"]) & set(r["gold"])) for r in rows)
     npred = sum(len(r["pred"]) for r in rows)
@@ -100,16 +107,19 @@ def t4f(n_boot):
         h1, h2 = sum(x["n_h1"] for x in rows), sum(x["n_h2"] for x in rows)
         pre = {"pre_h1": sum(x.get("pre_n_h1", x["n_h1"]) for x in rows), "pre_h2": sum(x.get("pre_n_h2", x["n_h2"]) for x in rows),
                "n_filtered": sum(x.get("n_filtered", 0) for x in rows)}
-        res[name] = {"n": len(rows), "P": P, "R": R, "F1": F, "not_in_gold": nig, "not_in_gold_ci": c, "n_cited": cited,
+        res[name] = {"n": len(rows), "P": P, "strict_P": strict_precision(rows), "R": R, "F1": F, "not_in_gold": nig, "not_in_gold_ci": c, "n_cited": cited,
                      "h1": h1, "h2": h2, "n_empty": sum(1 for x in rows if not x["pred"]), **pre}
-        rows_out.append(f"| {label} | {len(rows)} | {h1}／{h2} | {pre['pre_h1']}／{pre['pre_h2']} | {pre['n_filtered']} | {f3(P)} | {f3(R)} | "
+        rows_out.append(f"| {label} | {len(rows)} | {h1}／{h2} | {pre['pre_h1']}／{pre['pre_h2']} | {pre['n_filtered']} | {f3(P)} | "
+                        f"{f3(res[name]['strict_P'])} | {f3(R)} | "
                         f"{f3(F)} | {f3(nig)}{ci(c)} | {res[name]['n_empty']} |")
     md = ["# 表 4F 事後過濾（B8F、B12F；test_t3_150）", "", HEAD,
           "來源：runs/t3_b8_test、runs/t3_b12_test 的輸出字串，以 score_t3.py --filter universe 重算（只保留能解析為事故日有效版本中"
           "存在的條文；H1、H2、OUT_OF_SCOPE 丟掉）；G1、B8、B12 列取自 data/interim/t3_scores/test（第一階段表 4 的逐案檔）。",
           f"不在 gold 引用率的 CI：案件層級 bootstrap {n_boot} 次（seed {SEED}）。", "",
-          "| 方法 | n | H1／H2（過濾後） | H1／H2（過濾前） | 被過濾的引用數 | 引用 P | 引用 R | 引用 F1 | 不在 gold 引用率 [95% CI] | 空集合案數 |",
-          "|---|---|---|---|---|---|---|---|---|---|", *rows_out, "",
+          "| 方法 | n | H1／H2（過濾後） | H1／H2（過濾前） | 被過濾的引用數 | 引用 P | 嚴格 P | 引用 R | 引用 F1 | 不在 gold 引用率 [95% CI] | 空集合案數 |",
+          "|---|---|---|---|---|---|---|---|---|---|---|", *rows_out, "",
+          "- **嚴格 P**（描述性，不進主要比較、不進 Holm）：TP ÷（有效預測條數＋無效引用數）；無效引用（H1、H2、OUT_OF_SCOPE）也算 FP。"
+          "引用 P 只算有效引用；過濾後兩者相同。",
           "- **P／R／F1 與不在 gold 引用率過濾前後完全相同**：第一階段的計分本來就只用 VALID 引用（pred 與不在 gold 的分母都只算 VALID），"
           "所以事後過濾只把 H1、H2（與 OUT_OF_SCOPE）從輸出中移除，不改變引用品質的數字。",
           *[f"- {k[:-1]} 過濾掉 {res[k]['n_filtered']} 筆：過濾前 H1 {res[k]['pre_h1']}、H2 {res[k]['pre_h2']}、OUT_OF_SCOPE "

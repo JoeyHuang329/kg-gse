@@ -25,8 +25,8 @@ def norm(p: str) -> str:
 
 # `_` 是單字字元，舊的 `test\b` 攔不到 test_t3_150／test_t3_60 → 改成 test\w*（CC-1）
 TEST_SPLIT_RE = re.compile(r"""--split\s*[ =]\s*["']?test\w*|\bsplit\s*:\s*["']?test\w*""", re.I)
-LOCKED_DIRS = ("configs/final/", "configs/final_t3/")
-STAGE_DIRS = {"t1": "configs/final/", "t3": "configs/final_t3/"}    # CC-4：分段鎖定，各段只保護自己的設定目錄
+LOCKED_DIRS = ("configs/final/", "configs/final_t3/", "configs/final_p2/")
+STAGE_DIRS = {"t1": "configs/final/", "t3": "configs/final_t3/", "p2": "configs/final_p2/"}    # CC-4：分段鎖定，各段只保護自己的設定目錄
 
 
 def locked_dirs(lock: Path) -> tuple:
