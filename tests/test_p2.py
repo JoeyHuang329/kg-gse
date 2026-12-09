@@ -410,3 +410,36 @@ def test_rolling_summary_no_test_and_f2_identical():
     f1 = d["folds"]["F1"]["parts"]
     assert set(f1["eval"]["years"]) == {"2016"} and set(f1["tune"]["years"]) == {"2015"}
     assert max(int(y) for p in f1.values() for y in p["years"]) <= 2016                       # 不含 val／calib／test
+
+
+# ---- P14-1 val60 選擇規則（74 §3.2）----
+def test_p2val_select_rule():
+    import summarize_p2val as SV
+    mk = lambda s, f, k, q, m=8: {"setting": s, "f1": f, "min_k": k, "q_end": q, "max_k": m}
+    rows = [mk(1, .5308, 0, .3), mk(2, .6160, 0, .2), mk(3, .6164, 0, .1), mk(4, .5625, 1, .3),
+            mk(5, .6091, 1, .2), mk(6, .6122, 1, .1), mk(7, .5662, 1, .3, 2)]
+    sel = SV.select(rows)
+    assert sel["tied"] == [2, 3, 5, 6] and sel["chosen"]["setting"] == 5 and not sel["k2_replaces"]
+    rows[-1]["f1"] = .6364                                                     # 最佳＋0.02 → 設定 7 取代
+    assert SV.select(rows)["chosen"]["setting"] == 7
+    rows[-1]["f1"] = .62
+    rows[4]["f1"] = .60                                                        # 差 0.0164 > 0.01 → 設定 5 出局
+    assert SV.select(rows)["chosen"]["setting"] == 6
+
+
+def test_score_t3_gold_source_val60():
+    import score_t3 as ST
+    assert ST.gold_source("val60").name == "val_tune.jsonl" and ST.gold_source("val60").parent.name == "v1"
+    assert ST.gold_source("test_rest_218").parent.name == "v1_p2"
+    assert ST.gold_source("test_t3_150").name == "test_t3_150.jsonl"
+
+
+def test_final_p2_selected_params_and_notebook_guard():
+    import yaml
+    for f in ("t3p2_g1v2_rest", "t3p2_g1v2_t150", "t3p2_b11v2_rest", "t3p2_b11v2_t150", "t3p2_g1v2a1q_rest"):
+        c = yaml.safe_load((ROOT / "configs" / "final_p2" / f"{f}.yaml").read_text(encoding="utf-8"))
+        assert (c["q_end"], c["min_k"], c["max_k"]) == (0.2, 1, 8)
+        assert c["eta"] == (0 if "b11v2" in f else 4)                            # B11v2＝η 0 的消融
+    nb = (ROOT / "notebooks" / "colab_t3.md").read_text(encoding="utf-8")
+    assert "**P2-0：" in nb and nb.index("**P2-0：") < nb.index("**P2-3：")
+    assert nb.count("os.path.islink('/content/kg-gse/runs')") >= 3              # P2-0、P2-3、P2-4

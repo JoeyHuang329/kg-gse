@@ -337,13 +337,15 @@ ls runs | grep "_${STAGE}" && rm -rf "$TMP"
    （repo 已改 Private 並 push 到 P14 的 commit；PROGRESS 寫 `COMMIT_P2VAL`。）
 2. ☁️ P2-1：「中斷連線並刪除執行階段」→ L4 → 格 0、1、2（`COMMIT = 'COMMIT_P2VAL'`）、3、5。
 3. ☁️ P2-2：`BUNDLE = 'bundle_p2val.tar.gz'`；預期 `60 …/val60/cases.jsonl`。
-4. ☁️ P2-3：7 個網格設定依序執行（約 60–70 分鐘）。
+4. ☁️ P2-0（Drive 連結檢查）→ P2-3：7 個網格設定依序執行（約 60–70 分鐘）。
 5. ☁️ P2-5／P2-6：`STAGE = 'p2val'`（RUNS 由 `runs/t3p2_*_p2val` 取得，必須恰好等於 7 個預期 run）→ 下載 → 格 7。
 6. ⌨️ 附錄 B 的指令把 `STAGE=p2val`，並把下載檔另放一份到 `data/interim/colab_in/p2val/`；回覆 77 的 P14-1。
 
 **C.2 test（p2 鎖定之後；75 §2.1）**
 1. ⌨️ 上傳 `bundle_p2test.tar.gz`（＋`.sha256`；鎖定後由 Claude Code 產生，SHA256 寫在 PROGRESS）。
-2. ☁️ P2-1（`COMMIT = 'COMMIT_P2TEST'`）→ P2-2（`BUNDLE = 'bundle_p2test.tar.gz'`；預期 218 與 150）。
+2. ☁️ P2-1（`COMMIT = 'COMMIT_P2TEST'`，**格 5 一定要跑**）→ P2-2（`BUNDLE = 'bundle_p2test.tar.gz'`；預期 218 與 150）→ **P2-0**（`runs` 必須是連到 Drive 的符號連結，否則停止；斷線續跑後也要再跑）。
+   12/09 val 時格 5 沒執行，run 寫在 Colab 本機磁碟，事後才手動複製到 Drive；P2-0 與 P2-3／P2-4 開頭的 assert 就是為此加的。
+   **P2-4 只能在 p2 鎖定之後執行**（12/09 曾誤跑，9 個設定都被 run_t3 以「不在 TEST_LOCK 中」拒絕，沒有產生任何 p2test 目錄）。
 3. ☁️ P2-4：先跑 1–5（rest 的 G1v2、G1、B8、B11v2、B8C），再視時間跑 6（G1v2-A1q，選做）與 7–9（t150 事後對照）。
 4. ☁️ P2-5／P2-6：`STAGE = 'p2test'`（未執行的 run 會列在「未執行」，照實回報、不補跑）→ 下載 → 格 7。
 5. ⌨️ 附錄 B 的指令把 `STAGE=p2test`，下載檔另放 `data/interim/colab_in/p2test/`；回覆 77 的 P15-1。

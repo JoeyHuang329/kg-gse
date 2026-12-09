@@ -41,6 +41,13 @@ def verify_t3_lock(stage: str = "t3") -> None:
             raise SystemExit(f"{rel}：{bad[:3]}")
 
 
+def gold_source(split: str) -> Path:
+    """gold 與事故日的來源：test_rest_218 → v1_p2；val60（val_tune 的 60 案子集；74 §2.8）→ v1/val_tune；其餘 → v1/<split>。"""
+    if split == "test_rest_218":
+        return ROOT / "data" / "processed" / "v1_p2" / f"{split}.jsonl"
+    return ROOT / "data" / "processed" / "v1" / ("val_tune.jsonl" if split == "val60" else f"{split}.jsonl")
+
+
 def load_set_file(p: str | Path) -> dict[str, set[str]]:
     return {r["case_id"]: {x["id"] if isinstance(x, dict) else x for x in r["candidates"]} for r in load_jsonl(Path(p))}
 
@@ -103,7 +110,7 @@ def main() -> int:
                         ROOT / "configs" / "article_effective_overrides.yaml")
     # 順序＝T3 輸入的固定順序（val：20 案；test：test_t3_150）；gold 與事故日取自 v1（本機）
     order = [c["case_id"] for c in load_jsonl(ROOT / "data" / "interim" / "t3" / a.gold_split / "cases.jsonl")]
-    gsrc = ROOT / "data" / "processed" / ("v1_p2" if a.gold_split == "test_rest_218" else "v1") / f"{a.gold_split}.jsonl"
+    gsrc = gold_source(a.gold_split)
     v1 = {c["case_id"]: c for c in load_jsonl(gsrc)}
     cases = [v1[i] for i in order]
     res = {}

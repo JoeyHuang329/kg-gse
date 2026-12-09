@@ -1,27 +1,33 @@
 # PROGRESS（每個工作階段結束前由 Claude 更新；/handoff 會自動整理）
 
 ## 現在
-- 階段：**第二階段 P14（docs/plans/74 階段 0）完成 2.1–2.9**；下一步是階段 1（74 §3：val60 網格 → 選設定 → eval_p2 → /lock-final p2）。
+- 階段：**第二階段 P14-1（74 §3）完成到鎖定前審查**：val60 網格已驗證並選定設定 5（min_k 1、q_end 0.20、max_k 8、η 4；results/p2/t3_val60.md），configs/final_p2 已無 TBD，eval_p2.yaml 定稿；**等使用者回覆「鎖定」**才執行 /lock-final p2。
   第一階段（M1–M7）✅，報告初稿 results/report_draft.md。
 - 資料版本：v1（不變）；第二階段切分 data/processed/v1_p2（test_rest_218、splits_p2.json、p2.SHA256SUMS；v1 不改）；圖譜 kg-v1（不變）。
 - T1 候選匯出：runs/t1_export_p2（只匯出；11 方法×top-k/CRC×368 案與 t1_test 逐案相同，t150 匯出逐位元相同；之後 --verify-rerun 補寫分數檔，匯出再次逐位元相同）。
 - t*＝0.30（val_tune ex-F1 0.640；results/p2/qend_calibration.json）。val60 網格：q_end 0.30／0.20／0.10 × min_k 0／1（max_k 8）＋設定 7（min_k 1、q_end 0.30、max_k 2）。
-- 最後一次全綠測試：666 passed, 7 skipped, 1 warning in 166.40s（P14 2.9，2026-12-10 01:4x）
-- API 花費累計：USD 2.29（帳本 160 筆；上限依 W-08 為 CLAUDE_BUDGET_USD=10 → 剩約 7.71）
+- 最後一次全綠測試：669 passed, 7 skipped, 1 warning in 177.11s（P14-1，2026-12-10）
+- API 花費累計：USD 2.45（帳本 189 筆；含 U-1 裁定器驗證；上限依 W-08 為 CLAUDE_BUDGET_USD=10 → 剩約 7.55）
+- 裁定器驗證（U-1，h3_40 35 筆）：三類一致率 0.800、三類 κ 0.585、二元 κ 0.679 → 0.4 ≤ κ < 0.6，表 9 只放附錄（results/p2/judge_validation.md）。
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-**12/10 早上（74 §3.1）**
-1. ✅ 218 案人名掃描：使用者 12/10 確認遮蔽照 CC-34（新命中 0；已知 2 案已在 T3 輸入層遮蔽），不新增判定。
-2. 使用者：repo 改 Private（V-14）→ `git push`（Colab 要 clone 到 COMMIT_P2VAL＝**c6201cb** 或之後的 commit）。
-3. 使用者：上傳 `data/interim/colab/bundle_p2val.tar.gz` 與 `.sha256`（SHA256 cde2552268ab9b157f90f36de76ff73079b7024a588bed7d8d950bba4a646c85）到帳號 B 的 `kg-gse-colab/bundles/`。
-4. Colab（帳號 A，L4）：notebook P2 段落 P2-1（格 0–3、5；格 2 `COMMIT = 'c6201cb'`）→ P2-2（`BUNDLE = 'bundle_p2val.tar.gz'`，預期 60）→ P2-3（7 個 run，約 60–70 分鐘）→ P2-5／P2-6（`STAGE = 'p2val'`）→ 格 7。
-5. 同時在本機終端機跑 U-1（裁定器驗證，估 USD 0.16，上限 0.55）：
-   `python scripts/judge_citations.py --validate h3_40 --dry-run` → `python scripts/judge_citations.py --validate h3_40 --allow-paid` → `python scripts/status.py --brief`
-6. 下載的 colab_p2val_*.tar.gz 放到 `data/interim/colab_in/p2val/` → 貼 77 的 P14-1。
-7. 鎖定前：`.claude/hooks/guard.py` 加入 p2（見「待使用者確認」第 1 點，需要使用者同意權限）。
+**12/10 上午（74 §3.4 → 鎖定）**
+1. 使用者：看 P14-1 的鎖定前審查清單（對話中），回覆「鎖定」。
+2. 使用者（Colab，可與第 1 點同時）：確認 Drive 沒有 p2test 的殘留——在已掛載 Drive 的執行階段跑
+   `!ls -d "{IO}"/runs/*p2test* "{IO}"/runs/*/outputs.jsonl 2>&1 | grep -i p2test || echo "沒有 p2test"`，把輸出貼回來（見「待使用者確認」P14-1a）。
+3. Claude Code（收到「鎖定」後）：`python scripts/lock_final.py --stage p2` → 產生 `bundle_p2test.tar.gz`（SHA256 寫這裡）→ 列 U-2 指令 → commit `P14: p2 鎖定`。
+4. Colab test（鎖定後）：P2-1（**格 5 一定要跑**；COMMIT＝鎖定後的 commit）→ P2-2 → **P2-0**（runs 必須是連到 Drive 的符號連結）→ P2-4 → P2-5／P2-6（`STAGE = 'p2test'`）。
 
 ## 待使用者確認（MVS 下可延後，不擋 M3）
+- 【P14-1a】Colab 誤跑 P2-4（12/09，p2 尚未鎖定）：本機已確認 runs/ 沒有任何 `*p2test*` 目錄；程式上 run_t3 對 test split 先呼叫 guard_split，
+  被拒絕時還沒讀輸入、沒載模型、沒呼叫 open_run（不會建目錄）；且 bundle_p2val 不含 test_rest_218 的任何檔案（Colab 上根本沒有 test 輸入）。
+  **Drive 端我看不到**，請依「下一步」第 2 點的指令確認後回報；下載的 colab_p2val_1209_1945 打包只有 7 個 p2val run＋1 個 log，沒有 p2test。
+- 【P14-1b】你提到的 `docs/plans/81` 不在 repo（docs/plans 只到 80，Downloads 也沒有）。我改為同步更新 68 附錄 C（P2-0、格 5 必跑、P2-4 誤跑紀錄）。
+  若 81 在別處，請放進 docs/plans/，我再同步。另外 notebook 沒有 `P2-3b`（你在 Colab 上自行加的複製步驟），我沒有把它正式加入；有 P2-0 之後應該不再需要。
+- 【P14-1c】選定的設定 5（F1 0.6091）比最高的設定 3（F1 0.6164）低 0.0073：依 74 §3.2「差距 ≤ 0.01 同分 → 偏好 min_k＝1、較大 q_end」選出，不是 F1 最高者。
+  設定 5 的空集合 0、平均引用 1.73、不在 gold 率 0.288（設定 3 為 2、2.55、0.412）。
+- 【P14-1d】G1v2a1q（選做）沿用以盒子 q 選出的 q_end／min_k／max_k，沒有對點向量 q 另外校準（已寫進 eval_p2.yaml 開頭的已知限制）。
 - ✅ 已裁決（2026-12-10，P14-0 的回覆）：P14-1 guard.py 加 configs/final_p2/（已改）；P14-2 B8C／B12C 以實際給模型看的前 15 張證據卡過濾、meta 記 cards_truncated；P14-3 裁定器門檻用三類 κ；P14-4 judge_prompt 刪除「任一項（款）成立就判可辯護」，只保留評分說明檔有的規則；P14-5 P2 照舊，另加描述性 strict_precision（eval_p2.yaml descriptive；表 4F 已加，**P15 產生表 8 時要加一欄**）；P14-6、P14-7 同意。
 - 【P14-8】錯誤分解抽樣核對（G1；只列 ID 與數值，不含案件文字）：
   | # | case_id | gold 條文 ID | RRF 名次 | q（BOX＋φ） | 在 CRC 集合（q ≥ 0.03） | G1 選了 | 分段 |
@@ -47,6 +53,8 @@
 - 舊名「勞工安全衛生法」的引用 2 筆未自動連（OLD_NAME_RENUMBER_CHECK）。
 
 ## 報告用：限制（寫報告時併入；4-4 鎖定前審查）
+- （P14-1）val60 網格在 Colab 上因格 5 沒執行，7 個 run 寫在 Colab 本機磁碟，事後手動複製到 Drive 才打包；打包內容與本機重算的指標逐項一致（outputs 與 meta 逐位元相同）。
+  同一晚曾在 p2 鎖定前誤執行 P2-4，9 個 test 設定都被 run_t3 以「不在 TEST_LOCK 中」拒絕，沒有任何 test 推論。之後 notebook 加了 P2-0 檢查。
 - t1_export_p2（74 §2.3(b)）為了補寫分數檔重推論了兩次（第二次 --verify-rerun）；兩次的匯出檔逐位元相同，且都只匯出候選與分數，沒有產生新的評估數字。
 - 「test 只跑一次」的用語改為「**test 的模型輸出只計算一次**」。鎖定前有三處讀過 test 的 gold 標籤，都只做描述性統計、沒有用於調參或選模型：
   (1) 資料卡 §6 的 concept 覆蓋率（scripts/make_datacard.py）；(2) V-07 版本對齊抽查的抽樣來源（scripts/sample_align_check.py；CC-16 沒有改任何參數）；
@@ -119,6 +127,13 @@
   - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+- **2026-12-10 上午　P14-1（74 §3）**：colab_p2val_1209_1945.tar.gz（SHA256 f2c9a2fd…4361，與 .sha256 相符）放到 data/interim/colab_in/p2val/；
+  內容＝7 個 p2val run（meta＋outputs）＋logs/p2val_1209_1824.log，沒有 p2test。7 個 run：status done、60／60 案、split val_tune、
+  config_sha256＝目前 configs/t3p2、q_end／min_k／max_k／η 與設定檔一致、案件集合＝val60、git_commit ccf8764、L4。
+  本機 score_t3（新增 val60 的 gold 來源＝v1/val_tune）重算的指標與 Colab 印出的一致。scripts/summarize_p2val.py → results/p2/t3_val60.md／.json。
+  選定設定 5 → final_p2 的 G1v2、B11v2、G1v2a1q（rest／t150）填入；eval_p2.yaml 開頭加選定理由、κ、兩條已知限制。
+  notebook 加 P2-0（`assert os.path.islink('/content/kg-gse/runs')`），P2-3、P2-4 的程式格開頭也加同一檢查；68 附錄 C 同步。
+  事件：12/09 晚 Colab 誤跑 P2-4（p2 未鎖定）→ 全部被拒絕；val 的 7 個 run 因格 5 未執行而寫在 Colab 本機，使用者用自行加的 P2-3b 複製到 Drive 後打包。
 - **2026-12-09 23:30 → 12-10 01:45　P14（74 §2.1–2.9）**：W 系列與新題目（W-16）；G1v2（min_k、empty_reason、t*＝0.30）；
   test_rest_218／val60 切分；t1_export_p2（只匯出、逐案斷言通過）；p2 的 T3 輸入與清單（t3p2_inputs 152 檔、t3p2_sources 9 檔）；
   人名掃描 0 新命中；B8C／B12C／事後過濾（none 與第一階段逐位元相同）；零成本事後結果（表 4F、錯誤分解、相同涵蓋率、長尾、版本轉換）；

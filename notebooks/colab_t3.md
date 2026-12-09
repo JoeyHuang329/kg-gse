@@ -249,6 +249,17 @@ files.download(OUT); files.download(OUT + '.sha256')
 > **P2-4（test）只能在 /lock-final p2 之後執行**；COMMIT 用鎖定後的 commit（PROGRESS 會寫 `COMMIT_P2TEST`）。GPU 與 val 相同（L4），不要中途更換。
 > 斷線續跑：重跑 P2-1、P2-2 → 重跑中斷的那一格（同一 run_id 會從斷點續跑；已完成的 run 會跳過或被拒絕）。
 
+**P2-0：Drive 連結檢查（P2-1 之後、每次 P2-3／P2-4 開跑前都要執行；斷線續跑也一樣）**
+12/09 val 時格 5 沒執行，7 個 run 寫在 Colab 本機磁碟（事後手動複製到 Drive 才打包）。為避免再發生：`runs` 不是連到 Drive 的符號連結就停止。
+預期：印出 `runs -> /content/drive/MyDrive/kg-gse-colab/runs`；否則 `AssertionError: 停止：…`，回到 P2-1 執行格 5。
+```python
+import os
+assert os.path.islink('/content/kg-gse/runs'), '停止：/content/kg-gse/runs 不是符號連結（格 5 沒執行）→ 先跑格 5'
+assert os.path.realpath('/content/kg-gse/runs') == os.path.realpath(f'{IO}/runs') and os.path.isdir(f'{IO}/runs'), \
+    '停止：runs 沒有連到 Drive 的 kg-gse-colab/runs（Drive 沒掛載？）'
+print('runs ->', os.readlink('/content/kg-gse/runs'))
+```
+
 **P2-1：環境**（同格 0–3、格 5；約 5 分鐘）
 「中斷連線並刪除執行階段」→ 確認 L4 → 依序執行格 0、1、2、3、5，只改一處：
 - 格 2：`COMMIT = 'COMMIT_P2VAL'`（val；PROGRESS 寫的值）／`'COMMIT_P2TEST'`（test；p2 鎖定後的 commit）
@@ -268,6 +279,7 @@ BUNDLE = 'bundle_p2val.tar.gz'   # test 階段改為 'bundle_p2test.tar.gz'
 預期：每個 run 最後印 `{"run": "t3p2_g1v2_…_p2val", "status": "done", "n_done": 60, …}`；`h1_rate`、`h2_rate` 為 0.0。
 ```python
 %cd /content/kg-gse
+import os; assert os.path.islink('/content/kg-gse/runs'), '停止：runs 沒連到 Drive（先跑格 5 與 P2-0）'
 import datetime; TS = datetime.datetime.now().strftime('%m%d_%H%M')
 LOG = f"{IO}/logs/p2val_{TS}.log"
 for c in ['g1v2_q030_k0', 'g1v2_q020_k0', 'g1v2_q010_k0', 'g1v2_q030_k1', 'g1v2_q020_k1', 'g1v2_q010_k1', 'g1v2_q030_k1_m2']:
@@ -278,6 +290,7 @@ for c in ['g1v2_q030_k0', 'g1v2_q020_k0', 'g1v2_q010_k0', 'g1v2_q030_k1', 'g1v2_
 **P2-4：test（只在 p2 鎖定之後；75 §2.1 的優先順序）**（1–5 約 2.4 小時；13:30 時 5 還沒結束就跳過 6；14:15 時 7–9 還沒結束就中止並打包）
 ```python
 %cd /content/kg-gse
+import os; assert os.path.islink('/content/kg-gse/runs'), '停止：runs 沒連到 Drive（先跑格 5 與 P2-0）'
 import datetime; TS = datetime.datetime.now().strftime('%m%d_%H%M')
 LOG = f"{IO}/logs/p2test_{TS}.log"
 for c in ['t3p2_g1v2_rest', 't3p2_g1_rest', 't3p2_b8_rest', 't3p2_b11v2_rest', 't3p2_b8c_rest']:      # 1–5：P1、P2 與探索

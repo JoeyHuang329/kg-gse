@@ -5,7 +5,10 @@
 #   - 裁定器與 B12、B12C 是同一模型家族（Claude Sonnet 5.5）。
 #   - 所有方法單一種子；G1v2 的 q_end／min_k／max_k 由 val60（val_tune 60 案）選定。
 #   - test_t3_150 上的 p2 方法只是事後對照（第一階段已看過該樣本）。
-# 草稿狀態：G1v2 系列設定檔的 q_end／min_k／max_k 為 TBD，階段 1 依 results/p2/t3_val60.md 與 74 §3.2 填入後才能鎖定。
+#   - G1v2a1q（選做）沿用 G1v2 以盒子 q 選出的 q_end／min_k／max_k，沒有對點向量 q 另行校準。
+#   - val60 網格在 Colab 的 commit ccf8764 執行（之後到鎖定前只改了 PROGRESS、notebook、score_t3 的 val60 gold 來源與彙整程式，不影響推論）。
+# 選定（12/10，results/p2/t3_val60.md）：val60 設定 5＝min_k 1、q_end 0.20、max_k 8、η 4（設定 1–6 最高 F1 0.6164，差距 ≤ 0.01 的同分設定 2、3、5、6 中依序偏好 min_k＝1、較大的 q_end；設定 7 F1 0.5662 不取代）。
+# 裁定器驗證（h3_40，results/p2/judge_validation.md）：三類 κ＝0.585（0.4–0.6）→ 表 9 依門檻只放附錄；提示不因驗證結果修改。
 data_version: v1
 eval_set: test_rest_218             # 切分檔 SHA256 另寫在 t3p2_sources 清單
 posthoc_set: test_t3_150            # 只報點估計與 CI，標「事後」

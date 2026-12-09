@@ -1,0 +1,34 @@
+{
+ "n_items_rater1": 35,
+ "n_compared": 35,
+ "n_judge_missing": 0,
+ "agreement_3": 0.8,
+ "kappa_3": 0.5847457627118645,
+ "kappa_binary": 0.6788990825688073,
+ "confusion": {
+  "defensible|defensible": 19,
+  "defensible|misuse": 4,
+  "defensible|undecidable": 1,
+  "misuse|defensible": 1,
+  "misuse|misuse": 9,
+  "undecidable|defensible": 1
+ },
+ "judge_dist": {
+  "defensible": 24,
+  "misuse": 10,
+  "undecidable": 1
+ },
+ "rater1_dist": {
+  "defensible": 21,
+  "misuse": 13,
+  "undecidable": 1
+ },
+ "run": {
+  "n_new": 29,
+  "n_done": 29,
+  "n_units": 29,
+  "stopped": null
+ },
+ "model": "claude_sonnet",
+ "prompt_sha256": "2720be3597839db4bbd1ccf613a9c51315436062bb6a632f0d924e48e1889b3f"
+}

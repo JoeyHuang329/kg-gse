@@ -9,7 +9,7 @@ split: test_rest_218
 inputs: data/interim/t3/test_rest_218
 lock_stage: p2_g1v2_rest
 eta: 4
-q_end: TBD
-min_k: TBD
-max_k: TBD
+q_end: 0.2            # val60 設定 5（results/p2/t3_val60.md；74 §3.2）
+min_k: 1
+max_k: 8
 seed: 20261127
