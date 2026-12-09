@@ -213,3 +213,76 @@ def test_posthoc_outputs_marked_and_consistent():
     assert d["version_shift"]["n_shift"] == 279
     mc = d["matched_coverage"]["t1_box_phi"]
     assert abs(mc["crc_test_size"] - 10.682) < 0.01 and abs(mc["crc_test_fnr"] - 0.119) < 0.001   # 與表 2 相同
+
+
+# ---- 2.6 LLM 裁定器（假 provider，不呼叫 API） ----
+def _judge_client(tmp_path, script, cap=1.0):
+    from kggse.llm_client import LLMClient, Provider, Ledger
+
+    class T:
+        def __init__(self):
+            self.calls = []
+
+        def __call__(self, url, headers, body, timeout=120):
+            self.calls.append(body)
+            return script(body)
+    t = T()
+    p = Provider(name="claude_sonnet", kind="anthropic", base_url="https://x", model="m", api_key_env="K_JUDGE",
+                 price_in=2.0, price_out=10.0, paid=True, omit_temperature=True)
+    return LLMClient([p], Ledger(tmp_path / "l.jsonl"), tmp_path / "cache", cap_usd=cap, transport=t, sleep=lambda s: None), t
+
+
+def _answer(body):
+    import re as _re
+    codes = _re.findall(r"\[(C\d+)\]", body["messages"][0]["content"])
+    arr = [{"article_id": c, "label": "defensible" if i % 2 else "misuse", "reason": "x"} for i, c in enumerate(codes)]
+    return 200, {}, {"content": [{"type": "text", "text": "答：" + json.dumps(arr, ensure_ascii=False)}],
+                     "usage": {"input_tokens": 1000, "output_tokens": 100}}
+
+
+def test_judge_blinding_dedup_and_order():
+    import judge_citations as J
+    items = [("A/a2", "條文二"), ("A/a1", "條文一"), ("A/a2", "條文二")]          # 跨方法重複
+    b1 = J.blind_items("case-1", items)
+    assert [x["code"] for x in b1] == ["C1", "C2"] and sorted(x["article_id"] for x in b1) == ["A/a1", "A/a2"]
+    assert b1 == J.blind_items("case-1", list(reversed(items)))                     # 與輸入順序無關（確定性）
+    u = J.build_user("案情文字", "gold 文字", b1)
+    for name in ("G1", "B8", "B12", "g1v2", "b8c", "b12c", "method", "方法"):
+        assert name not in u                                                         # 盲化：提示中沒有方法名
+    assert "A/a1" not in u                                                           # 只給代號與條文文字
+
+
+def test_judge_parse_labels():
+    import judge_citations as J
+    t = '前言 [{"article_id": "C1", "label": "Misuse", "reason": "r"}, {"article_id": "C9", "label": "misuse"},' \
+        ' {"article_id": "C2", "label": "bogus"}] 後記'
+    assert J.parse_labels(t, ["C1", "C2"]) == {"C1": {"label": "misuse", "reason": "r"}}
+    assert J.parse_labels("沒有 JSON", ["C1"]) == {}
+
+
+def test_judge_budget_stop_and_resume(monkeypatch, tmp_path):
+    import judge_citations as J
+    monkeypatch.setenv("K_JUDGE", "k")
+    units = [{"case_id": f"c{i}", "user": J.build_user(f"案{i}", "g", J.blind_items(f"c{i}", [(f"A/a{i}", "t"), ("B/a1", "u")])),
+              "blinded": J.blind_items(f"c{i}", [(f"A/a{i}", "t"), ("B/a1", "u")])} for i in range(5)]
+    cl, t = _judge_client(tmp_path, _answer, cap=0.02)                              # 實付每次 0.003；預檢以 max_tokens 上限估 0.015 → 只夠前 2 案
+    out = tmp_path / "o.jsonl"
+    st = J.run_units(cl, "sys", units, out, True, "judge_test")
+    assert st["stopped"] and 0 < st["n_done"] < 5                                   # 預算用完即停，已完成的照寫
+    rows = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines()]
+    assert [r["case_id"] for r in rows] == [f"c{i}" for i in range(len(rows))]    # 依固定順序
+    assert all(x["label"] in ("misuse", "defensible") for r in rows for x in r["items"])
+    n_calls = len(t.calls)
+    cl.cap_usd = 10.0
+    st2 = J.run_units(cl, "sys", units, out, True, "judge_test")                    # 續跑：只跑剩下的
+    assert st2["n_done"] == 5 and not st2["stopped"] and len(t.calls) == n_calls + (5 - len(rows))
+
+
+def test_judge_validation_stats():
+    import judge_citations as J
+    r1 = {"H1": "misuse", "H2": "defensible", "H3": "defensible", "H4": "undecidable"}
+    judge = {"H1": "misuse", "H2": "defensible", "H3": "misuse", "H4": None}
+    s = J.validation_stats(judge, r1, None)
+    assert s["n_compared"] == 3 and s["n_judge_missing"] == 1 and abs(s["agreement_3"] - 2 / 3) < 1e-9
+    assert "rater2" not in s and s["kappa_binary"] is not None
+    assert J.gate_text(0.65).startswith("κ ≥") and "附錄" in J.gate_text(0.5) and "不做" in J.gate_text(0.2)
