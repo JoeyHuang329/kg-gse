@@ -12,7 +12,7 @@
 
 ## 下一步（下一個工作階段第一件事）
 **12/10 早上（74 §3.1）**
-1. 使用者：確認 218 案人名掃描（新命中 0；已知 2 案依 CC-34 遮蔽）→ 回覆即可，不需新增遮蔽。
+1. ✅ 218 案人名掃描：使用者 12/10 確認遮蔽照 CC-34（新命中 0；已知 2 案已在 T3 輸入層遮蔽），不新增判定。
 2. 使用者：repo 改 Private（V-14）→ `git push`（Colab 要 clone 到 COMMIT_P2VAL＝**c6201cb** 或之後的 commit）。
 3. 使用者：上傳 `data/interim/colab/bundle_p2val.tar.gz` 與 `.sha256`（SHA256 cde2552268ab9b157f90f36de76ff73079b7024a588bed7d8d950bba4a646c85）到帳號 B 的 `kg-gse-colab/bundles/`。
 4. Colab（帳號 A，L4）：notebook P2 段落 P2-1（格 0–3、5；格 2 `COMMIT = 'c6201cb'`）→ P2-2（`BUNDLE = 'bundle_p2val.tar.gz'`，預期 60）→ P2-3（7 個 run，約 60–70 分鐘）→ P2-5／P2-6（`STAGE = 'p2val'`）→ 格 7。
