@@ -158,6 +158,33 @@ def verify_aux_manifests(lock: dict, stage: str | None = None) -> list[str]:
     return bad
 
 
+# 74 §2.3(b)：只匯出 T1 候選（不產生任何新的評估數字）的確定性重推論。條件：該鎖定階段（t1）已鎖定且唯一的 test run 已完成；
+# 下游階段（p2）尚未鎖定（鎖定後匯出即凍結）；split 必須完全相同；不得 --limit；鎖定的輸入清單一致。
+EXPORT_ONLY_RUNS = {"t1_export_p2": {"lock_stage": "t1", "split": "test", "requires_done": "t1_test", "before_lock": "p2"}}
+
+
+def guard_export_only(split: str, limit: int | None, run_id: str) -> None:
+    spec = EXPORT_ONLY_RUNS[run_id]
+    if split != spec["split"]:
+        raise SystemExit(f"拒絕：{run_id} 只能用於 split＝{spec['split']}（收到 {split}）")
+    if limit is not None:
+        raise SystemExit(f"拒絕：{run_id} 不允許 --limit")
+    lock = read_lock() or {}
+    stages = {s_.get("stage") for s_ in lock.get("stages", [])}
+    if spec["lock_stage"] not in stages:
+        raise SystemExit(f"拒絕：{spec['lock_stage']} 尚未鎖定，不能做只匯出的重推論")
+    if spec["before_lock"] in stages:
+        raise SystemExit(f"拒絕：{spec['before_lock']} 已鎖定，{run_id} 的匯出已凍結")
+    if (lock.get("run_ids") or {}).get(spec["lock_stage"]) != spec["requires_done"]:
+        raise SystemExit(f"拒絕：TEST_LOCK 的 {spec['lock_stage']} run_id 不是 {spec['requires_done']}")
+    mf = ROOT / "runs" / spec["requires_done"] / "meta.json"
+    if not mf.exists() or json.loads(mf.read_text(encoding="utf-8")).get("status") != "done":
+        raise SystemExit(f"拒絕：{spec['requires_done']} 尚未完成")
+    bad = verify_aux_manifests(lock, spec["lock_stage"])
+    if bad:
+        raise SystemExit(f"拒絕：鎖定的輸入與 TEST_LOCK 不一致：{bad[:5]}")
+
+
 def guard_split(split: str | None, limit: int | None = None, lock_config: str | None = None, *,
                 stage: str = "t1", run_id: str | None = None, mode: str = "step") -> None:
     """管線各步驟（句向量、候選全集、召回、推論）的 test 保護（CC-1；4-4 審查第 1、3 點）。
@@ -172,6 +199,8 @@ def guard_split(split: str | None, limit: int | None = None, lock_config: str | 
     第 3 點只驗證本 stage 的輸入清單（stage_of(stage)；T1 鎖定的輸入不在 Colab 上）。"""
     if not is_test_split(split):
         return
+    if run_id in EXPORT_ONLY_RUNS:                    # 74 §2.3(b)：只匯出候選的確定性重推論，另有一套更窄的條件
+        return guard_export_only(split, limit, run_id)
     lock = read_lock()
     if lock is None:
         raise SystemExit(f"拒絕 {split}：test 尚未鎖定（先 /lock-final {stage}；CC-1）")

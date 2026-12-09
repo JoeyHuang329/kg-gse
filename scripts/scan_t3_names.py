@@ -9,7 +9,12 @@
 輸出 data/interim/cases/t3_name_scan.csv（不進 git）：scope、case_id、field、candidate、context（前後各 12 字）、in_decisions。
 scope：test_t3_150（T3 輸入：cases＋fewshot）、val_tune20（已送 Colab）、b12_val5（已送 API）、v1_<split>（只計數）。
 
+第二階段（74 §2.3(d)）：`--split test_rest_218`（或 val60）只掃 data/interim/t3/<split>/ 的 cases＋fewshot（已依 name_decisions 遮蔽後的
+T3 輸入），用 N1 句型與 cases.find_names（parse_cases 的規則）兩種方式；命中寫 data/interim/t3/<split>/name_scan.md（含前後文，
+不進 git），終端機只印計數。判定仍記在 name_decisions_t3.csv（CC-34），確認後重跑 make_t3_inputs 才會遮蔽。
+
 用法：python scripts/scan_t3_names.py
+      python scripts/scan_t3_names.py --split test_rest_218
 """
 from __future__ import annotations
 import csv, json, re, sys
@@ -50,7 +55,47 @@ def load(p: Path) -> list[dict]:
     return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
+def scan_split(split: str) -> int:
+    """第二階段：只掃一個 T3 輸入資料夾；輸出 name_scan.md（data/ 下），回報計數。"""
+    y, n = decisions()
+    C.use_name_decisions(yes=(), no=n)
+    t3 = ROOT / "data" / "interim" / "t3" / split
+    cs = load(t3 / "cases.jsonl")
+    few = load(t3 / "fewshot.jsonl")
+    hits, seen = [], set()
+    for src, rows in (("cases", cs), ("fewshot", few)):
+        for c in rows:
+            txt = c.get("X_main") or ""
+            found = [(nm, ctx, "N1") for nm, ctx in scan(txt)]
+            for nm in C.find_names(txt):
+                if "○" in nm:
+                    continue
+                i = txt.find(nm)
+                found.append((nm, txt[max(0, i - 12):i + len(nm) + 12], "find_names"))
+            for nm, ctx, rule in found:
+                if (c["case_id"], nm) in seen:
+                    continue
+                seen.add((c["case_id"], nm))
+                hits.append({"src": src, "case_id": c["case_id"], "candidate": nm, "rule": rule, "context": ctx,
+                             "in_decisions": "y" if nm in y else ("n" if nm in n else "")})
+    md = [f"# {split} 人名掃描（74 §2.3(d)；含案情前後文，只放 data/ 下，不進 git）", "",
+          f"- 案件 {len(cs)} 案＋few-shot {len(few)} 案；命中 {len(hits)} 筆（{len({h['case_id'] for h in hits})} 案）。",
+          "- in_decisions：y＝已在 name_decisions 確認為人名（輸入層應已遮蔽；出現代表遮蔽失敗）；n＝已確認不是人名；空白＝新命中。",
+          "- 判定請記在 data/interim/cases/name_decisions_t3.csv（name, decision＝y/n），再重跑 make_t3_inputs.py --split "
+          f"{split} --stage p2。", "", "| # | 來源 | case_id | 候選 | 規則 | 前後文 | in_decisions |", "|---|---|---|---|---|---|---|"]
+    md += [f"| {i} | {h['src']} | {h['case_id']} | {h['candidate']} | {h['rule']} | {h['context'].replace('|', '｜')} | "
+           f"{h['in_decisions']} |" for i, h in enumerate(hits, 1)]
+    (t3 / "name_scan.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    from collections import Counter as _C
+    print(json.dumps({"split": split, "n_cases": len(cs), "n_hits": len(hits), "n_cases_with_hits": len({h["case_id"] for h in hits}),
+                      "by_rule": dict(_C(h["rule"] for h in hits)), "by_decision": dict(_C(h["in_decisions"] or "new" for h in hits)),
+                      "out": str((t3 / "name_scan.md").relative_to(ROOT))}, ensure_ascii=False))
+    return 0
+
+
 def main() -> int:
+    if len(sys.argv) == 3 and sys.argv[1] == "--split":
+        return scan_split(sys.argv[2])
     y, n = decisions()
     C.use_name_decisions(yes=(), no=n)          # 已確認的 y 另外標示；這裡只看規則能否找到
     rows, counts = [], Counter()

@@ -1,0 +1,107 @@
+# 第二階段（P14；74 §2.3）：configs/t3/common.yaml 的內容＋val60_ids（由 scripts/make_splits_p2.py 產生，不要手改）。
+# 提示模板 v2、few-shot、解碼設定與第一階段相同；G1v2 的 q_end／min_k／max_k 寫在各方法設定檔。
+# T3 共用設定（5-1；62 §5；05 MVS v2）。方法設定檔（configs/t3/<方法>_val.yaml）讀這裡的值。
+# test 版本在 /lock-final t3 時複製到 configs/final_t3/（CC-4）。
+data_version: v1
+model: {name: Qwen/Qwen3-8B, dtype: bfloat16, thinking: false}     # V-13；Colab L4
+prompt:
+  system: configs/t3/prompt_system.txt        # G1、B8、B12 共用同一模板
+  table_chars: 300                            # 附表摘要截斷字數
+  show_q: false                               # C9：不顯示 q 給 LLM
+  version: 2                                  # CC-30 a：系統提示與 few-shot 答案以 <cite>〔無其他適用條文〕</cite> 收尾
+  end_cite: true                              # G1 輸出字串也以結束選項收尾（解析時略過）
+val_cases: {n: 20, seed: 20261127, rule: "val_tune 的 case_id 排序後以 seed 抽 20 案；抽出的順序即執行順序"}
+g1: {q_end: 0.5, pmi: true, domain_prefix: "適用條文：<cite>", max_k: 8, kv_cache: true, score_batch: 1,   # 1＝逐一續寫＋cache 裁回前綴（不複製 cache）
+     lm_norm: mean,              # CC-30 b：LM／domain log p 逐 token 平均（候選與結束選項相同）；診斷 PMI 範圍／η·log q 範圍 = 8.2 > 5
+     stop_rule: end_option}      # CC-30 備案：q_threshold（最佳候選 q < q_end 也停），只在觸發條件成立時用
+b8: {top: 10, max_new_tokens: 400, greedy: true}
+b12: {provider: claude_sonnet, model: claude-sonnet-5-5, max_tokens: 400, budget_usd: 5,
+      note: "Sonnet 5.5 不接受非預設 temperature（400）→ 不送 temperature；thinking 以 between_tools 關閉"}
+qual: {max_new_tokens: 300}
+# ---- 由 make_t3_inputs.py 寫入（固定，不要手改） ----
+val_cases_ids:
+- osha-106-001-06
+- osha-106-003-119
+- osha-106-002-48
+- osha-106-003-68
+- osha-106-002-56
+- osha-106-003-08
+- osha-106-003-75
+- osha-106-002-125
+- osha-106-002-20
+- osha-106-002-53
+- osha-106-002-73
+- osha-106-002-36
+- osha-107-002-03
+- osha-107-002-02
+- osha-106-002-50
+- osha-106-003-98
+- osha-106-002-114
+- osha-106-003-52
+- osha-106-002-19
+- osha-106-002-87
+fewshot_ids:
+- osha-103-003-149
+- osha-104-003-25
+# ---- 由 make_splits_p2.py 寫入（固定，不要手改） ----
+val60_ids:
+- osha-106-001-06
+- osha-106-003-119
+- osha-106-002-48
+- osha-106-003-68
+- osha-106-002-56
+- osha-106-003-08
+- osha-106-003-75
+- osha-106-002-125
+- osha-106-002-20
+- osha-106-002-53
+- osha-106-002-73
+- osha-106-002-36
+- osha-107-002-03
+- osha-107-002-02
+- osha-106-002-50
+- osha-106-003-98
+- osha-106-002-114
+- osha-106-003-52
+- osha-106-002-19
+- osha-106-002-87
+- osha-106-002-30
+- osha-106-003-126
+- osha-106-003-64
+- osha-106-002-32
+- osha-106-002-86
+- osha-106-002-41
+- osha-106-003-15
+- osha-106-002-117
+- osha-106-002-52
+- osha-106-003-05
+- osha-106-003-79
+- osha-106-002-70
+- osha-106-003-99
+- osha-106-003-86
+- osha-106-003-82
+- osha-106-002-95
+- osha-106-002-118
+- osha-106-002-72
+- osha-106-002-111
+- osha-106-002-27
+- osha-106-002-17
+- osha-106-003-02
+- osha-106-003-113
+- osha-106-003-41
+- osha-106-002-77
+- osha-106-003-136
+- osha-106-003-76
+- osha-106-001-01
+- osha-106-002-101
+- osha-106-002-84
+- osha-106-003-32
+- osha-106-002-55
+- osha-106-003-132
+- osha-106-002-88
+- osha-106-002-119
+- osha-106-003-07
+- osha-106-001-03
+- osha-106-001-02
+- osha-106-003-16
+- osha-106-002-82

@@ -14,7 +14,17 @@ test 開頭的 split（5-3）：在 /lock-final t3 **之前**產生，因為 TES
   name_decisions.csv 中確認的姓名在這一層遮蔽成 ○○○（鎖定前審查 B-1；v1 不改）。
   test 的 cases.jsonl **不含 gold**（gold 不離開本機；指標由 scripts/score_t3.py 在本機計算）；不改寫 configs/t3/common.yaml。
 
+第二階段（74 §2.3(c)；P14）：
+- `--split test_rest_218 --stage p2`：只要 p2 未鎖定就允許（T1 已鎖定、t1_export_p2 已完成且為 export_only）。輸出到
+  data/interim/t3/test_rest_218/：cases（v1_p2 的執行順序；不含 gold；確認的姓名遮蔽）、cand_g1.jsonl（BOX＋φ CRC＋q，
+  runs/t1_export_p2）、cand_g1_a1.jsonl（A1＋φ，G1v2-A1q 選做）、cand_b8.jsonl（runs/t1_test 的 RRF 前 10）、證據卡、few-shot、子節點。
+  **不得改寫 test_t3_150 的既有輸入**（p2 只接受 test_rest_218）；清單由 scripts/freeze_t3p2_inputs.py 寫 t3p2_inputs.SHA256SUMS。
+- `--split val_tune --subset val60`：configs/t3/common_p2.yaml 的 val60_ids（順序即執行順序）→ data/interim/t3/val60/；
+  G1 候選與 val_tune 路徑同一算法；另附 cand_g1_a1.jsonl（A1＋φ 的 val 分數）。不改寫 common.yaml。
+
 用法：python scripts/make_t3_inputs.py --split val_tune
+      python scripts/make_t3_inputs.py --split test_rest_218 --stage p2
+      python scripts/make_t3_inputs.py --split val_tune --subset val60
 """
 from __future__ import annotations
 import argparse, hashlib, json, random, sys
@@ -33,6 +43,9 @@ V1 = ROOT / "data" / "processed" / "v1"
 CAND = ROOT / "data" / "interim" / "cand"
 OUT = ROOT / "data" / "interim" / "t3"
 COMMON = ROOT / "configs" / "t3" / "common.yaml"
+COMMON_P2 = ROOT / "configs" / "t3" / "common_p2.yaml"
+V1_P2 = ROOT / "data" / "processed" / "v1_p2"
+EXPORT_P2 = ROOT / "runs" / "t1_export_p2"
 SEED = 20261127
 
 
@@ -71,13 +84,51 @@ def pick_fewshot(seed: int) -> list[str]:
     return out
 
 
+def check_p2_test(split: str) -> None:
+    """第二階段 test 輸入的條件（74 §2.3(c)；§0.3 #6）：T1 已鎖定；p2 尚未鎖定；只接受 test_rest_218；t1_export_p2 已完成。"""
+    lock = read_lock() or {}
+    stages = {s.get("stage") for s in lock.get("stages", [])}
+    if "t1" not in stages:
+        raise SystemExit("拒絕：T1 尚未鎖定")
+    if "p2" in stages:
+        raise SystemExit("拒絕：p2 已鎖定，第二階段的 test 輸入已凍結（t3p2_inputs.SHA256SUMS），不可重寫")
+    if split != "test_rest_218":
+        raise SystemExit(f"拒絕：--stage p2 只產生 test_rest_218（{split} 的既有輸入直接沿用，不重寫）")
+    m = EXPORT_P2 / "meta.json"
+    meta = json.loads(m.read_text(encoding="utf-8")) if m.exists() else {}
+    if meta.get("status") != "done" or meta.get("purpose") != "export_only":
+        raise SystemExit("拒絕：runs/t1_export_p2 尚未完成（先 scripts/export_g1_candidates_p2.py）")
+
+
+def val_candidates(final_name: str, cases: list[dict]) -> list[dict]:
+    """val_tune 的 CRC 集合＋q（與 val_tune 路徑同一算法）：final 設定的 checkpoint 所在 run 的 scores_val_tune＋Platt＋λ̂。"""
+    fin = yaml.safe_load((ROOT / "configs" / "final" / f"{final_name}.yaml").read_text(encoding="utf-8"))
+    if sha(ROOT / fin["checkpoint"]) != fin["checkpoint_sha256"]:
+        raise SystemExit(f"{final_name} 的 checkpoint 雜湊與 final 設定不符")
+    sc = {r["case_id"]: r["scores"] for r in load_jsonl(ROOT / Path(fin["checkpoint"]).parent / "scores_val_tune.jsonl")}
+    thr = 1 - fin["crc"]["lambda_hat"]
+    rows = []
+    for c in cases:
+        q = platt_q(sc[c["case_id"]], fin["platt"]["a"], fin["platt"]["b"])
+        s = sorted((x for x, v in q.items() if v >= thr), key=lambda x: -q[x])
+        rows.append({"case_id": c["case_id"], "event_date": c["event_date"], "candidates": [{"id": x, "q": round(q[x], 6)} for x in s]})
+    return rows
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", required=True)
+    ap.add_argument("--stage", default=None, choices=["p2"], help="第二階段（74 §2.3(c)）")
+    ap.add_argument("--subset", default=None, choices=["val60"], help="val_tune 的子集（74 §2.3(a)）")
     a = ap.parse_args()
     common = yaml.safe_load(COMMON.read_text(encoding="utf-8"))
     test = is_test_split(a.split)
-    if test:
+    p2 = a.stage == "p2"
+    if a.subset and a.split != "val_tune":
+        raise SystemExit("--subset val60 只用於 --split val_tune")
+    if test and p2:
+        check_p2_test(a.split)
+    elif test:
         lock = read_lock() or {}
         stages = {s.get("stage") for s in lock.get("stages", [])}
         if "t1" not in stages:
@@ -87,11 +138,20 @@ def main() -> int:
         t1m = ROOT / "runs" / "t1_test" / "meta.json"
         if not t1m.exists() or json.loads(t1m.read_text(encoding="utf-8")).get("status") != "done":
             raise SystemExit("拒絕 test：runs/t1_test 尚未完成")
-    out = OUT / a.split
+    out = OUT / (a.subset or a.split)
     out.mkdir(parents=True, exist_ok=True)
 
     # 案件
-    if a.split == "val_tune":
+    if a.subset == "val60":
+        ids60 = yaml.safe_load(COMMON_P2.read_text(encoding="utf-8"))["val60_ids"]
+        pool = {c["case_id"]: c for c in load_jsonl(V1 / "val_tune.jsonl")}
+        cases = [pool[i] for i in ids60]
+    elif test and p2:
+        cases = load_jsonl(V1_P2 / f"{a.split}.jsonl")
+        order = json.loads((V1_P2 / "splits_p2.json").read_text(encoding="utf-8"))[a.split]["case_ids"]
+        if [c["case_id"] for c in cases] != order:
+            raise SystemExit(f"{a.split}.jsonl 的順序與 splits_p2.json 不同")
+    elif a.split == "val_tune":
         ids = sorted(c["case_id"] for c in load_jsonl(V1 / "val_tune.jsonl"))
         n = int(common["val_cases"]["n"])
         sel = random.Random(int(common["val_cases"]["seed"])).sample(ids, n)
@@ -125,15 +185,25 @@ def main() -> int:
             s = sorted((x for x, v in q.items() if v >= thr), key=lambda x: -q[x])
             g1.append({"case_id": c["case_id"], "event_date": c["event_date"], "candidates": [{"id": x, "q": round(q[x], 6)} for x in s]})
         rrf = {r["case_id"]: r["ranked"][:10] for r in load_jsonl(CAND / "candidates_val_tune.jsonl")}
+        g1_a1 = val_candidates("t1_a1_phi", cases) if a.subset else None
+    elif test and p2:
+        g1 = load_jsonl(EXPORT_P2 / f"g1_candidates_{a.split}.jsonl")
+        g1_a1 = load_jsonl(EXPORT_P2 / f"g1_candidates_a1_{a.split}.jsonl")
+        rrf = {r["case_id"]: r["ranked"][:10] for r in load_jsonl(ROOT / "runs" / "t1_test" / "cand" / "candidates_test.jsonl")}
     else:
         g1 = load_jsonl(ROOT / "runs" / "t1_test" / "g1_candidates_test_t3_150.jsonl")
         rrf = {r["case_id"]: r["ranked"][:10] for r in load_jsonl(ROOT / "runs" / "t1_test" / "cand" / "candidates_test.jsonl")}
+        g1_a1 = None
     g1_ids = {r["case_id"] for r in g1}
     missing = [c["case_id"] for c in cases if c["case_id"] not in g1_ids]
     if missing:
         raise SystemExit(f"{len(missing)} 案沒有 G1 候選：{missing[:3]}")
     (out / "cand_g1.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in g1 if r["case_id"] in
                                                {c["case_id"] for c in cases}), encoding="utf-8")
+    if g1_a1 is not None:
+        keep_ids = {c["case_id"] for c in cases}
+        (out / "cand_g1_a1.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in g1_a1
+                                                      if r["case_id"] in keep_ids), encoding="utf-8")
     (out / "cand_b8.jsonl").write_text("".join(json.dumps({"case_id": c["case_id"], "candidates": rrf[c["case_id"]]},
                                                           ensure_ascii=False) + "\n" for c in cases), encoding="utf-8")
 
@@ -153,7 +223,7 @@ def main() -> int:
     (out / "fewshot.jsonl").write_text("".join(json.dumps(f, ensure_ascii=False) + "\n" for f in fews), encoding="utf-8")
 
     # 證據卡
-    need = {x["id"] for r in g1 if r["case_id"] in {c["case_id"] for c in cases} for x in r["candidates"]}
+    need = {x["id"] for r in g1 + (g1_a1 or []) if r["case_id"] in {c["case_id"] for c in cases} for x in r["candidates"]}
     need |= {x for c in cases for x in rrf[c["case_id"]]} | {x for f in fews for x in f["card_ids"]}
     nodes = load_jsonl(ROOT / "data" / "interim" / "kg" / "legal_nodes.jsonl")
     cards = build_cards(nodes, need, int(common["prompt"]["table_chars"]))
@@ -178,7 +248,7 @@ def main() -> int:
 
     head = COMMON.read_text(encoding="utf-8").split("\n# ---- 由 make_t3_inputs.py 寫入")[0].rstrip()
     tail = {"val_cases_ids": common.get("val_cases_ids"), "fewshot_ids": common["fewshot_ids"]}
-    if not test:
+    if not test and not a.subset:
         COMMON.write_text(head + "\n# ---- 由 make_t3_inputs.py 寫入（固定，不要手改） ----\n" +
                           yaml.safe_dump(tail, allow_unicode=True, sort_keys=False), encoding="utf-8")
     sizes = [len(r["candidates"]) for r in g1 if r["case_id"] in {c["case_id"] for c in cases}]
