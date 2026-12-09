@@ -50,3 +50,14 @@ def test_report_citations_numbered_in_order_and_listed():
     assert first == list(range(1, len(first) + 1))                      # 依第一次引用的順序編號、連續
     listed = [int(x) for x in re.findall(r"^\[(\d+)\]", refs, flags=re.M)]
     assert listed == first                                               # 每一筆都被引用、沒有多餘
+
+
+def test_report_math_uses_left_right_not_big():
+    """83 §3：\\Big 轉成 Word 公式時括號配對會錯 → 一律用 \\left … \\right。"""
+    f = ROOT / "report" / "report_tanet.md"
+    if not f.exists():
+        pytest.skip("報告尚未建立")
+    t = f.read_text(encoding="utf-8")
+    assert not re.search(r"\\[Bb]ig+[lr]?[\[\(\{\|\]\)\}\\]", t)
+    assert "測試只執行一次" not in t
+    assert not re.search(r"[\w.]+@[\w.]+\.\w+", t)                        # 不放 email（正式 docx 由使用者填）

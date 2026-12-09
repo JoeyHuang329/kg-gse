@@ -1,10 +1,12 @@
 ---
 title: 知識圖譜驅動之約束生成：結合版本化法規圖譜與幾何空間嵌入抑制法規引用幻覺之研究
 title_en: "Knowledge-Graph-Driven Constrained Generation: Suppressing Statutory Citation Hallucination with a Versioned Regulation Graph and Geometric Embeddings"
-authors: "{{作者一}} 1*，{{作者二}} 2"
+authors: "{{黃旭寬}} 1，{{陳玟佑}} 2，{{陳柏宇}} 3，{{卞中佩}} 4*"
 affiliations:
-  - "1 {{單位一}}（{{聯絡信箱}}）"
-  - "2 {{單位二}}"
+  - "1 {{國立清華大學資訊工程學系}}（{{聯絡信箱}}）"
+  - "2 {{國立政治大學創新國際學院}}"
+  - "3 {{國立政治大學應用數學系}}"
+  - "4 {{國立政治大學創新國際學院}}"
   - "* 通訊作者"
 abstract: |
   {{摘要：P16-1 依 76 §2.1 填入（約 350 字）}}
@@ -46,7 +48,7 @@ keywords_en: legal hallucination, regulation knowledge graph, box embeddings, co
 
 1. **資料與圖譜**：從公開 PDF 解析出 61 部法規、133 個版本的條、項、款、目、附表與公式，建立含跨版本對齊的版本化法規圖譜；報告引用的內容一致性為 99.7%。
 2. **方法**：圖聚合加盒子適用度模型，以 CRC 形成候選集合；約束生成只在集合內選擇，依構造排除 H1、H2。
-3. **評估**：在完整候選全集上做時間切分；兩個階段的主要比較都在看測試集之前寫入設定檔並鎖定，測試只執行一次；負面結果與代價一併報告。
+3. **評估**：在完整候選全集上做時間切分；兩個階段的主要比較都在看測試集之前寫入設定檔並鎖定，測試集的模型輸出只計算一次；負面結果與代價一併報告。
 4. **改善與穩健性**：第二階段修正約束生成的停止準則，在從未用於生成評估的 218 案上重新檢定，並以時間滾動驗證檢查幾何模型的結論。
 
 # 2. 相關研究
@@ -59,7 +61,7 @@ keywords_en: legal hallucination, regulation knowledge graph, box embeddings, co
 
 **幾何嵌入。** 盒子嵌入以超矩形表示概念，交集與體積具有機率語意 [20]；Gumbel 盒子改善訓練時的局部不可辨識問題 [21]，平滑化也有相同目的 [22]。盒子已用於知識庫補全 [23]，以及以包含關係表示標籤分類樹的多標籤分類 [24]。本研究把條文表示為盒子、案件表示為點，並以法規階層與母法括號關係作為包含約束；圖聚合採用關係圖卷積的簡化形式 [25]，負例加權參考 [26]。
 
-**校準與 conformal。** 本研究以 Platt 校準 [27] 把分數轉成機率，再以 CRC [28] 在校準集上決定門檻，控制候選集合的期望偽陰性率。conformal 的保證依賴可交換性；在共變量轉移下，可以用似然比加權的 conformal 修正 [29]，本研究第二階段以此檢查近年臺中市案件的涵蓋率。
+**校準與 conformal。** 本研究以 Platt 校準 [27] 把分數轉成機率，再以 CRC [28] 在校準集上決定門檻，控制候選集合的期望偽陰性率。conformal 的保證依賴可交換性；在共變量轉移下，可以用似然比加權的 conformal 修正 [29]；本研究第二階段發現，校準集缺少目標來源時，加權無法修正涵蓋率。
 
 # 3. 資料與版本化法規知識圖譜
 
@@ -87,10 +89,9 @@ keywords_en: legal hallucination, regulation knowledge graph, box embeddings, co
 
 ## 3.5 代表性
 
-測試集與公開網 107–115 年的災害類型分布，總變異距離 TVD＝0.076，公開網占比 ≥ 1% 的類型在測試集中都有出現（表 1）。由於測試集中時期與來源重疊（2019 年以後只有臺中市），另以訓練集與調參、校準集中事故日 104–107 年的同期案件比較兩個來源；臺中市同期只有 7 案，只能作為方向參考。
+測試集與公開網 107–115 年的災害類型分布，總變異距離 TVD＝0.076，公開網占比 ≥ 1% 的類型在測試集中都有出現（表 1a）。由於測試集中時期與來源重疊（2019 年以後只有臺中市），另以訓練集與調參、校準集中事故日 104–107 年的同期案件比較兩個來源；臺中市同期只有 7 案，只能作為方向參考（表 1b）。
 
-**表 1 代表性與同期來源比較**
-
+Table: 表 1a 代表性：測試集與公開網的災害類型分布
 | 項目 | 測試集 | 公開網 107–115 年 |
 |---|---|---|
 | 案數 | 368 | 2,521 |
@@ -99,6 +100,7 @@ keywords_en: legal hallucination, regulation knowledge graph, box embeddings, co
 | 被撞 | 0.079 | 0.051 |
 | 災害類型 TVD | 0.076 | — |
 
+Table: 表 1b 同期來源比較（訓練集、調參集與校準集中事故日 104–107 年的案件）
 | 同期來源（104–107 年） | 案數 | 混合召回 R@50 | 平均 gold 條數 |
 |---|---|---|---|
 | 職安署彙編 | 792 | 0.963 | 2.27 |
@@ -118,7 +120,7 @@ $U(t)$ 是事故日有效版本中、屬於義務類法規的條文，所有方�
 
 **圖聚合。** 條文節點 $p$ 的句向量 $h_p$ 先經一層、關係平均的聚合 [25]：
 
-$$h'_p=\Big[h_p\ \Big\|\ \frac{1}{|R_p|}\sum_{r\in R_p}W_r\,\frac{1}{|N_r(p)|}\sum_{u\in N_r(p)}h_u\Big]$$
+$$h'_p=\left[h_p\;\Vert\;\frac{1}{|R_p|}\sum_{r\in R_p}W_r\,\frac{1}{|N_r(p)|}\sum_{u\in N_r(p)}h_u\right]$$
 
 其中關係 $r$ 為 HAS_PART、REFERS_TO、DELEGATED_BY 及其反向，以及 SAME_CONCEPT（同一概念的各版本條文彼此相連）；$R_p$ 只計 $p$ 有鄰居的關係，$W_r$ 不含偏差。
 
@@ -128,25 +130,25 @@ $$B_p=[c_p-w_p,\ c_p+w_p],\quad c_p=f_c(h'_p),\quad w_p=\mathrm{softplus}(f_w(h'
 
 $f_c$、$f_w$、$f_z$ 為兩層前饋網路，$e_x$ 為案情的句向量，$\epsilon=10^{-4}$。幾何適用度是點落在盒子內的軟隸屬度（溫度 $\tau$）：
 
-$$g(x,p)=\sum_{d=1}^{D}\Big[\log\sigma\Big(\frac{z_{x,d}-c_{p,d}+w_{p,d}}{\tau}\Big)+\log\sigma\Big(\frac{c_{p,d}+w_{p,d}-z_{x,d}}{\tau}\Big)\Big]$$ {.wide}
+$$g(x,p)=\sum_{d=1}^{D}\left[\log\sigma\left(\frac{z_{x,d}-c_{p,d}+w_{p,d}}{\tau}\right)+\log\sigma\left(\frac{c_{p,d}+w_{p,d}-z_{x,d}}{\tau}\right)\right]$$ {.wide}
 
 **適用度分數。** 加上召回特徵 $\phi$（三路分數在該案全集內的標準化值，以及三路與 RRF 的 $1/(60+\text{名次})$，共 7 維）：
 
-$$s(x,p)=g(x,p)+\mathbf w^\top\phi(x,p)+b,\qquad \hat p(x,p)=\sigma\big(s(x,p)\big)$$
+$$s(x,p)=g(x,p)+\mathbf w^\top\phi(x,p)+b,\qquad \hat p(x,p)=\sigma\left(s(x,p)\right)$$
 
 **條文之間的包含。** 以 Gumbel 盒子（溫度 $\beta$）[20], [21] 計算條件機率，交集的上下界以 $\beta\,\mathrm{logsumexp}$ 平滑：
 
-$$\log P(B_g\mid B_s)=\log\mathbb E\,\mathrm{Vol}(B_s\cap B_g)-\log\mathbb E\,\mathrm{Vol}(B_s),\qquad \mathbb E\,\mathrm{Vol}(B)=\prod_{d}\beta\,\mathrm{softplus}\Big(\frac{hi_d-lo_d}{\beta}-2\gamma\Big)$$ {.wide}
+$$\log P(B_g\mid B_s)=\log\mathbb E\,\mathrm{Vol}(B_s\cap B_g)-\log\mathbb E\,\mathrm{Vol}(B_s),\qquad \mathbb E\,\mathrm{Vol}(B)=\prod_{d}\beta\,\mathrm{softplus}\left(\frac{hi_d-lo_d}{\beta}-2\gamma\right)$$ {.wide}
 
 $\gamma$ 為 Euler 常數。
 
 **訓練目標。**
 
-$$\mathcal L=-\overline{\log\hat p^{+}}-\sum_j v_j\log(1-\hat p^{-}_j)+\lambda_\text{sub}\big(\mathcal L_\text{sub}+\mathcal L^{-}_\text{sub}\big)+\lambda_\text{vol}\mathcal L_\text{vol}$$ {.wide}
+$$\mathcal L=-\overline{\log\hat p^{+}}-\sum_j v_j\log(1-\hat p^{-}_j)+\lambda_\text{sub}\left(\mathcal L_\text{sub}+\mathcal L^{-}_\text{sub}\right)+\lambda_\text{vol}\mathcal L_\text{vol}$$ {.wide}
 
 - 適用度項：正例取平均；負例（候選前 50 名中的非 gold 與同章兄弟條文，每個正例 8 個）以自對抗權重 $v=\mathrm{softmax}(\kappa\log\hat p^-)$ 加權 [26]。
 - $\mathcal L_\text{sub}=-\log P(B_g\mid B_s)$：同一括號中「具體條文 ⊑ 母法款」、母法的款 ⊑ 項，以及項 ⊑ 其所屬的條。
-- $\mathcal L^{-}_\text{sub}=-\log\big(1-P(B_{g'}\mid B_s)\big)$：具體條文不應落入同一項的其他款；項不應落入同章的另一條。
+- $\mathcal L^{-}_\text{sub}=-\log\left(1-P(B_{g'}\mid B_s)\right)$：具體條文不應落入同一項的其他款；項不應落入同章的另一條。
 - $\mathcal L_\text{vol}$：盒子對數期望體積超過「全部條文盒子的中位數＋2」的部分。
 - 本研究取 $D=64$、$\tau=\beta=0.1$、$\kappa=1$、$\lambda_\text{sub}=0.1$、$\lambda_\text{vol}=0.01$；以調參集的 example-F1 早停。
 
@@ -154,9 +156,9 @@ $$\mathcal L=-\overline{\log\hat p^{+}}-\sum_j v_j\log(1-\hat p^{-}_j)+\lambda_\
 
 ## 4.4 校準與 CRC
 
-以校準集擬合 Platt 校準 [27]，$q(x,p)=\sigma\big(a\,s(x,p)+b'\big)$。CRC [28] 以校準集上的平均偽陰性率 $\hat R_n(\lambda)$ 決定門檻：
+以校準集擬合 Platt 校準 [27]，$q(x,p)=\sigma\left(a\,s(x,p)+b'\right)$。CRC [28] 以校準集上的平均偽陰性率 $\hat R_n(\lambda)$ 決定門檻：
 
-$$\hat\lambda=\inf\Big\{\lambda:\frac{n}{n+1}\hat R_n(\lambda)+\frac{1}{n+1}\le\alpha\Big\},\qquad C(x)=\{p:q(x,p)\ge1-\hat\lambda\}$$ {.wide}
+$$\hat\lambda=\inf\left\{\lambda:\frac{n}{n+1}\hat R_n(\lambda)+\frac{1}{n+1}\le\alpha\right\},\qquad C(x)=\{p:q(x,p)\ge1-\hat\lambda\}$$ {.wide}
 
 偽陰性率以全部 gold 為分母，前 50 名以外的 gold 一律算漏掉。$\alpha=0.1$ 時 $\hat\lambda=0.97$，即門檻 $q\ge0.03$。條文推論的主要比較使用 top-$k$ 集合（$k$ 在調參集上選定，本方法 $k=2$）；CRC 集合交給約束生成。
 
@@ -164,18 +166,17 @@ $$\hat\lambda=\inf\Big\{\lambda:\frac{n}{n+1}\hat R_n(\lambda)+\frac{1}{n+1}\le\
 
 骨幹為 Qwen3-8B [33]（關閉思考模式）。提示包含 2 個訓練集範例、案情，以及 $C(x)$ 中全部條文的證據卡（條文全文含項款編號）。第 $t$ 個引用槽對剩餘候選與結束選項「〔無其他適用條文〕」計分：
 
-$$S_t(c)=\overline{\log p_\theta(c\mid x,y_{<t})}-\overline{\log p_\theta(c\mid\text{domain})}+\eta\log q(x,c),\qquad c\in\big(C(x)\setminus y_{<t}\big)\cup\{\text{END}\}$$ {.wide}
+$$S_t(c)=\overline{\log p_\theta(c\mid x,y_{<t})}-\overline{\log p_\theta(c\mid\text{domain})}+\eta\log q(x,c),\qquad c\in\left(C(x)\setminus y_{<t}\right)\cup\{\text{END}\}$$ {.wide}
 
 前兩項是逐 token 平均的領域條件 PMI [19]，domain 為固定前綴「適用條文：」；結束選項的先驗為 $\eta\log q_\text{end}$。取分數最高者，選到結束選項就停止，最多 8 條。第一階段 $q_\text{end}=0.5$，$\eta=4$ 在調參集上依引用 F1 選定。模型只能輸出候選中的完整字串「法規名稱＋條號」，候選又只來自 $U(t)$，因此 H1、H2 依構造為 0。
 
 第一階段的約束生成偏向保守（第 6 章）。第二階段的**修正停止準則**有兩處改動：
 
-$$|y_{<t}|<\text{min}_k\ \Rightarrow\ \text{END}\notin\arg\max,\qquad t^*=\arg\max_{t}\ \text{exF1}_{\text{調參集}}\big(\{c:q(x,c)\ge t\}\big)$$ {.wide}
+$$|y_{<t}|<\text{min}_k\ \Rightarrow\ \text{END}\notin\arg\max,\qquad t^*=\arg\max_{t}\ \text{exF1}_{\text{調參集}}\left(\{c:q(x,c)\ge t\}\right)$$ {.wide}
 
 已選條數少於 $\text{min}_k$ 時結束選項不參與選擇；$q_\text{end}$ 改由調參集上「門檻集合」的 example-F1 校準，得 $t^*=0.30$。在調參集的 60 案上，以 $q_\text{end}\in\{0.30,0.20,0.10\}$ 與 $\text{min}_k\in\{0,1\}$ 共 6 個設定（另加最多 2 條的參考設定）比較引用 F1，依事前規則選定 $\text{min}_k=1$、$q_\text{end}=0.20$、最多 8 條；$\eta$ 維持 4。
 
-**表 2 方法一覽**
-
+Table: 表 2 方法一覽
 | 方法 | 候選 | 選擇方式 | 幾何先驗 |
 |---|---|---|---|
 | 約束生成 | CRC 集合 | 逐槽 PMI＋$\eta\log q$ | 有（$\eta=4$） |
@@ -190,10 +191,9 @@ $$|y_{<t}|<\text{min}_k\ \Rightarrow\ \text{END}\notin\arg\max,\qquad t^*=\arg\m
 
 ## 5.1 兩階段的事前登記
 
-兩個階段都在看測試集之前，把設定檔、主要比較、檢定方向與樣本規則寫入檔案並計算雜湊鎖定；測試只執行一次。條文推論與第一階段生成分段鎖定。第二階段鎖定前，修正停止準則的參數只在調參集上選定，評估樣本是第一階段生成實驗從未執行過的 218 案。所有主要比較都以 Holm 校正 [34]（$\alpha=0.05$、單尾），差值的信賴區間以案件層級成對 bootstrap（10,000 次）估計。
+兩個階段都在看測試集之前，把設定檔、主要比較、檢定方向與樣本規則寫入檔案並計算雜湊鎖定；測試集的模型輸出只計算一次。條文推論與第一階段生成分段鎖定。第二階段鎖定前，修正停止準則的參數只在調參集上選定，評估樣本是第一階段生成實驗從未執行過的 218 案。所有主要比較都以 Holm 校正 [34]（$\alpha=0.05$、單尾），差值的信賴區間以案件層級成對 bootstrap（10,000 次）估計。
 
-**表 3 主要比較**
-
+Table: 表 3 主要比較
 | 編號 | 比較 | 指標 | 方向 |
 |---|---|---|---|
 | ① | 本方法 vs BM25 | example-F1 | 較高 |
@@ -233,7 +233,7 @@ $$|y_{<t}|<\text{min}_k\ \Rightarrow\ \text{END}\notin\arg\max,\qquad t^*=\arg\m
 
 [3] Z. Sun, S. Vashishth, S. Sanyal, P. Talukdar, and Y. Yang, “A re-evaluation of knowledge graph completion methods,” in *Proc. ACL 2020*, 2020, pp. 5516–5522.
 
-[4] V. Ovcharov, “Citation grounding measures the oracle: Graph coverage determines reported LLM hallucination rates in law,” arXiv:2606.00898, 2026.
+[4] V. Ovcharov, “Citation grounding measures the oracle: Graph coverage determines reported LLM hallucination rates in law,” arXiv:2606.00898 (revised version; v1 titled “Citation grounding: Detecting and reducing LLM citation hallucinations via legal citation graphs”), 2026.
 
 [5] T. Gao, H. Yen, J. Yu, and D. Chen, “Enabling large language models to generate text with citations,” in *Proc. EMNLP 2023*, Singapore, 2023, pp. 6465–6488.
 
@@ -255,7 +255,7 @@ $$|y_{<t}|<\text{min}_k\ \Rightarrow\ \text{END}\notin\arg\max,\qquad t^*=\arg\m
 
 [14] C. Mavromatis and G. Karypis, “GNN-RAG: Graph neural retrieval for efficient large language model reasoning on knowledge graphs,” in *Findings of ACL 2025*, Vienna, Austria, 2025, pp. 16682–16699.
 
-[15] L. Luo, Z. Zhao, C. Gong, G. Haffari, and S. Pan, “Graph-constrained reasoning: Faithful reasoning on knowledge graphs with large language models,” in *Proc. ICML 2025*, PMLR 267, 2025, pp. 41540–41565.
+[15] L. Luo, Z. Zhao, G. Haffari, Y.-F. Li, C. Gong, and S. Pan, “Graph-constrained reasoning: Faithful reasoning on knowledge graphs with large language models,” in *Proc. ICML 2025*, PMLR 267, 2025, pp. 41540–41565.
 
 [16] C. Hokamp and Q. Liu, “Lexically constrained decoding for sequence generation using grid beam search,” in *Proc. ACL 2017*, Vancouver, Canada, 2017, pp. 1535–1546.
 

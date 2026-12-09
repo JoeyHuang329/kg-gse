@@ -2,14 +2,14 @@
 
 ## 現在
 - 階段：**p2 已鎖定**（commit eaa7e8b）；**P15-0（T1 穩健性 P0、P1、P2）與 P16-0（報告第 1–5、9 章）完成**（12/10 夜，使用者睡覺期間）。
-  等：Colab p2test 輸出（→ P15-1）、U-3（使用者把上限改成 15 並確認後）、cowork 的書目核對清單。
+  等：Colab p2test 輸出（→ P15-1）、U-3（上限已改 15；P15-1 驗證完再列指令）、cowork 的書目核對清單。
   val60 選定設定 5（min_k 1、q_end 0.20、max_k 8、η 4；results/p2/t3_val60.md）。
   第一階段（M1–M7）✅，報告初稿 results/report_draft.md。
 - 資料版本：v1（不變）；第二階段切分 data/processed/v1_p2（test_rest_218、splits_p2.json、p2.SHA256SUMS；v1 不改）；圖譜 kg-v1（不變）。
 - T1 候選匯出：runs/t1_export_p2（只匯出；11 方法×top-k/CRC×368 案與 t1_test 逐案相同，t150 匯出逐位元相同；之後 --verify-rerun 補寫分數檔，匯出再次逐位元相同）。
 - t*＝0.30（val_tune ex-F1 0.640；results/p2/qend_calibration.json）。val60 網格：q_end 0.30／0.20／0.10 × min_k 0／1（max_k 8）＋設定 7（min_k 1、q_end 0.30、max_k 2）。
 - 最後一次全綠測試：680 passed, 9 skipped, 1 warning in 178.42s（P15／P16 收尾，2026-12-10 夜）
-- API 花費累計：USD 8.57（帳本 625 筆；含 U-1、U-2）。上限 10；**U-3 前使用者會把 .env 的上限改成 15 並確認**，之前不做任何付費呼叫。
+- API 花費累計：USD 8.57（帳本 625 筆；含 U-1、U-2）。上限 **15**（使用者 12/10 06:10 同意；W-08 補記；正式裁定改為全數，仍照登記的固定順序、預算用完即停）。U-3 等 P15-1 驗證完再列指令。
 - 表 10（results/tables/t10_t1_robust.md；make_tables --stage p2）：10a 公平盒子 vs 點、10b 種子變異、10c 加權 CRC、10d 結構盒子、10e X_hard。
 - 報告：report/report_tanet.md 第 1–5、9 章（約 5.4 頁；摘要、第 6–8 章待 P16-1）；report/references.md（37 筆，5 筆待核對）；scripts/check_report_numbers.py（目前 53 個數字全部找到來源）。
 - 裁定器驗證（U-1，h3_40 35 筆）：三類一致率 0.800、三類 κ 0.585、二元 κ 0.679 → 0.4 ≤ κ < 0.6，表 9 只放附錄（results/p2/judge_validation.md）。
@@ -19,17 +19,20 @@
 **12/11 早上（使用者起床後）**
 1. 使用者：Drive 殘留檢查（P14-1a）的結果；Colab p2test 的輸出下載到 `data/interim/colab_in/p2test/` → 貼 77 的 P15-1
    （驗證、計分、P1–P3＋Holm、表 8、8b；表 8 要加 strict_precision 欄；B12／B12C 的 run 已在本機 runs/）。
-2. 使用者：`.env` 的 CLAUDE_BUDGET_USD 改成 15 並在對話中確認 → Claude Code 列 U-3 指令（裁定器 κ＝0.585，依門檻表 9 只放附錄）。
-   **在使用者確認前不做任何付費呼叫**（帳本 8.57）。
-3. 使用者：docs/plans/81、82、83 目前是未追蹤檔（使用者說 81 早上放；82 是書目核對、83 是 TANET 轉檔）。確認後：
-   - Claude Code 依 notebook 的 P2-0 同步 81 的 A-3／B-3（P2-0 段落、「格 5 一定要跑」）；
-   - repo 根目錄的 fig1_arch.dot、report_tanet_sample.md、scripts/tanet_build.py（83 的交付物；sample_TANET.* 不進 repo）依 83 搬到 report/fig 等位置。
-4. cowork 的書目核對清單到了 → 更新 report/references.md 與報告文獻（目前待核對：Ovcharov2026、Luo2025、DeCao2021、Li2019、Landis1977；Wilson1927 未引用）。
-5. P16-1（第 6–8 章、摘要）：6.6 用表 10a（必寫）、10b（種子變異 ≈ ① 的差值，討論要寫）、10c（加權 CRC 修不了：支撐不重疊）；10d、10e 進附錄。
+2. ✅ 上限已改 15（使用者 12/10 06:10 同意；DECISIONS W-08 補記；正式裁定改為全數，照登記的固定順序）。U-3 等 P15-1 驗證完再列指令。
+3. ✅ 81 已依 notebook 同步 A-3／B-3（P2-0、格 5 必跑、P2-3／P2-4 開頭的 assert）；83 的交付物已搬：scripts/tanet_build.py、report/report_tanet_sample.md、
+   report/fig/fig1_arch.dot；sample_TANET.* 已刪；範本複製到 docs/tanet/TANET_定稿格式.docx。**還缺 report/fig/fig1_arch.png**（本機沒有 graphviz；P16-2 產生）。
+4. ✅ 文獻：[4] Ovcharov（全名確認、修訂版標題）、[15] Luo（PMLR 6 位作者）、[17]、[22] 改 ✓；只剩 [37] Landis1977 △（照放）。
+5. P16-1（第 6–8 章、摘要）必寫（使用者 12/10 裁決）：
+   - 盒子 vs 點的措辭**照抄**：「盒子在長尾條文上的優勢依賴維度設定與資料切分：在參數量對齊的滾動驗證上為正，在事前登記的測試集比較上為負且不顯著。本研究不宣稱盒子在長尾上穩定優於點向量。」
+   - 討論：種子標準差（0.04–0.07）與比較 ① 的差值同量級，① 的 CI 只反映案件抽樣。
+   - 10c 寫成「校準集缺少目標來源時，加權 CRC 無法修正」；以交叉驗證選 C 的版本標為**事後探索**。10d、10e 進附錄。
+   - 第 8 章限制：揭露鎖定前三處對測試集 gold 的描述性讀取（資料卡覆蓋率、版本對齊抽查、表 1b），以及 t1_export_p2 的確定性重推論（逐案相同、未產生新評估數字）。
+   - 報告用語：「測試集的模型輸出只計算一次」（不寫「測試只執行一次」）。
    第 9 章的 API 總花費 `{{API 總花費}}` 等 U-3 後填；作者、單位等欄位由使用者填。
 
 ## 待使用者確認（MVS 下可延後，不擋 M3）
-- 【P15-a】表 10a 的解讀：滾動驗證（不碰 test、3 種子、描述性）中，參數量對齊後盒子的 tail-F1 **高於**點向量
+- ✅ 【P15-a】已裁決（12/10，見「下一步」5 的措辭）。原記錄：表 10a 的解讀：滾動驗證（不碰 test、3 種子、描述性）中，參數量對齊後盒子的 tail-F1 **高於**點向量
   （D64 vs D128：+0.174 [+0.135, +0.214]；D128 vs D256：+0.051 [+0.015, +0.086]；ex-F1 差 +0.001、+0.028）。這與第一階段比較 ④（測試集、單一種子，
   不拒絕 H0）方向相反。報告建議寫法：「④ 的負面結果在測試集上成立，但在滾動驗證上不穩定、且種子變異大（10b）；
   盒子的長尾優勢不能排除，也不能宣稱」。第一階段的數字與結論不改。請確認措辭方向。

@@ -1,0 +1,15 @@
+digraph G {
+  rankdir=LR; nodesep=0.25; ranksep=0.35;
+  node [shape=box, style="rounded,filled", fontname="Noto Sans CJK TC", fontsize=10, fillcolor="#F2F2F2", color="#555555"];
+  edge [color="#555555", arrowsize=0.6];
+  x  [label="案情 x\n（事故日 t）", fillcolor="#FFFFFF"];
+  subgraph cluster_kg { label="① 版本化法規知識圖譜（H1、H2）"; fontname="Noto Sans CJK TC"; fontsize=9; color="#888888"; style=dashed;
+    U [label="候選全集 U(t)\n事故日有效條文"]; }
+  subgraph cluster_geo { label="② 幾何適用度模型（H3）"; fontname="Noto Sans CJK TC"; fontsize=9; color="#888888"; style=dashed;
+    R [label="混合召回\nRRF 前 50"]; B [label="圖聚合＋盒子\n適用度 q(x,p)"]; C [label="CRC 集合\nC(x)"]; }
+  subgraph cluster_gen { label="③ 約束解碼"; fontname="Noto Sans CJK TC"; fontsize=9; color="#888888"; style=dashed;
+    G [label="LLM 逐槽選擇\nPMI＋η·log q"]; }
+  y [label="引用條文\n（只來自 C(x)）", fillcolor="#FFFFFF"];
+  x -> U -> R -> B -> C -> G -> y;
+  B -> G [style=dashed, label=" 先驗", fontsize=8, fontname="Noto Sans CJK TC"];
+}
