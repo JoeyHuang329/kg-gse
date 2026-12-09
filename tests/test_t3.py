@@ -132,7 +132,9 @@ def test_run_t3_refuses_test_before_t3_lock(tmp_path):
 
 def test_run_t3_refuses_limit_and_model_override_on_test():
     src = (ROOT / "scripts" / "run_t3.py").read_text(encoding="utf-8")
-    assert 'guard_split(split, a.limit, lock_config=cfg["_path"], stage=f"t3_{method}", run_id=run_id, mode="resume")' in src
+    assert ('guard_split(split, a.limit, lock_config=cfg["_path"], stage=cfg.get("lock_stage", f"t3_{method}"), run_id=run_id,'
+            in src)                                   # 第二階段：stage 鍵可由設定檔 lock_stage 指定（預設不變）
+    assert 'mode="resume")' in src
     assert "if a.model or a.run_id:" in src
 
 

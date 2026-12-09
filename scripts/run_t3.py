@@ -8,6 +8,9 @@
 cards.json、fewshot.jsonl、children.json；判定 H1／H2 用 data/interim/versions、laws、alignment/concepts.json、configs 的
 law_classes.yaml 與 article_effective_overrides.yaml（LawIndex；CC-9）。
 - G1：gen_select.select_citations，PMI_DC＋η·log q，結束選項 q_end＝0.5，max_k＝min(|S|, 8)；前綴 KV cache 共用（kv_cache）。
+- 第二階段（74 §2.2、§2.4）：G1 系列 method＝g1v2｜g1v2a1q（η 取設定檔）、b11v2（η＝0）；設定檔可覆寫 q_end、min_k、max_k、
+  cand_g1_file（G1v2-A1q：cand_g1_a1.jsonl）；空集合記 empty_reason（no_candidates｜end_chosen）。
+  鎖定 stage 鍵取設定檔的 lock_stage（第二階段 p2_<方法>_<rest|t150>），預設 t3_<method>。
 - B11：G1、η＝0。B8：Qwen3-8B 自由生成（max_new_tokens 400、貪婪），citations.py 解析；解析失敗計數、不丟掉。
 - B12：Claude Sonnet 5.5，經 kggse.llm_client（提示與條文同 B8；預算上限；超過即停止並寫檔）。
 - qual：讀 G1 run 的輸出，生成 3–5 句理由（max_new_tokens 300；不算指標）。G1-fine（選做）：G1 選出條文的項款子選擇（子節點 q 均勻）。
@@ -164,7 +167,7 @@ def summarize(rows: list[dict]) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", required=True)
-    ap.add_argument("--method", default=None, help="g1|b11|b8|b12|qual|g1_fine（預設取設定檔）")
+    ap.add_argument("--method", default=None, help="g1|b11|b8|b12|qual|g1_fine|g1v2|g1v2a1q|b11v2|b8c|b12c（預設取設定檔）")
     ap.add_argument("--split", default=None, help="預設取設定檔")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--model", default=None, help="換模型（冒煙測試用；test 禁止）")
@@ -188,7 +191,8 @@ def main() -> int:
             raise SystemExit("test 不得換模型或覆寫 run_id")
         if a.inputs:
             raise SystemExit("test 不得以 --inputs 換輸入資料夾（guard 驗證的是設定檔指定的資料夾；鎖定前審查 B-3）")
-        guard_split(split, a.limit, lock_config=cfg["_path"], stage=f"t3_{method}", run_id=run_id, mode="resume")
+        guard_split(split, a.limit, lock_config=cfg["_path"], stage=cfg.get("lock_stage", f"t3_{method}"), run_id=run_id,
+                    mode="resume")
     inputs = Path(a.inputs) if a.inputs else ROOT / cfg["inputs"]
     cases = load_jsonl(inputs / "cases.jsonl")
     limit = a.limit if a.limit is not None else cfg.get("limit_cases")
@@ -196,7 +200,7 @@ def main() -> int:
         cases = cases[:limit]
     cards = json.loads((inputs / "cards.json").read_text(encoding="utf-8"))
     fews = load_jsonl(inputs / "fewshot.jsonl")
-    g1c = {r["case_id"]: r["candidates"] for r in load_jsonl(inputs / "cand_g1.jsonl")}
+    g1c = {r["case_id"]: r["candidates"] for r in load_jsonl(inputs / cfg.get("cand_g1_file", "cand_g1.jsonl"))}
     b8c = {r["case_id"]: r["candidates"] for r in load_jsonl(inputs / "cand_b8.jsonl")}
     system_tmpl = (ROOT / com["prompt"]["system"]).read_text(encoding="utf-8")
 
@@ -248,7 +252,7 @@ def main() -> int:
           (f"；本次處理到第 {a.stop_after} 案為止（{len(todo)} 案）" if a.stop_after is not None else ""))
 
     hf = None
-    if method in ("g1", "b11", "b8", "qual", "g1_fine"):
+    if method in G1_FAMILY + ("b8", "b8c", "qual", "g1_fine"):
         hf = HF(a.model or com["model"]["name"], com["model"]["dtype"], a.device or ("cuda" if __import__("torch").cuda.is_available() else "cpu"))
     client = None
     if method == "b12":
@@ -287,6 +291,26 @@ class _Budget(Exception):
     pass
 
 
+G1_FAMILY = ("g1", "b11", "g1v2", "g1v2a1q", "b11v2")
+
+
+def g1_params(cfg: dict, com: dict) -> dict:
+    """G1 系列的選擇參數：設定檔（第二階段）覆寫 common 的 g1 區塊；q_end 不可是 TBD（74 §2.7）。"""
+    q_end = cfg.get("q_end", com["g1"]["q_end"])
+    if not isinstance(q_end, (int, float)) or not 0 < float(q_end) < 1:
+        raise SystemExit(f"q_end 必須是 (0, 1) 的數值（收到 {q_end!r}）")
+    return {"q_end": float(q_end), "min_k": int(cfg.get("min_k", 0)), "max_k": int(cfg.get("max_k", com["g1"]["max_k"]))}
+
+
+def empty_reason(chosen: list, trace: list, strs: list) -> str | None:
+    """空集合的原因（74 §2.2）：no_candidates（CRC 集合是空的）｜end_chosen（第一槽選了結束選項）；非空 → None。"""
+    if chosen:
+        return None
+    if not strs:
+        return "no_candidates"
+    return (trace[-1].get("empty_reason") if trace else None) or "end_chosen"
+
+
 def _now() -> str:
     return dt.datetime.now().astimezone().isoformat(timespec="seconds")
 
@@ -297,7 +321,7 @@ def _loop(todo, a, cfg, com, method, run_id, hf, client, prior, children, g1c, b
         has_gold = "gold_specific" in c
         gold = set(c.get("gold_specific") or [])
         rec = {"case_id": c["case_id"], "method": method, "event_date": c["event_date"], "gold": sorted(gold) if has_gold else None}
-        if method in ("g1", "b11"):
+        if method in G1_FAMILY:
             from kggse.gen_select import select_citations
             cand = g1c[c["case_id"]]
             ids = [x["id"] for x in cand]
@@ -306,18 +330,23 @@ def _loop(todo, a, cfg, com, method, run_id, hf, client, prior, children, g1c, b
             strs = [cite_str(x) for x in ids]
             q = {cite_str(x["id"]): x["q"] for x in cand}
             hf.n_forward = 0
-            eta = float(cfg.get("eta", 1.0)) if method == "g1" else 0.0
+            eta = float(cfg.get("eta", 1.0)) if method in ("g1", "g1v2", "g1v2a1q") else 0.0
+            gp = g1_params(cfg, com)
             chosen, trace = select_citations(hf.model, hf.tok, ctx, strs, q, eta, domain_prefix=com["g1"]["domain_prefix"],
-                                             end_option=END_OPTION, q_end=com["g1"]["q_end"],
-                                             max_k=min(len(strs), com["g1"]["max_k"]), use_pmi=com["g1"]["pmi"],
+                                             end_option=END_OPTION, q_end=gp["q_end"],
+                                             max_k=min(len(strs), gp["max_k"]), use_pmi=com["g1"]["pmi"],
                                              scorer=hf.scorer(com["g1"]["score_batch"]),
                                              lm_norm=com["g1"].get("lm_norm", "sum"),
-                                             stop_rule=cfg.get("stop_rule", com["g1"].get("stop_rule", "end_option"))) if strs else ([], [])
+                                             stop_rule=cfg.get("stop_rule", com["g1"].get("stop_rule", "end_option")),
+                                             min_k=gp["min_k"]) if strs else ([], [])
             back = dict(zip(strs, ids))
             text = answer_text(chosen, com)
             rec.update(output=text, n_candidates=len(strs), n_forward=hf.n_forward, prompt_tokens=hf.n_tokens(ctx),
                        eta=eta, chosen_ids=[back[s] for s in chosen], q={s: q[s] for s in strs},
                        end_chosen=bool(trace) and trace[-1]["pick"] is None, trace=trace)
+            if gp["min_k"] or method not in ("g1", "b11"):          # 第一階段的輸出欄位不變
+                rec.update(q_end=gp["q_end"], min_k=gp["min_k"], max_k=gp["max_k"],
+                           empty_reason=empty_reason(chosen, trace, strs))
         elif method == "b8":
             sysm, user = build_messages(system_tmpl, c, b8c[c["case_id"]], cards, fews)
             prompt = hf.chat(sysm, user)

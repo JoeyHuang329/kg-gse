@@ -101,8 +101,11 @@ def continuation_logprobs_cached(model, tok, prefix: str, conts: list[str], batc
 def select_citations(model, tok, context: str, cands: list[str], q: dict[str, float], eta: float,
                      domain_prefix: str = "適用條文：<cite>", open_tag: str = "<cite>", close_tag: str = "</cite>",
                      end_option: str = "〔無其他適用條文〕", q_end: float = 0.5, max_k: int = 8, use_pmi: bool = True,
-                     scorer=None, lm_norm: str = "sum", stop_rule: str = "end_option"):
+                     scorer=None, lm_norm: str = "sum", stop_rule: str = "end_option", min_k: int = 0):
     """逐槽選擇條文，直到「結束選項」勝出（或達 max_k）。回傳 (chosen, trace)。
+    min_k（第二階段 G1v2；W-03、74 §2.2）：已選條數 < min_k 且還有剩餘候選時，結束選項照常計分、記入 trace，但不參與 argmax
+    （q_threshold 規則在此時也不觸發）。剩餘候選為 0 時照常結束。預設 0＝第一階段行為（選擇結果不變）。
+    輸出為空集合時，最後一槽的 trace 加上 empty_reason：no_candidates（候選集合是空的）｜end_chosen（第一槽選了結束選項）。
     scorer：計分函式（預設 continuation_logprobs；run_t3 用 continuation_logprobs_cached）。
     lm_norm：sum（逐 token 加總，預設）｜mean（LM 與 domain 的 log p 都除以續寫的 token 數；候選與結束選項相同；CC-30 b）。
     stop_rule：end_option（結束選項勝出才停）｜q_threshold（另外：最佳候選的 q < q_end 也停；CC-30 備案）。
@@ -133,13 +136,16 @@ def select_citations(model, tok, context: str, cands: list[str], q: dict[str, fl
             dom = [dom_cache[o] for o in options]
         prior = [eta * math.log(max(q[c], 1e-6)) for c in remaining] + [eta * math.log(q_end)]
         total = [a - d + b for a, d, b in zip(lm, dom, prior)]
-        best = max(range(len(options)), key=lambda i: total[i])
+        must = len(chosen) < min_k and bool(remaining)          # min_k：結束選項（最後一個）不參與 argmax
+        best = max(range(len(remaining) if must else len(options)), key=lambda i: total[i])
         pick = options[best]
-        if pick != end_option and stop_rule == "q_threshold" and q[pick] < q_end:
+        if pick != end_option and stop_rule == "q_threshold" and q[pick] < q_end and not must:
             pick = end_option
         trace.append({"opts": {o: [round(a, 4), round(d, 4), round(b, 4), n_of(o)] for o, a, d, b in zip(options, lm, dom, prior)},
                       "pick": None if pick == end_option else pick})
         if pick == end_option:
             break
         chosen.append(pick)
+    if not chosen and trace:                                  # max_k＝0 時沒有任何槽，trace 維持空的（與第一階段相同）
+        trace[-1]["empty_reason"] = "no_candidates" if not cands else "end_chosen"
     return chosen, trace
