@@ -1,10 +1,10 @@
 # PROGRESS（每個工作階段結束前由 Claude 更新；/handoff 會自動整理）
 
 ## 現在
-- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1–M5 ✅；M6：T1 已鎖定且 test 完成（t1_test）、**T3 已鎖定**（2026-12-09，COMMIT_TEST 61b3eaf、tag test-lock-t3），等 Colab／B12 test；M7：工具與草稿骨架完成（run_m7.sh 預演通過），等 test 結果
+- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1–M6 ✅（T1、T3 test 都已完成且只跑一次）；M7：`run_m7.sh test` 已執行（時間規則判定＝test_t3_150，2026-12-09T12:26 寫入、不可更改），h3_40（35 筆）與 qual3 已產生，等人工評分；12/11 寫報告
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
-- 最後一次全綠測試：514 passed, 7 skipped, 1 warning in 141.51s（M7 工具，2026-12-09）
-- API 花費累計：USD 0.072（B12 val 5 案；之後的重跑都是快取，0 元）（上限見 .env 的 CLAUDE_BUDGET_USD）
+- 最後一次全綠測試：516 passed, 7 skipped（6-3，2026-12-09）
+- API 花費累計：USD 2.289（B12 val 0.072＋B12 test 150 案 2.217）（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
@@ -22,10 +22,8 @@
 6. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 
 ## 待使用者確認（MVS 下可延後，不擋 M3）
-- 【M7，2026-12-09 夜】同期來源比較（V-09；62 §8：train＋val 中 104–107 年 taichung vs osha 的 B2 Recall@50、平均 gold 條數、平均敘述長度）
+- 【6-3】docs/plans/68 v4：訊息中說「用我給的 v4 覆蓋」，但 repo 裡沒有新的 68（仍是 12/09 02:47 的版本），所以 68 沒有改；notebook 的格 T6／格 8 已自行改成 RUNS 變數＋打包前後檢查。請把 v4 放進 docs/plans/ 後告訴我，我再 commit 並核對 notebook 與 v4 一致。
   還沒寫成程式（不碰 test，test 結果出來前後都能做）；草稿限制章留 {{same_period_source_comparison}}。要我在 6-3 一起做嗎？
-- 【M7】h3_40 的評分者：README_評分說明.md 寫「法律系同學（主）＋隊友（若有，算 κ）」；請確認 12/10 誰評、評分檔名（merge_h3.py 預設 h3_40_rater1.csv／rater2.csv）。
-- 【M7】表 6 代表性（results/representativeness.json）已用 test 的災害類型（描述性欄位，不是標籤或模型輸出）算好；災害類型代碼→名稱用標準分類表（scripts/representativeness.py 的 CODE），請確認可以用在報告。
 - ✅ 已裁決（CC-26～28，4-3b）——原 4-3 停損紀錄：BOX 最佳 top-k ex-F1 0.332（box_d64_T0.1_dep1）vs A1 0.384、RRF 0.442、B1 0.504；CRC ex-F1 0.169 vs A1 0.227、RRF 0.226。包含機率 ≈ 1.000（L_sub 幾乎無約束力）。表：results/tables/t1_val_tune.md；曲線：runs/t1_*_val/history.json。
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
@@ -101,6 +99,7 @@
   - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+- 2026-12-09 6-3：驗證 5 個 T3 test run（G1／B8／B11 150、qual 37，commit 61b3eaf；B12 150，本機；設定雜湊都符合 TEST_LOCK；每案 done_at 含時區且早於截止）→ `bash scripts/run_m7.sh test`（判定 test_t3_150，results/t3_sample_decision.json）。主要比較 ①②③ Holm 拒絕 H0，④ 不拒絕（方向不符，與 val 一致）。h3_40：G1 15 筆（CC-33 全取）＋B8 20 筆＝35 筆（data/interim/human_eval/h3_40.csv；key.csv 不給評分者）。qual3：taichung-112-029-01、osha-107-002-100、taichung-109-004-01。V-09 同期來源比較（表 7，train＋val）完成。表 6 分類改由資料本身建立（CC-35）。notebook 格 T6 加 RUNS 變數＋打包前後檢查。作廢的打包檔 colab_test_1209_0347 未使用。
 ### P12–P13 2026-12-09 夜（使用者睡覺期間）｜M7 工具、預演、草稿骨架
 - 完成（每項都跑全套 pytest 後 commit）：
   - c4ce672：scripts/run_m7.sh（test｜rehearsal）、verify_runs.py、evaluate.py（4 項主要比較＋Holm、探索性 a–d、source×period 2×2〔n<10 不報 CI〕、T3 點估計）、

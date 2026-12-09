@@ -89,3 +89,31 @@ def test_sample_h3_not_in_gold():
     import sample_h3
     assert sample_h3.not_in_gold([{"case_id": "a", "pred": ["x", "y"], "gold": ["y"]}, {"case_id": "b", "pred": [], "gold": ["z"]}]) \
         == [("a", "x")]
+
+
+def test_representativeness_mapping_from_data():
+    import representativeness as R
+    cases = ([{"accident_code": 1, "accident_type": "墜落、滾落"}] * 3 + [{"accident_code": 1, "accident_type": "墜落"}] * 2
+             + [{"accident_code": 21, "accident_type": "公路交通事故"}] * 2 + [{"accident_code": 418, "accident_type": "跌倒"}]
+             + [{"accident_code": 9, "accident_type": "踏穿"}, {"accident_code": 9, "accident_type": "踩踏(踏穿)"}])
+    m = R.build_mapping(cases)
+    assert m["code_name"][1] == "墜落、滾落"            # 最常見名稱
+    assert m["code_name"][21] == "公路交通事故"          # 資料為準，與標準表不同
+    assert m["invalid_codes"] == [418]
+    assert m["ties"] == {9: ["踏穿", "踩踏"]} and m["code_name"][9] == "踩踏"   # 同票取標準表一致者
+    assert R.canon("墜落", None, m) == "墜落、滾落"      # 無代碼：名稱變體
+    assert R.canon("跌倒", 418, m) == "未對應"           # 無效代碼改用名稱；資料中沒有「跌倒」的有效代碼
+    assert {"code": 21, "data": "公路交通事故", "standard": "鐵路交通事故"} in R.mapping_vs_standard(m)
+
+
+def test_same_period_hits_and_summary():
+    import same_period_sources as S
+    rk = {"B2": {"a": 3, "b": 60}, "B1": {"a": 70}, "RRF": {"a": 1, "b": 2}}
+    h = S.case_hits(rk, {"a", "b"})
+    assert h == {"B2": 1, "B1": 0, "RRF": 2}
+    rows = [{"source": "osha", "split": "train", "n_gold": 2, "len": 100, "hits": h},
+            {"source": "taichung", "split": "train", "n_gold": 1, "len": 50, "hits": {"B2": 1, "B1": 1, "RRF": 1}}]
+    s = S.summarize(rows)
+    assert s["osha"]["B2_R@50"] == 0.5 and s["osha"]["RRF_R@50"] == 1.0
+    assert s["taichung"]["ci_reported"] is False
+    assert S.in_period({"event_date": "2015-01-01"}) and not S.in_period({"event_date": "2014-12-31"})

@@ -1,0 +1,66 @@
+{
+ "checked_at": "2026-12-09T12:30:53+08:00",
+ "runs": [
+  {
+   "run_id": "t1_test",
+   "errors": [],
+   "warnings": [],
+   "status": "done",
+   "split": "test",
+   "git_commit": "db0c1eab51313712cbac8ebccca8030d449e051e",
+   "n_rows": 0,
+   "n_done": null
+  },
+  {
+   "run_id": "t3_g1_test",
+   "errors": [],
+   "warnings": [],
+   "status": "done",
+   "split": "test_t3_150",
+   "git_commit": "61b3eaf83b41e5112cee8c6d705349bfecf19ef8",
+   "n_rows": 150,
+   "n_done": 150
+  },
+  {
+   "run_id": "t3_b11_test",
+   "errors": [],
+   "warnings": [],
+   "status": "done",
+   "split": "test_t3_150",
+   "git_commit": "61b3eaf83b41e5112cee8c6d705349bfecf19ef8",
+   "n_rows": 150,
+   "n_done": 150
+  },
+  {
+   "run_id": "t3_b8_test",
+   "errors": [],
+   "warnings": [],
+   "status": "done",
+   "split": "test_t3_150",
+   "git_commit": "61b3eaf83b41e5112cee8c6d705349bfecf19ef8",
+   "n_rows": 150,
+   "n_done": 150
+  },
+  {
+   "run_id": "t3_b12_test",
+   "errors": [],
+   "warnings": [],
+   "status": "done",
+   "split": "test_t3_150",
+   "git_commit": "438fcc673495582f54b35a0aeb58e169a9607b46",
+   "n_rows": 150,
+   "n_done": 150
+  },
+  {
+   "run_id": "t3_qual_test",
+   "errors": [],
+   "warnings": [],
+   "status": "done",
+   "split": "test_t3_150",
+   "git_commit": "61b3eaf83b41e5112cee8c6d705349bfecf19ef8",
+   "n_rows": 37,
+   "n_done": 37
+  }
+ ],
+ "n_errors": 0
+}

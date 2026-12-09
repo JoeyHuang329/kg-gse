@@ -192,7 +192,16 @@ def table6(out, rep, note):
         rows += ["| 災害類型 | test 比例 | 公開網比例 | 差 |", "|---|---|---|---|"]
         rows += [f"| {r['type']} | {f(r['test'])} | {f(r['frame'])} | {f(r['diff'])} |" for r in rep["rows"]]
         rows += ["", f"- TVD＝{f(rep['tvd'])}；test 缺少的類型（公開網占比 ≥ {rep['gap_min_share']}）：{'、'.join(rep['gaps']) or '無'}。",
-                 f"- test n＝{rep['n_test']}；公開網 n＝{rep['n_frame']}（{rep['frame_years']}）。", note]
+                 f"- test n＝{rep['n_test']}；公開網 n＝{rep['n_frame']}（{rep['frame_years']}）。"]
+        cl = rep.get("classification")
+        if cl:
+            mm = "；".join(f"代碼 {d['code']}：資料「{d['data'] or '（未出現）'}」／標準「{d['standard'] or '—'}」" for d in cl["mapping_vs_standard"])
+            un = "、".join(f"{k or '（空白）'} {v}" for k, v in cl["unmapped_frame_names"].items())
+            rows += [f"- 分類來源：{cl['source']}（{cl['n_pairs']} 個代碼＋名稱配對）。無效代碼（範圍外）：{cl['invalid_codes'] or '無'}；"
+                     f"同票代碼：{cl['ties'] or '無'}。",
+                     f"- 與標準分類表不一致：{mm or '無'}。",
+                     f"- 未對應（不計入比例）：test {rep['n_unmapped_test']} 案；公開網 {rep['n_unmapped_frame']} 案（{un}）。"]
+        rows.append(note)
     (out / "t6_representativeness.md").write_text("\n".join(rows) + "\n", encoding="utf-8")
 
 

@@ -212,4 +212,32 @@ for m in sorted(glob.glob('/content/kg-gse/runs/t3_*_test/meta.json')):
     d = json.load(open(m)); print(d['run_id'], d.get('status'), d.get('n_done'), '/', d.get('n_cases'))
 ```
 
-**格 T6（＝附錄 A 的格 8，`STAGE = 'test'`）**：打包 `runs/t3_*_test` 與 `logs/test_*.log` 並下載；之後執行格 7。
+**格 T6／格 8：打包並下載（RUNS 變數＋打包前檢查）**
+> 2026-12-09 曾發生：檔名是 `colab_test_*`，內容卻是 val 的 run（打包那一行沿用了 val 的寫法）。
+> 這一格先列出要打包的 run，**和預期清單不一致就停止，不產生打包檔**；打包後再檢查一次內容。val 階段把 `STAGE` 改成 `'val'`、`RUNS` 改成第二輪的 6 個 run。
+```python
+STAGE = 'test'
+RUNS = ['t3_g1_test', 't3_b8_test', 't3_b11_test', 't3_qual_test']   # B12 在本機跑，不在這裡
+import os, glob, json, datetime, subprocess
+# 打包前檢查：每個 run 都存在、名稱以 _{STAGE} 結尾、有 meta 與 outputs
+bad = [r for r in RUNS if not r.endswith(f'_{STAGE}')]
+missing = [r for r in RUNS if not (os.path.isfile(f'{IO}/runs/{r}/meta.json') and os.path.isfile(f'{IO}/runs/{r}/outputs.jsonl'))]
+assert not bad and not missing, f'停止：名稱不符 {bad}；缺少 {missing}'
+for r in RUNS:
+    d = json.load(open(f'{IO}/runs/{r}/meta.json')); print(r, d.get('status'), d.get('n_done'), '/', d.get('n_cases'))
+LOGS = sorted(os.path.relpath(p, IO) for p in glob.glob(f'{IO}/logs/{STAGE}_*.log'))
+print('logs:', LOGS)
+TS2 = datetime.datetime.now().strftime('%m%d_%H%M')
+os.makedirs(f'{IO}/exports', exist_ok=True)
+NAME = f'colab_{STAGE}_{TS2}.tar.gz'; OUT = f'/content/{NAME}'
+# -h：runs 是指向 Drive 的符號連結，打包時取實際內容；只打包 RUNS 與 LOGS 列出的項目
+subprocess.run(['tar', '-czhf', OUT, '-C', IO] + [f'runs/{r}' for r in RUNS] + LOGS, check=True)
+# 打包後檢查：內容的 run 目錄必須恰好等於 RUNS
+top = {m.split('/')[1] for m in subprocess.run(['tar', '-tzf', OUT], capture_output=True, text=True, check=True).stdout.split() if m.startswith('runs/') and m.count('/') >= 1 and m.split('/')[1]}
+assert top == set(RUNS), f'停止：打包內容 {sorted(top)} ≠ {sorted(RUNS)}'
+!cd /content && sha256sum "{NAME}" > "{NAME}.sha256" && cat "{NAME}.sha256" && du -h "{NAME}"
+!cp "{OUT}" "{OUT}.sha256" "{IO}/exports/"
+from google.colab import files
+files.download(OUT); files.download(OUT + '.sha256')
+```
+預期：印出 4 行 run 狀態（test 時都是 `done`，qual 為 `37 / 150`）、log 清單、一行雜湊與大小；任一檢查不符會以 `AssertionError: 停止：…` 結束且不下載。之後執行格 7。

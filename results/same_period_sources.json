@@ -1,0 +1,39 @@
+{
+ "rule": "V-09／62 §8：train＋val（val_tune、calib），事故日 2015-01-01～2018-12-31（民國 104–107）；不含 test",
+ "k": 50,
+ "by_source": {
+  "osha": {
+   "n_cases": 792,
+   "n_gold": 1800,
+   "avg_gold": 2.273,
+   "avg_len": 611.5,
+   "median_len": 539.0,
+   "by_split": {
+    "train": 542,
+    "val_tune": 125,
+    "calib": 125
+   },
+   "B2_R@50": 0.7094,
+   "B1_R@50": 0.8639,
+   "RRF_R@50": 0.9633,
+   "ci_reported": true
+  },
+  "taichung": {
+   "n_cases": 7,
+   "n_gold": 10,
+   "avg_gold": 1.429,
+   "avg_len": 439.7,
+   "median_len": 370,
+   "by_split": {
+    "train": 7,
+    "val_tune": 0,
+    "calib": 0
+   },
+   "B2_R@50": 0.8,
+   "B1_R@50": 0.7,
+   "RRF_R@50": 1.0,
+   "ci_reported": false
+  }
+ },
+ "note": "taichung 只有 train 中少數案件（val 沒有臺中市），n < 10 時只報 n 與點估計，不做檢定"
+}

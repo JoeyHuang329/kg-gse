@@ -1,0 +1,48 @@
+{
+ "decided_at": "2026-12-09T12:26:20+08:00",
+ "deadline": "2026-12-10T12:00:00+08:00",
+ "split": "test_t3_150",
+ "sizes": [
+  150,
+  60
+ ],
+ "runs": {
+  "t3_g1": "t3_g1_test",
+  "t3_b11": "t3_b11_test",
+  "t3_b8": "t3_b8_test",
+  "t3_b12": "t3_b12_test"
+ },
+ "sample": "test_t3_150",
+ "n_done_g1": 150,
+ "n_done_b11": 150,
+ "n_done_b8": 150,
+ "n_done_b12": 150,
+ "detail": {
+  "t3_g1": {
+   "rows": 150,
+   "ok_by_deadline": 150,
+   "no_tz_or_missing_done_at": 0,
+   "after_deadline": 0
+  },
+  "t3_b11": {
+   "rows": 150,
+   "ok_by_deadline": 150,
+   "no_tz_or_missing_done_at": 0,
+   "after_deadline": 0
+  },
+  "t3_b8": {
+   "rows": 150,
+   "ok_by_deadline": 150,
+   "no_tz_or_missing_done_at": 0,
+   "after_deadline": 0
+  },
+  "t3_b12": {
+   "rows": 150,
+   "ok_by_deadline": 150,
+   "no_tz_or_missing_done_at": 0,
+   "after_deadline": 0
+  }
+ },
+ "rule": "eval.yaml t3.time_rule（V-12）；完成＝含時區的每案 done_at ≤ deadline，且依固定順序連續",
+ "official": true
+}

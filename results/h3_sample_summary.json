@@ -1,0 +1,14 @@
+{
+ "seed": 20261127,
+ "per_method_target": 20,
+ "g1_available": 15,
+ "g1_sampled": 15,
+ "b8_available": 219,
+ "b8_sampled": 20,
+ "n_items": 35,
+ "rule": "CC-33：G1 不足 20 筆全取；B8 以 seed 抽 20",
+ "runs": {
+  "g1": "t3_g1_test",
+  "b8": "t3_b8_test"
+ }
+}
