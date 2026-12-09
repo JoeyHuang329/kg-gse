@@ -1,0 +1,660 @@
+{
+ "alpha": 0.1,
+ "features": "X_main 句向量 PCA 32 維（標準化）＋來源＋災害類型 one-hot；5 折交叉擬合",
+ "classifier": {
+  "fixed": "邏輯迴歸 C＝1（事前規格）",
+  "cv": "邏輯迴歸，C 以內層 5 折交叉驗證 log-loss 選（看過 fixed 的權重退化後加；並列）"
+ },
+ "F2_simulation": {
+  "reg": "fixed",
+  "what": "F2 模擬：calib 內，2017 下半年（＋臺中市，但 calib 沒有）為轉移子群；校準＝其餘",
+  "n_cal": 73,
+  "n_target": 52,
+  "n_taichung_in_calib": 0,
+  "classifier_auc_crossfit": 0.4934141201264489,
+  "models": {
+   "box_d64": {
+    "20261127": {
+     "platt": [
+      1.7153923404043376,
+      -3.1263063276381793
+     ],
+     "lambda_unweighted": 0.985,
+     "feasible_unweighted": true,
+     "lambda_weighted": {
+      "mean": 0.9299999999999999,
+      "min": 0.93,
+      "max": 0.93
+     },
+     "feasible_weighted_frac": 1.0,
+     "ess_cal": 1.0407679619595673,
+     "n_cal": 73,
+     "unweighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.049358974358974364,
+       "avg_size": 13.788461538461538
+      }
+     },
+     "weighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.18974358974358976,
+       "avg_size": 5.115384615384615
+      }
+     }
+    },
+    "1": {
+     "platt": [
+      1.278213883914364,
+      -2.424312317833208
+     ],
+     "lambda_unweighted": 0.985,
+     "feasible_unweighted": true,
+     "lambda_weighted": {
+      "mean": 0.8999999999999999,
+      "min": 0.9,
+      "max": 0.9
+     },
+     "feasible_weighted_frac": 1.0,
+     "ess_cal": 1.0407679619595673,
+     "n_cal": 73,
+     "unweighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.08461538461538462,
+       "avg_size": 17.826923076923077
+      }
+     },
+     "weighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.33682983682983686,
+       "avg_size": 3.8653846153846154
+      }
+     }
+    },
+    "2": {
+     "platt": [
+      0.8548628099901441,
+      -2.0645024985017133
+     ],
+     "lambda_unweighted": 0.995,
+     "feasible_unweighted": true,
+     "lambda_weighted": {
+      "mean": 0.9500000000000003,
+      "min": 0.9500000000000001,
+      "max": 0.9500000000000001
+     },
+     "feasible_weighted_frac": 1.0,
+     "ess_cal": 1.0407679619595673,
+     "n_cal": 73,
+     "unweighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.017307692307692305,
+       "avg_size": 30.673076923076923
+      }
+     },
+     "weighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.12275641025641025,
+       "avg_size": 10.98076923076923
+      }
+     }
+    }
+   },
+   "point_d256": {
+    "20261127": {
+     "platt": [
+      1.345205926623347,
+      -3.2532459384575168
+     ],
+     "lambda_unweighted": 0.99,
+     "feasible_unweighted": true,
+     "lambda_weighted": {
+      "mean": 0.875,
+      "min": 0.875,
+      "max": 0.875
+     },
+     "feasible_weighted_frac": 1.0,
+     "ess_cal": 1.0407679619595673,
+     "n_cal": 73,
+     "unweighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.07147435897435897,
+       "avg_size": 14.884615384615385
+      }
+     },
+     "weighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.32194055944055944,
+       "avg_size": 3.0
+      }
+     }
+    },
+    "1": {
+     "platt": [
+      1.0267353417779657,
+      -1.675377859445125
+     ],
+     "lambda_unweighted": 0.99,
+     "feasible_unweighted": true,
+     "lambda_weighted": {
+      "mean": 0.8449999999999999,
+      "min": 0.845,
+      "max": 0.845
+     },
+     "feasible_weighted_frac": 1.0,
+     "ess_cal": 1.0407679619595673,
+     "n_cal": 73,
+     "unweighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.030128205128205125,
+       "avg_size": 23.403846153846153
+      }
+     },
+     "weighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.38910256410256405,
+       "avg_size": 3.230769230769231
+      }
+     }
+    },
+    "2": {
+     "platt": [
+      0.8204674097007287,
+      -1.7810886275583186
+     ],
+     "lambda_unweighted": 0.985,
+     "feasible_unweighted": true,
+     "lambda_weighted": {
+      "mean": 0.8500000000000001,
+      "min": 0.85,
+      "max": 0.85
+     },
+     "feasible_weighted_frac": 1.0,
+     "ess_cal": 1.0407679619595673,
+     "n_cal": 73,
+     "unweighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.030128205128205132,
+       "avg_size": 21.076923076923077
+      }
+     },
+     "weighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.46777389277389275,
+       "avg_size": 3.1153846153846154
+      }
+     }
+    }
+   }
+  }
+ },
+ "test_posthoc": {
+  "reg": "fixed",
+  "what": "事後：校準＝calib（125）、目標＝test（368）；test 標籤只用來報 FNR",
+  "posthoc": true,
+  "n_cal": 125,
+  "n_target": 368,
+  "classifier_auc_crossfit": 0.7023478260869565,
+  "models": {
+   "BOX＋φ": {
+    "platt": [
+     1.7651877304095278,
+     -2.971252661826242
+    ],
+    "lambda_unweighted": 0.97,
+    "feasible_unweighted": true,
+    "lambda_weighted": {
+     "mean": 0.9797690217391303,
+     "min": 0.97,
+     "max": 1.0
+    },
+    "feasible_weighted_frac": 0.7228260869565217,
+    "ess_cal": 32.9240215133423,
+    "n_cal": 125,
+    "unweighted": {
+     "all": {
+      "n": 368,
+      "fnr": 0.11876293995859215,
+      "avg_size": 10.682065217391305
+     },
+     "osha×le2018": {
+      "n": 242,
+      "fnr": 0.10627705627705629,
+      "avg_size": 10.355371900826446
+     },
+     "taichung×ge2019": {
+      "n": 122,
+      "fnr": 0.14742388758782202,
+      "avg_size": 11.491803278688524
+     },
+     "taichung×le2018": {
+      "n": 4,
+      "fnr": 0.0,
+      "avg_size": 5.75
+     }
+    },
+    "weighted": {
+     "all": {
+      "n": 368,
+      "fnr": 0.0801953933747412,
+      "avg_size": 22.328804347826086
+     },
+     "osha×le2018": {
+      "n": 242,
+      "fnr": 0.1021448248720976,
+      "avg_size": 10.5
+     },
+     "taichung×ge2019": {
+      "n": 122,
+      "fnr": 0.039285714285714285,
+      "avg_size": 44.885245901639344
+     },
+     "taichung×le2018": {
+      "n": 4,
+      "fnr": 0.0,
+      "avg_size": 50.0
+     }
+    },
+    "locked_lambda_reproduced": true
+   },
+   "A1＋φ": {
+    "platt": [
+     1.2616704706316162,
+     -2.9644061374765434
+    ],
+    "lambda_unweighted": 0.985,
+    "feasible_unweighted": true,
+    "lambda_weighted": {
+     "mean": 0.9896603260869565,
+     "min": 0.985,
+     "max": 1.0
+    },
+    "feasible_weighted_frac": 0.7228260869565217,
+    "ess_cal": 32.9240215133423,
+    "n_cal": 125,
+    "unweighted": {
+     "all": {
+      "n": 368,
+      "fnr": 0.09573628364389232,
+      "avg_size": 16.38858695652174
+     },
+     "osha×le2018": {
+      "n": 242,
+      "fnr": 0.08058835104289648,
+      "avg_size": 16.264462809917354
+     },
+     "taichung×ge2019": {
+      "n": 122,
+      "fnr": 0.12892271662763466,
+      "avg_size": 16.92622950819672
+     },
+     "taichung×le2018": {
+      "n": 4,
+      "fnr": 0.0,
+      "avg_size": 7.5
+     }
+    },
+    "weighted": {
+     "all": {
+      "n": 368,
+      "fnr": 0.06760481366459627,
+      "avg_size": 26.445652173913043
+     },
+     "osha×le2018": {
+      "n": 242,
+      "fnr": 0.08058835104289648,
+      "avg_size": 16.301652892561982
+     },
+     "taichung×ge2019": {
+      "n": 122,
+      "fnr": 0.044067135050741606,
+      "avg_size": 45.795081967213115
+     },
+     "taichung×le2018": {
+      "n": 4,
+      "fnr": 0.0,
+      "avg_size": 50.0
+     }
+    },
+    "locked_lambda_reproduced": true
+   }
+  }
+ },
+ "F2_simulation_cv": {
+  "reg": "cv",
+  "what": "F2 模擬：calib 內，2017 下半年（＋臺中市，但 calib 沒有）為轉移子群；校準＝其餘",
+  "n_cal": 73,
+  "n_target": 52,
+  "n_taichung_in_calib": 0,
+  "classifier_auc_crossfit": 0.48577449947312956,
+  "models": {
+   "box_d64": {
+    "20261127": {
+     "platt": [
+      1.7153923404043376,
+      -3.1263063276381793
+     ],
+     "lambda_unweighted": 0.985,
+     "feasible_unweighted": true,
+     "lambda_weighted": {
+      "mean": 0.985,
+      "min": 0.985,
+      "max": 0.985
+     },
+     "feasible_weighted_frac": 1.0,
+     "ess_cal": 72.97021569234631,
+     "n_cal": 73,
+     "unweighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.049358974358974364,
+       "avg_size": 13.788461538461538
+      }
+     },
+     "weighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.049358974358974364,
+       "avg_size": 13.788461538461538
+      }
+     }
+    },
+    "1": {
+     "platt": [
+      1.278213883914364,
+      -2.424312317833208
+     ],
+     "lambda_unweighted": 0.985,
+     "feasible_unweighted": true,
+     "lambda_weighted": {
+      "mean": 0.985,
+      "min": 0.985,
+      "max": 0.985
+     },
+     "feasible_weighted_frac": 1.0,
+     "ess_cal": 72.97021569234631,
+     "n_cal": 73,
+     "unweighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.08461538461538462,
+       "avg_size": 17.826923076923077
+      }
+     },
+     "weighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.08461538461538462,
+       "avg_size": 17.826923076923077
+      }
+     }
+    },
+    "2": {
+     "platt": [
+      0.8548628099901441,
+      -2.0645024985017133
+     ],
+     "lambda_unweighted": 0.995,
+     "feasible_unweighted": true,
+     "lambda_weighted": {
+      "mean": 0.9949999999999998,
+      "min": 0.995,
+      "max": 0.995
+     },
+     "feasible_weighted_frac": 1.0,
+     "ess_cal": 72.97021569234631,
+     "n_cal": 73,
+     "unweighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.017307692307692305,
+       "avg_size": 30.673076923076923
+      }
+     },
+     "weighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.017307692307692305,
+       "avg_size": 30.673076923076923
+      }
+     }
+    }
+   },
+   "point_d256": {
+    "20261127": {
+     "platt": [
+      1.345205926623347,
+      -3.2532459384575168
+     ],
+     "lambda_unweighted": 0.99,
+     "feasible_unweighted": true,
+     "lambda_weighted": {
+      "mean": 0.9900000000000002,
+      "min": 0.99,
+      "max": 0.99
+     },
+     "feasible_weighted_frac": 1.0,
+     "ess_cal": 72.97021569234631,
+     "n_cal": 73,
+     "unweighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.07147435897435897,
+       "avg_size": 14.884615384615385
+      }
+     },
+     "weighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.07147435897435897,
+       "avg_size": 14.884615384615385
+      }
+     }
+    },
+    "1": {
+     "platt": [
+      1.0267353417779657,
+      -1.675377859445125
+     ],
+     "lambda_unweighted": 0.99,
+     "feasible_unweighted": true,
+     "lambda_weighted": {
+      "mean": 0.9900000000000002,
+      "min": 0.99,
+      "max": 0.99
+     },
+     "feasible_weighted_frac": 1.0,
+     "ess_cal": 72.97021569234631,
+     "n_cal": 73,
+     "unweighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.030128205128205125,
+       "avg_size": 23.403846153846153
+      }
+     },
+     "weighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.030128205128205125,
+       "avg_size": 23.403846153846153
+      }
+     }
+    },
+    "2": {
+     "platt": [
+      0.8204674097007287,
+      -1.7810886275583186
+     ],
+     "lambda_unweighted": 0.985,
+     "feasible_unweighted": true,
+     "lambda_weighted": {
+      "mean": 0.985,
+      "min": 0.985,
+      "max": 0.985
+     },
+     "feasible_weighted_frac": 1.0,
+     "ess_cal": 72.97021569234631,
+     "n_cal": 73,
+     "unweighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.030128205128205132,
+       "avg_size": 21.076923076923077
+      }
+     },
+     "weighted": {
+      "all": {
+       "n": 52,
+       "fnr": 0.030128205128205132,
+       "avg_size": 21.076923076923077
+      }
+     }
+    }
+   }
+  }
+ },
+ "test_posthoc_cv": {
+  "reg": "cv",
+  "what": "事後：校準＝calib（125）、目標＝test（368）；test 標籤只用來報 FNR",
+  "posthoc": true,
+  "n_cal": 125,
+  "n_target": 368,
+  "classifier_auc_crossfit": 0.6411521739130435,
+  "models": {
+   "BOX＋φ": {
+    "platt": [
+     1.7651877304095278,
+     -2.971252661826242
+    ],
+    "lambda_unweighted": 0.97,
+    "feasible_unweighted": true,
+    "lambda_weighted": {
+     "mean": 0.9700000000000001,
+     "min": 0.97,
+     "max": 0.97
+    },
+    "feasible_weighted_frac": 1.0,
+    "ess_cal": 124.90659019405696,
+    "n_cal": 125,
+    "unweighted": {
+     "all": {
+      "n": 368,
+      "fnr": 0.11876293995859215,
+      "avg_size": 10.682065217391305
+     },
+     "osha×le2018": {
+      "n": 242,
+      "fnr": 0.10627705627705629,
+      "avg_size": 10.355371900826446
+     },
+     "taichung×ge2019": {
+      "n": 122,
+      "fnr": 0.14742388758782202,
+      "avg_size": 11.491803278688524
+     },
+     "taichung×le2018": {
+      "n": 4,
+      "fnr": 0.0,
+      "avg_size": 5.75
+     }
+    },
+    "weighted": {
+     "all": {
+      "n": 368,
+      "fnr": 0.11876293995859215,
+      "avg_size": 10.682065217391305
+     },
+     "osha×le2018": {
+      "n": 242,
+      "fnr": 0.10627705627705629,
+      "avg_size": 10.355371900826446
+     },
+     "taichung×ge2019": {
+      "n": 122,
+      "fnr": 0.14742388758782202,
+      "avg_size": 11.491803278688524
+     },
+     "taichung×le2018": {
+      "n": 4,
+      "fnr": 0.0,
+      "avg_size": 5.75
+     }
+    },
+    "locked_lambda_reproduced": true
+   },
+   "A1＋φ": {
+    "platt": [
+     1.2616704706316162,
+     -2.9644061374765434
+    ],
+    "lambda_unweighted": 0.985,
+    "feasible_unweighted": true,
+    "lambda_weighted": {
+     "mean": 0.9849999999999999,
+     "min": 0.985,
+     "max": 0.985
+    },
+    "feasible_weighted_frac": 1.0,
+    "ess_cal": 124.90659019405696,
+    "n_cal": 125,
+    "unweighted": {
+     "all": {
+      "n": 368,
+      "fnr": 0.09573628364389232,
+      "avg_size": 16.38858695652174
+     },
+     "osha×le2018": {
+      "n": 242,
+      "fnr": 0.08058835104289648,
+      "avg_size": 16.264462809917354
+     },
+     "taichung×ge2019": {
+      "n": 122,
+      "fnr": 0.12892271662763466,
+      "avg_size": 16.92622950819672
+     },
+     "taichung×le2018": {
+      "n": 4,
+      "fnr": 0.0,
+      "avg_size": 7.5
+     }
+    },
+    "weighted": {
+     "all": {
+      "n": 368,
+      "fnr": 0.09573628364389232,
+      "avg_size": 16.38858695652174
+     },
+     "osha×le2018": {
+      "n": 242,
+      "fnr": 0.08058835104289648,
+      "avg_size": 16.264462809917354
+     },
+     "taichung×ge2019": {
+      "n": 122,
+      "fnr": 0.12892271662763466,
+      "avg_size": 16.92622950819672
+     },
+     "taichung×le2018": {
+      "n": 4,
+      "fnr": 0.0,
+      "avg_size": 7.5
+     }
+    },
+    "locked_lambda_reproduced": true
+   }
+  }
+ }
+}

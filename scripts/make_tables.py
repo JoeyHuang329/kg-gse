@@ -9,6 +9,7 @@
 表 5  人工抽查 h3_40（merge_h3.py 的結果；沒有就留待填）
 表 6  代表性（representativeness.py 的結果；沒有公開網資料就註明）
 
+第二階段：python scripts/make_tables.py --stage p2（表 10；make_tables_p2.py）
 用法：python scripts/make_tables.py --eval results/eval_test.json --t1-dir runs/t1_test --cand runs/t1_test/cand/candidates_test.jsonl
           --gold-split test --out-dir results/tables [--t3-cost t3_b12=t3_b12_test] [--h3 …] [--repr …] [--tag test]
 """
@@ -233,16 +234,28 @@ def table6(out, rep, note):
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--eval", required=True)
-    ap.add_argument("--t1-dir", required=True)
-    ap.add_argument("--cand", required=True)
-    ap.add_argument("--gold-split", required=True)
-    ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--stage", choices=["m7", "p2"], default="m7",
+                    help="m7＝第一階段表 1–7（預設，行為不變）；p2＝第二階段表（目前：表 10；見 make_tables_p2.py）")
+    ap.add_argument("--eval")
+    ap.add_argument("--t1-dir")
+    ap.add_argument("--cand")
+    ap.add_argument("--gold-split")
+    ap.add_argument("--out-dir", default=None)
     ap.add_argument("--t3-cost", nargs="*", default=[], help="method=run_id：成本取該 run 每案 usd 的合計（B12）")
     ap.add_argument("--h3", default=None)
     ap.add_argument("--repr", default=None)
     ap.add_argument("--tag", default="")
     a = ap.parse_args()
+    if a.stage == "p2":
+        import make_tables_p2
+        out = Path(a.out_dir or ROOT / "results" / "tables")
+        out.mkdir(parents=True, exist_ok=True)
+        make_tables_p2.run(out, f"\n<!-- 由 scripts/make_tables.py --stage p2 產生{('（' + a.tag + '）') if a.tag else ''}；不要手改 -->")
+        print("寫入：", sorted(p.name for p in out.glob("t1*.md") if p.name.startswith("t10")))
+        return 0
+    miss = [k for k in ("eval", "t1_dir", "cand", "gold_split", "out_dir") if getattr(a, k) is None]
+    if miss:
+        ap.error("--stage m7 需要 " + "、".join("--" + k.replace("_", "-") for k in miss))
     import yaml
     ev = yaml.safe_load((ROOT / "configs" / "final" / "eval.yaml").read_text(encoding="utf-8"))
     res = json.loads(Path(a.eval).read_text(encoding="utf-8"))

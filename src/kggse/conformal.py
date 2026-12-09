@@ -18,3 +18,17 @@ def crc_lambda(cal_q: list[dict], cal_gold: list[set], alpha: float, grid=None, 
         if n / (n + 1) * r + B / (n + 1) <= alpha:
             return float(lam), True
     return float(grid[-1]), False
+
+
+def crc_lambda_weighted(cal_q: list[dict], cal_gold: list[set], w_cal, w_test, alpha: float, grid=None, B: float = 1.0):
+    """加權 CRC（共變量轉移；Tibshirani et al. 2019 的加權 conformal 套到 CRC）：對每個目標點 x，
+    取最小的 λ 使 (Σ_i w_i·FNR_i(λ) + B·w(x)) / (Σ_i w_i + w(x)) ≤ α。w 全為 1 時與 crc_lambda 相同。
+    回傳 (λ 陣列（每個目標點一個）, 可行與否陣列)。"""
+    grid = np.linspace(0, 1, 201) if grid is None else np.asarray(grid)
+    w_cal = np.asarray(w_cal, float)
+    w_test = np.asarray(w_test, float)
+    L = np.array([[fnr(predict_set(q, lam), g) for q, g in zip(cal_q, cal_gold)] for lam in grid])   # (grid, n)
+    S, W = L @ w_cal, w_cal.sum()
+    ok = (S[:, None] + B * w_test[None, :]) / (W + w_test[None, :]) <= alpha                       # (grid, m)
+    first = np.where(ok.any(0), ok.argmax(0), len(grid) - 1)
+    return grid[first], ok.any(0)
