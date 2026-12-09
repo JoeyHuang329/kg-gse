@@ -1,29 +1,19 @@
 # PROGRESS（每個工作階段結束前由 Claude 更新；/handoff 會自動整理）
 
 ## 現在
-- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1–M6 ✅；M7：test 結果、表 1–7、錯誤案例、草稿（方法、資料、結果、討論、限制）完成；只等 h3_40 人工評分（rater1 法律系同學；rater2 組員，若有）→ merge_h3.py → 重跑 run_m7.sh test 填表 5 與 draft_results 4.6；12/11 寫報告
+- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1–M7 ✅：test 結果、表 1–7（表 5 已填：h3_40 rater1＝法律系同學，無 rater2、不算 κ；CC-36）、qual3 寫入討論、報告初稿 results/report_draft.md；12/11 定稿繳交
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
 - 最後一次全綠測試：517 passed, 7 skipped, 1 warning in 222.79s（7-2／7-3，2026-12-09）
 - API 花費累計：USD 2.289（B12 val 0.072＋B12 test 150 案 2.217）（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-**起床後第一件事：跑 T3 test**（詳細步驟見「待使用者執行」的 6-2；COMMIT_TEST＝**61b3eaf**）
-1. 本機：repo 改 Private（V-14）→ `git push && git push --tags`。
-2. 帳號 B 的 `kg-gse-colab/bundles/` 上傳 `data/interim/colab/bundle_test.tar.gz` 與 `.sha256`（sha256 83ddaf1e…903c）。
-3. Colab（帳號 A）：「中斷連線並刪除執行階段」→ L4 → 格 0–5（格 2 `COMMIT = '61b3eaf'`；格 4 `BUNDLE = 'bundle_test.tar.gz'`，最後一行改成 test_t3_150，預期 150）
-   → 格 T0 → T1（前 60 案 G1→B8→B11，約 30 分鐘）→ T2（qual）→ T3（續跑到 150，約 35–40 分鐘）→ T6（打包下載）→ 格 7。
-4. 本機 B12（與 Colab 同時）：
-   `python scripts/run_t3.py --config configs/final_t3/t3_b12.yaml --split test_t3_150 --dry-run`
-   `python scripts/run_t3.py --config configs/final_t3/t3_b12.yaml --split test_t3_150 --allow-paid --stop-after 60`
-   `python scripts/run_t3.py --config configs/final_t3/t3_b12.yaml --split test_t3_150 --allow-paid`
-5. 12/10 11:30–12:00：附錄 A／B 取回 Colab 結果 → 回覆 6-3。Claude 會執行 `bash scripts/run_m7.sh test`
-   （verify_runs → apply_time_rule〔判定只寫一次〕→ score_t3 → evaluate → make_tables），再 `sample_h3.py`（h3_40 交給評分者）與 `make_qual3.py`。
-6. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
+1. 使用者確認 data/interim/error_cases.md 的 3 段錯誤案例摘要（有修改再改 report_draft 5.6 與 draft_results 4.8）。
+2. 使用者提供：繳交格式與篇幅限制、計畫名稱與編號、團隊成員與分工、指導老師 → 填 report_draft 的 {{…}}，定稿。
+3. 推送前：repo 改 Private（V-14），再由使用者自己 `git push && git push --tags`。
+4. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
 
 ## 待使用者確認（MVS 下可延後，不擋 M3）
-- 【6-3】docs/plans/68 v4：訊息中說「用我給的 v4 覆蓋」，但 repo 裡沒有新的 68（仍是 12/09 02:47 的版本），所以 68 沒有改；notebook 的格 T6／格 8 已自行改成 RUNS 變數＋打包前後檢查。請把 v4 放進 docs/plans/ 後告訴我，我再 commit 並核對 notebook 與 v4 一致。
-  還沒寫成程式（不碰 test，test 結果出來前後都能做）；草稿限制章留 {{same_period_source_comparison}}。要我在 6-3 一起做嗎？
 - ✅ 已裁決（CC-26～28，4-3b）——原 4-3 停損紀錄：BOX 最佳 top-k ex-F1 0.332（box_d64_T0.1_dep1）vs A1 0.384、RRF 0.442、B1 0.504；CRC ex-F1 0.169 vs A1 0.227、RRF 0.226。包含機率 ≈ 1.000（L_sub 幾乎無約束力）。表：results/tables/t1_val_tune.md；曲線：runs/t1_*_val/history.json。
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）

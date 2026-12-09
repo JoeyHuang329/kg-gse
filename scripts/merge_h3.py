@@ -17,6 +17,12 @@ from kggse.metrics import cohen_kappa, wilson_ci  # noqa: E402
 CATS = {"真的誤用": "misuse", "可辯護的合理引用": "defensible", "無法判斷": "unknown"}
 
 
+def read_key_omission(p: Path) -> dict[str, bool]:
+    """選填欄 key_omission（CC-36）：判「可辯護」時評分者認為是原報告漏列的關鍵條文＝「是」。沒有此欄就回傳空 dict。"""
+    with p.open(encoding="utf-8-sig") as f:
+        return {r["item_id"]: (r.get("key_omission") or "").strip() == "是" for r in csv.DictReader(f)}
+
+
 def read(p: Path) -> dict[str, str]:
     with p.open(encoding="utf-8-sig") as f:
         out = {}
@@ -34,11 +40,12 @@ def main() -> int:
     ap.add_argument("--rater1", required=True)
     ap.add_argument("--rater2", default=None)
     ap.add_argument("--out", default=str(ROOT / "data" / "interim" / "human_eval" / "h3_merged.json"))
-    ap.add_argument("--g1-sampled", type=int, default=None, help="預設取 results/t3_h3_sample.json")
+    ap.add_argument("--g1-sampled", type=int, default=None, help="預設取 results/h3_sample_summary.json")
     a = ap.parse_args()
     with Path(a.key).open(encoding="utf-8-sig") as f:
         key = {r["item_id"]: r["method"] for r in csv.DictReader(f)}
     r1 = read(Path(a.rater1))
+    ko = read_key_omission(Path(a.rater1))
     missing = [i for i in key if not r1.get(i)]
     by = {}
     for m in sorted(set(key.values())):
@@ -46,7 +53,9 @@ def main() -> int:
         n = sum(js.values())
         lo, hi = wilson_ci(js["misuse"], n)
         by[m] = {"n": n, "misuse": js["misuse"], "defensible": js["defensible"], "unknown": js["unknown"],
-                 "misuse_rate": js["misuse"] / n if n else None, "misuse_ci": [lo, hi]}
+                 "misuse_rate": js["misuse"] / n if n else None, "misuse_ci": [lo, hi],
+                 "defensible_key_omission": sum(1 for i, mm in key.items()
+                                                if mm == m and r1.get(i) and CATS[r1[i]] == "defensible" and ko.get(i))}
     res = {"by_method": by, "n_unrated_rater1": len(missing), "kappa": None, "kappa_n": 0}
     if a.rater2:
         r2 = read(Path(a.rater2))
@@ -54,7 +63,7 @@ def main() -> int:
         if both:
             res["kappa"] = cohen_kappa([r1[i] for i in both], [r2[i] for i in both])
             res["kappa_n"] = len(both)
-    s = ROOT / "results" / "t3_h3_sample.json"
+    s = ROOT / "results" / "h3_sample_summary.json"
     res["g1_sampled"] = a.g1_sampled if a.g1_sampled is not None else (json.loads(s.read_text(encoding="utf-8"))["g1_sampled"]
                                                                         if s.exists() else None)
     Path(a.out).write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")

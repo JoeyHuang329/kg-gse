@@ -71,6 +71,15 @@ def test_merge_h3_counts_wilson_kappa(tmp_path):
     m = json.loads(out.read_text(encoding="utf-8"))
     assert m["by_method"]["B8"]["misuse"] == 2 and m["by_method"]["G1"]["defensible"] == 1 and m["kappa_n"] == 4
     assert 0 < m["kappa"] < 1 and m["by_method"]["B8"]["misuse_ci"][1] == 1.0
+    assert m["by_method"]["G1"]["defensible_key_omission"] == 0
+    with (tmp_path / "r3.csv").open("w", encoding="utf-8-sig", newline="") as f:      # 選填欄 key_omission（CC-36）
+        w = csv.writer(f); w.writerow(["item_id", "judgment", "key_omission"])
+        w.writerows([["H01", "可辯護的合理引用", "是"], ["H02", "可辯護的合理引用", "否"], ["H03", "真的誤用", "是"], ["H04", "可辯護的合理引用", ""]])
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "merge_h3.py"), "--key", str(key), "--rater1", str(tmp_path / "r3.csv"),
+                    "--out", str(out), "--g1-sampled", "2"], check=True, capture_output=True)
+    m = json.loads(out.read_text(encoding="utf-8"))
+    assert m["by_method"]["G1"]["defensible_key_omission"] == 1 and m["by_method"]["B8"]["defensible_key_omission"] == 0
+    assert m["kappa"] is None
     rater(tmp_path / "bad.csv", ["錯"])
     r = subprocess.run([sys.executable, str(ROOT / "scripts" / "merge_h3.py"), "--key", str(key), "--rater1", str(tmp_path / "bad.csv"),
                         "--out", str(out)], capture_output=True, text=True)

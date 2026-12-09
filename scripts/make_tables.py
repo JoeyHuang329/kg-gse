@@ -197,10 +197,15 @@ def table5(out, h3, note):
         rows.append("")
         rows.append("- 人工評分尚未回收（merge_h3.py 產生後重跑本程式）。")
     else:
-        for m, v in h3["by_method"].items():
-            rows.append(f"| {m} | {v['n']} | {v['misuse']}（{f(v['misuse_rate'])}）{ci(v['misuse_ci'])} | {v['defensible']} | {v['unknown']} |")
-        rows += ["", f"- G1 抽樣筆數：{h3.get('g1_sampled')}（CC-33：不足 20 筆全取）。" +
-                 (f" Cohen's κ（兩位評分者）＝{f(h3['kappa'])}（n={h3['kappa_n']}）。" if h3.get("kappa") is not None else " 只有一位評分者，不算 κ。")]
+        for m in sorted(h3["by_method"], key=lambda x: (x != "G1", x)):
+            v = h3["by_method"][m]
+            ko = v.get("defensible_key_omission")
+            dfs = f"{v['defensible']}" + (f"（其中關鍵漏列 {ko}）" if ko is not None else "")
+            rows.append(f"| {m} | {v['n']} | {v['misuse']}（{f(v['misuse_rate'])}）{ci(v['misuse_ci'])} | {dfs} | {v['unknown']} |")
+        rows += ["", "- 評分者：外部法律系學生一位（盲化，不知道方法名稱）。",
+                 f"- G1 抽樣筆數：{h3.get('g1_sampled')}（CC-33：不足 20 筆全取）。" +
+                 (f" Cohen's κ（兩位評分者）＝{f(h3['kappa'])}（n={h3['kappa_n']}）。" if h3.get("kappa") is not None else " 只有一位評分者，不算 κ（評分者間一致性未估計）。"),
+                 "- 「關鍵漏列」：選填欄 key_omission（CC-36，標註進行中加入），判「可辯護」且評分者認為是本案關鍵、原報告應列而漏列者；只作描述，不進主要指標。"]
     rows.append(note)
     (out / "t5_h3.md").write_text("\n".join(rows) + "\n", encoding="utf-8")
 
