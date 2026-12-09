@@ -72,7 +72,10 @@ class Data:
     """條文表（文件端的列＋其直接項）、鄰居平均、案件向量、候選、包含對、φ。"""
 
     def __init__(self, depth, K: int = 50, phi: bool = False, splits=SPLITS, cand_dir: Path = CAND, emb_dir: Path = EMB,
-                 run_id: str | None = None):
+                 run_id: str | None = None, case_files: dict | None = None, scorer_kw: dict | None = None):
+        """case_files／scorer_kw（第二階段滾動驗證；75 §2.3）：{split: 案件檔}、{split: Scorer 的 train_cases／cv}。
+        預設 None＝原本行為（V1/<split>.jsonl；Scorer 用 v1 train）。"""
+        self.scorer_kw = scorer_kw or {}
         for sp in splits:
             guard_split(sp, run_id=run_id)                                          # CC-1：test 需 TEST_LOCK＋eval.yaml
         self.splits, self.emb_dir, self.run_id = tuple(splits), emb_dir, run_id
@@ -97,7 +100,7 @@ class Data:
         self.relations = sorted(adj)
         self.means, self.has = neighbor_means(H, adj, self.relations, rows_t)
         self.K = K
-        self.cases = {s: load_jsonl(V1 / f"{s}.jsonl") for s in splits}
+        self.cases = {s: load_jsonl((case_files or {}).get(s, V1 / f"{s}.jsonl")) for s in splits}
         self.cand = {s: {r["case_id"]: r["ranked"][:K] for r in load_jsonl(cand_dir / f"candidates_{s}.jsonl")} for s in splits}
         self.case_vec = {}
         for s in splits:
@@ -144,7 +147,7 @@ class Data:
     def _build_phi(self):
         from retrieve import Scorer, phi_features
         for s in self.splits:
-            sc = Scorer(s, cases=self.cases[s], emb_dir=self.emb_dir, run_id=self.run_id)
+            sc = Scorer(s, cases=self.cases[s], emb_dir=self.emb_dir, run_id=self.run_id, **self.scorer_kw.get(s, {}))
             bad = 0
             for c in self.cases[s]:
                 U, scores, rk, fr, order = sc.score_case(c)
@@ -152,7 +155,7 @@ class Data:
                     bad += 1
                 f = phi_features(U, scores, rk)
                 need = set(self.cand[s][c["case_id"]]) | set(c["gold_specific"])
-                if s == "train":
+                if s == self.splits[0]:                                   # 訓練部分（預設 "train"）：負例池也要 φ
                     need |= set(negative_pool(self.cand[s][c["case_id"]], set(c["gold_specific"]), self.siblings, set(U)))
                 self.phi[s][c["case_id"]] = {a: f[a] for a in need if a in f}
             if bad:
@@ -335,14 +338,22 @@ def main() -> int:
     if (run / "best.pt").exists() and (run / "scores_calib.jsonl").exists() and meta.get("finished_at"):
         print(f"{cfg['run_id']} 已完成，跳過"); close_run(run, "done"); return 0
     t0 = time.time()
-    tr = cfg["train"]
     seed = int(cfg.get("seed", 20261127))
     torch.manual_seed(seed); random.seed(seed); np.random.seed(seed)
-    dev = args.device
     use_phi = bool(cfg["model"].get("phi", False)) or cfg["model"]["type"] == "linear"
     data = Data(cfg["model"].get("depth", 1), K=cfg["retrieval"]["K"], phi=use_phi)
+    return fit(cfg, data, run, args.device, t0)
+
+
+def fit(cfg: dict, data: Data, run: Path, dev: str, t0: float, split_names=SPLITS, model_hook=None) -> int:
+    """訓練迴圈（main 與第二階段滾動驗證共用）。split_names＝(訓練, 調參＝early stop 與 k, 另一個要輸出分數的部分)。
+    model_hook(model, data, cfg, dev) → 額外損失函式 extra(model, P_, rng) 或 None（W-11 結構盒子用）。"""
+    tr_s, tune_s, other_s = split_names
+    tr = cfg["train"]
+    seed = int(cfg.get("seed", 20261127))
     tables = (data.h_rows.to(dev), data.means.to(dev), data.has.to(dev))
     model = T1Model(cfg, data).to(dev)
+    extra = model_hook(model, data, cfg, dev) if model_hook else None
     opt = torch.optim.AdamW(model.parameters(), lr=tr["lr"], weight_decay=tr.get("wd", 1e-4))
     pairs_t = {k: (torch.tensor([s for s, _ in v], device=dev), torch.tensor([g for _, g in v], device=dev))
                for k, v in data.pairs.items() if v}
@@ -351,9 +362,9 @@ def main() -> int:
     lam_sub, lam_vol, kappa = cfg["loss"]["lambda_sub"], cfg["loss"]["lambda_vol"], cfg["loss"].get("kappa", 1.0)
 
     train_items, forced = [], 0
-    for c in data.cases["train"]:
+    for c in data.cases[tr_s]:
         gold = {a for a in c["gold_specific"] if a in data.row}
-        top = data.cand["train"][c["case_id"]]
+        top = data.cand[tr_s][c["case_id"]]
         forced += len(gold - set(top))
         U = set(data.u.at(c["event_date"]))
         pool = [a for a in negative_pool(top, gold, data.siblings, U) if a in data.row]
@@ -376,19 +387,21 @@ def main() -> int:
                 neg = sample_negatives(pool, len(gold), tr["neg_per_pos"], rng)
                 arts = gold + neg
                 idx_l.append([data.row[a] for a in arts]); lab_l.append([1] * len(gold) + [0] * len(neg))
-                phi_l.append(phi_list(data, "train", cid, arts))
+                phi_l.append(phi_list(data, tr_s, cid, arts))
             idx, y, mask, phi = pad(idx_l, lab_l, phi_l, dev)
-            z = torch.stack([data.case_vec["train"][cid] for cid, _, _ in b]).to(dev)
+            z = torch.stack([data.case_vec[tr_s][cid] for cid, _, _ in b]).to(dev)
             P_ = model.table(*tables) if model.geo is not None else None
             logp = model.logp(z, P_[idx] if P_ is not None else None, phi)
             l_app = applicability_loss(logp, y, mask, kappa)
             l_sub = sub_losses(model, P_, data, cfg, dev, rng, pairs_t, kuan_t) if model.geo is not None else torch.zeros((), device=dev)
             l_vol = vol_loss(model, P_, idx[mask.bool()].unique(), data, cfg, dev) if model.is_box else torch.zeros((), device=dev)
             loss = l_app + lam_sub * l_sub + lam_vol * l_vol
+            if extra is not None:
+                loss = loss + extra(model, P_, rng)
             opt.zero_grad(); loss.backward(); opt.step()
             tot["app"] += float(l_app); tot["sub"] += float(l_sub); tot["vol"] += float(l_vol); nb += 1
-        sv = score_split(model, data, "val_tune", tables, dev)
-        k, f, _ = evaluate_topk(sv, data.cases["val_tune"])
+        sv = score_split(model, data, tune_s, tables, dev)
+        k, f, _ = evaluate_topk(sv, data.cases[tune_s])
         state["epoch"] += 1
         state["history"].append({"epoch": state["epoch"], **{f"loss_{n}": round(v / nb, 5) for n, v in tot.items()},
                                  "val_ex_f1": round(f, 5), "val_k": k})
@@ -402,11 +415,11 @@ def main() -> int:
 
     model.load_state_dict(torch.load(run / "best.pt", map_location=dev, weights_only=True))
     res = {}
-    for s in ("val_tune", "calib"):
+    for s in (tune_s, other_s):
         sc, parts = score_split(model, data, s, tables, dev, with_parts=True)
         (run / f"scores_{s}.jsonl").write_text("".join(json.dumps({"case_id": c, "scores": v, **parts[c]}, ensure_ascii=False) + "\n"
                                                        for c, v in sc.items()), encoding="utf-8")
-        if s == "val_tune":
+        if s == tune_s:
             k, f, fk = evaluate_topk(sc, data.cases[s])
             res = {"best_k": k, "val_ex_f1_topk": f, "val_ex_f1_by_k": fk}
     hier = {}
@@ -418,7 +431,7 @@ def main() -> int:
         res["phi_weights"] = {"w": [round(float(x), 5) for x in model.lin.weight.view(-1)], "b": round(float(model.lin.bias), 5)}
     (run / "hier_prob.json").write_text(json.dumps(hier, ensure_ascii=False, indent=1), encoding="utf-8")
     (run / "history.json").write_text(json.dumps(state["history"], ensure_ascii=False, indent=1), encoding="utf-8")
-    close_run(run, "done", n_cases=len(data.cases["val_tune"]), best_epoch=state["best_epoch"], epochs_run=state["epoch"],
+    close_run(run, "done", n_cases=len(data.cases[tune_s]), best_epoch=state["best_epoch"], epochs_run=state["epoch"],
               seconds=round(time.time() - t0, 1), forced_gold=forced, n_pairs={k: len(v) for k, v in data.pairs.items()},
               n_kuan_neg=len(data.kuan_neg), n_struct_pos=len(data.struct_pos), hier_prob=hier, **res)
     print(json.dumps({"run": cfg["run_id"], "best_epoch": state["best_epoch"], "best_k": res["best_k"],
