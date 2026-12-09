@@ -19,7 +19,19 @@
   "t3_b12.yaml": "8a0a847db421ed37f2c504ad4b003b16b75254cf691b53af9d42c39aef6399ec",
   "t3_b8.yaml": "383b38e69f32fb5c12eac480f59a0972d321973e4f5b47ecf734d622b1f997c5",
   "t3_g1.yaml": "097e3897a7fac24f752daac5031663f6eb22c0f6c6828c59d3c6f21e541b0e2b",
-  "t3_qual.yaml": "7fb62289cc23e7a06da888fb8c09037b4b12ddd6ded07f73e7d02b5c1f0c00e1"
+  "t3_qual.yaml": "7fb62289cc23e7a06da888fb8c09037b4b12ddd6ded07f73e7d02b5c1f0c00e1",
+  "eval_p2.yaml": "84d58996603ac58ce4bfa4611eb66ecb250afc9d2dfa111e1ac3ccf3eb6a2801",
+  "t3p2_b11v2_rest.yaml": "2d6e79324b5b6597bc7b76d731b067bcbd45881f2d0d69a4b7e2adcce5f25269",
+  "t3p2_b11v2_t150.yaml": "b40c4f11ef2af569e39d85b4bcfdc40e8d6ccda27e5fe32ed93fc59bbe88e9b2",
+  "t3p2_b12_rest.yaml": "990903c96adf58ca5995a84ec4157420ceac5b1b4f6e2a8ac9a64fccf7137c74",
+  "t3p2_b12c_rest.yaml": "f73f60ae13a08f848aa9b17ebcb1e7e8c85f5694b7a3cab5b53cfa57b2f15a42",
+  "t3p2_b8_rest.yaml": "faf1dc65c5845a6e7e937e7356bf02bad812147ad0d08b555280505886b4f75c",
+  "t3p2_b8c_rest.yaml": "86dc16f05d0ea5129b95d5e7b3156878b263842c7c2a47b970971ec916b3b20d",
+  "t3p2_b8c_t150.yaml": "8f5d680f3c2412b4d70032d52e4ff852fc8ae5d5208980e00ae355282f331c71",
+  "t3p2_g1_rest.yaml": "59a87ca5fa478311ffa3b96fa387997e5a470790548793195bdd5a51711e1251",
+  "t3p2_g1v2_rest.yaml": "59f6d403a368245dfeaf5e94db5d7b3cc10e2db0bf7b458b9dbe4a35c12dc6b6",
+  "t3p2_g1v2_t150.yaml": "38a8dd502909b56080c8db306c4da310f5c65fd5af415b58d9f7d58ba8633c16",
+  "t3p2_g1v2a1q_rest.yaml": "7c5dbaa59dc5be3ede8aafe332a25971488369f7c6491ad821cf21137727422b"
  },
  "stages": [
   {
@@ -69,6 +81,44 @@
    "local_manifests": {
     "data/interim/frozen_aux/t3_sources.SHA256SUMS": "ed9bdf6574588da1ab169d20b9f69857bb7b2f7bfa57cf6344b4285f596bd558"
    }
+  },
+  {
+   "stage": "p2",
+   "locked_at": "2026-12-10T04:04:16+08:00",
+   "git_commit": "7e3d0241c17a6eb29a4dacf592f7e730680604fb",
+   "configs": [
+    "eval_p2.yaml",
+    "t3p2_b11v2_rest.yaml",
+    "t3p2_b11v2_t150.yaml",
+    "t3p2_b12_rest.yaml",
+    "t3p2_b12c_rest.yaml",
+    "t3p2_b8_rest.yaml",
+    "t3p2_b8c_rest.yaml",
+    "t3p2_b8c_t150.yaml",
+    "t3p2_g1_rest.yaml",
+    "t3p2_g1v2_rest.yaml",
+    "t3p2_g1v2_t150.yaml",
+    "t3p2_g1v2a1q_rest.yaml"
+   ],
+   "aux_manifests": {
+    "data/interim/frozen_aux/t3p2_inputs.SHA256SUMS": "77bae651367b837a7d712ce44f2be84eb6df9749b5a5008e080c888d777989ba"
+   },
+   "run_ids": {
+    "p2_g1v2_rest": "t3p2_g1v2_rest_p2test",
+    "p2_g1_rest": "t3p2_g1_rest_p2test",
+    "p2_b8_rest": "t3p2_b8_rest_p2test",
+    "p2_b11v2_rest": "t3p2_b11v2_rest_p2test",
+    "p2_b8c_rest": "t3p2_b8c_rest_p2test",
+    "p2_g1v2a1q_rest": "t3p2_g1v2a1q_rest_p2test",
+    "p2_b12_rest": "t3p2_b12_rest_p2test",
+    "p2_b12c_rest": "t3p2_b12c_rest_p2test",
+    "p2_g1v2_t150": "t3p2_g1v2_t150_p2test",
+    "p2_b11v2_t150": "t3p2_b11v2_t150_p2test",
+    "p2_b8c_t150": "t3p2_b8c_t150_p2test"
+   },
+   "local_manifests": {
+    "data/interim/frozen_aux/t3p2_sources.SHA256SUMS": "5e69ecf253222e740e8dea05c410a273dbd3a609182e62f4bec0f1e24d2634cc"
+   }
   }
  ],
  "run_ids": {
@@ -77,11 +127,24 @@
   "t3_b11": "t3_b11_test",
   "t3_b8": "t3_b8_test",
   "t3_b12": "t3_b12_test",
-  "t3_qual": "t3_qual_test"
+  "t3_qual": "t3_qual_test",
+  "p2_g1v2_rest": "t3p2_g1v2_rest_p2test",
+  "p2_g1_rest": "t3p2_g1_rest_p2test",
+  "p2_b8_rest": "t3p2_b8_rest_p2test",
+  "p2_b11v2_rest": "t3p2_b11v2_rest_p2test",
+  "p2_b8c_rest": "t3p2_b8c_rest_p2test",
+  "p2_g1v2a1q_rest": "t3p2_g1v2a1q_rest_p2test",
+  "p2_b12_rest": "t3p2_b12_rest_p2test",
+  "p2_b12c_rest": "t3p2_b12c_rest_p2test",
+  "p2_g1v2_t150": "t3p2_g1v2_t150_p2test",
+  "p2_b11v2_t150": "t3p2_b11v2_t150_p2test",
+  "p2_b8c_t150": "t3p2_b8c_t150_p2test"
  },
  "aux_manifests": {
   "data/interim/frozen_aux/t1_inputs.SHA256SUMS": "999aa17837a0fb1adc3b04d9c753830b61e218753c37e97e24712fd325f20cc0",
   "data/interim/frozen_aux/t3_inputs.SHA256SUMS": "5265ca58887873b6da0a08b27acb1b738a12f826354fd9c0cd90c617ae187114",
-  "data/interim/frozen_aux/t3_sources.SHA256SUMS": "ed9bdf6574588da1ab169d20b9f69857bb7b2f7bfa57cf6344b4285f596bd558"
+  "data/interim/frozen_aux/t3_sources.SHA256SUMS": "ed9bdf6574588da1ab169d20b9f69857bb7b2f7bfa57cf6344b4285f596bd558",
+  "data/interim/frozen_aux/t3p2_inputs.SHA256SUMS": "77bae651367b837a7d712ce44f2be84eb6df9749b5a5008e080c888d777989ba",
+  "data/interim/frozen_aux/t3p2_sources.SHA256SUMS": "5e69ecf253222e740e8dea05c410a273dbd3a609182e62f4bec0f1e24d2634cc"
  }
 }

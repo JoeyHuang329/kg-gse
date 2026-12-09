@@ -1,29 +1,37 @@
 # PROGRESS（每個工作階段結束前由 Claude 更新；/handoff 會自動整理）
 
 ## 現在
-- 階段：**第二階段 P14-1（74 §3）完成到鎖定前審查**：val60 網格已驗證並選定設定 5（min_k 1、q_end 0.20、max_k 8、η 4；results/p2/t3_val60.md），configs/final_p2 已無 TBD，eval_p2.yaml 定稿；**等使用者回覆「鎖定」**才執行 /lock-final p2。
+- 階段：**p2 已鎖定（2026-12-10，commit「P14: p2 鎖定」）**；TEST_LOCK 新增 p2 stage（12 個設定、11 個 run_id），t1、t3 的項目逐項不變。下一步：Colab test（P2-4）＋本機 U-2。
+  val60 選定設定 5（min_k 1、q_end 0.20、max_k 8、η 4；results/p2/t3_val60.md）。
   第一階段（M1–M7）✅，報告初稿 results/report_draft.md。
 - 資料版本：v1（不變）；第二階段切分 data/processed/v1_p2（test_rest_218、splits_p2.json、p2.SHA256SUMS；v1 不改）；圖譜 kg-v1（不變）。
 - T1 候選匯出：runs/t1_export_p2（只匯出；11 方法×top-k/CRC×368 案與 t1_test 逐案相同，t150 匯出逐位元相同；之後 --verify-rerun 補寫分數檔，匯出再次逐位元相同）。
 - t*＝0.30（val_tune ex-F1 0.640；results/p2/qend_calibration.json）。val60 網格：q_end 0.30／0.20／0.10 × min_k 0／1（max_k 8）＋設定 7（min_k 1、q_end 0.30、max_k 2）。
-- 最後一次全綠測試：669 passed, 7 skipped, 1 warning in 177.11s（P14-1，2026-12-10）
+- 最後一次全綠測試：667 passed, 9 skipped, 1 warning in 166.21s（p2 鎖定後，2026-12-10）
 - API 花費累計：USD 2.45（帳本 189 筆；含 U-1 裁定器驗證；上限依 W-08 為 CLAUDE_BUDGET_USD=10 → 剩約 7.55）
 - 裁定器驗證（U-1，h3_40 35 筆）：三類一致率 0.800、三類 κ 0.585、二元 κ 0.679 → 0.4 ≤ κ < 0.6，表 9 只放附錄（results/p2/judge_validation.md）。
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-**12/10 上午（74 §3.4 → 鎖定）**
-1. 使用者：看 P14-1 的鎖定前審查清單（對話中），回覆「鎖定」。
-2. 使用者（Colab，可與第 1 點同時）：確認 Drive 沒有 p2test 的殘留——在已掛載 Drive 的執行階段跑
-   `!ls -d "{IO}"/runs/*p2test* "{IO}"/runs/*/outputs.jsonl 2>&1 | grep -i p2test || echo "沒有 p2test"`，把輸出貼回來（見「待使用者確認」P14-1a）。
-3. Claude Code（收到「鎖定」後）：`python scripts/lock_final.py --stage p2` → 產生 `bundle_p2test.tar.gz`（SHA256 寫這裡）→ 列 U-2 指令 → commit `P14: p2 鎖定`。
-4. Colab test（鎖定後）：P2-1（**格 5 一定要跑**；COMMIT＝鎖定後的 commit）→ P2-2 → **P2-0**（runs 必須是連到 Drive 的符號連結）→ P2-4 → P2-5／P2-6（`STAGE = 'p2test'`）。
+**12/10 p2 鎖定之後（75 §2.1）**
+- COMMIT_P2TEST＝commit「P14: p2 鎖定」（hash 見 `git log --grep "p2 鎖定"`；Colab 的 COMMIT 用它或之後的 commit）。
+- bundle_p2test：`data/interim/colab/bundle_p2test.tar.gz`（SHA256 9b58eb535c108af58ac5c030d71f314227e63cea132371be49329f9ba0df2815；test_rest_218 218 案、test_t3_150 150 案，不含 gold）。
+1. 使用者：推送到 GitHub → 上傳 bundle_p2test.tar.gz＋.sha256 到帳號 B 的 `kg-gse-colab/bundles/`。
+2. Colab（帳號 A，L4）：P2-1（**格 5 一定要跑**；格 2 `COMMIT = '<COMMIT_P2TEST>'`）→ P2-2（`BUNDLE = 'bundle_p2test.tar.gz'`，預期 218、150）
+   → **P2-0** → Drive 殘留檢查 `!ls -d "{IO}"/runs/*p2test* "{IO}"/runs/*/outputs.jsonl 2>&1 | grep -i p2test || echo "沒有 p2test"`（結果回報；P14-1a）
+   → P2-4（1–5，再視時間 6、7–9）→ P2-5／P2-6（`STAGE = 'p2test'`）→ 下載到 `data/interim/colab_in/p2test/` → 貼 77 的 P15-1。
+3. 使用者（本機，與 Colab 平行）：U-2（B12、B12C，各約 USD 3）：
+   `python scripts/run_t3.py --config configs/final_p2/t3p2_b12_rest.yaml --dry-run`
+   → `python scripts/run_t3.py --config configs/final_p2/t3p2_b12_rest.yaml --allow-paid` → `python scripts/status.py --brief`
+   → `python scripts/run_t3.py --config configs/final_p2/t3p2_b12c_rest.yaml --dry-run`
+   → `python scripts/run_t3.py --config configs/final_p2/t3p2_b12c_rest.yaml --allow-paid` → `python scripts/status.py --brief`
+4. Claude Code：77 的 P15-0（T1 穩健性；不碰 test、configs/final*、runs/t3p2_*）。
 
 ## 待使用者確認（MVS 下可延後，不擋 M3）
 - 【P14-1a】Colab 誤跑 P2-4（12/09，p2 尚未鎖定）：本機已確認 runs/ 沒有任何 `*p2test*` 目錄；程式上 run_t3 對 test split 先呼叫 guard_split，
   被拒絕時還沒讀輸入、沒載模型、沒呼叫 open_run（不會建目錄）；且 bundle_p2val 不含 test_rest_218 的任何檔案（Colab 上根本沒有 test 輸入）。
   **Drive 端我看不到**，請依「下一步」第 2 點的指令確認後回報；下載的 colab_p2val_1209_1945 打包只有 7 個 p2val run＋1 個 log，沒有 p2test。
-- 【P14-1b】你提到的 `docs/plans/81` 不在 repo（docs/plans 只到 80，Downloads 也沒有）。我改為同步更新 68 附錄 C（P2-0、格 5 必跑、P2-4 誤跑紀錄）。
+- 【P14-1b】`docs/plans/81` 不在 repo（12/10 鎖定時再查一次：docs/plans 只到 80，整台機器與 Downloads 都找不到；使用者說已放入，可能尚未存檔或放在別的資料夾）。我改為同步更新 68 附錄 C（P2-0、格 5 必跑、P2-4 誤跑紀錄）。
   若 81 在別處，請放進 docs/plans/，我再同步。另外 notebook 沒有 `P2-3b`（你在 Colab 上自行加的複製步驟），我沒有把它正式加入；有 P2-0 之後應該不再需要。
 - 【P14-1c】選定的設定 5（F1 0.6091）比最高的設定 3（F1 0.6164）低 0.0073：依 74 §3.2「差距 ≤ 0.01 同分 → 偏好 min_k＝1、較大 q_end」選出，不是 F1 最高者。
   設定 5 的空集合 0、平均引用 1.73、不在 gold 率 0.288（設定 3 為 2、2.55、0.412）。
@@ -127,6 +135,8 @@
   - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+- **2026-12-10 上午　p2 鎖定**：使用者回覆「鎖定」→ `lock_final.py --stage p2`（TEST_LOCK 的 t1、t3 stage、configs、run_ids、頂層 locked_at／git_commit 逐項不變）；
+  `make_colab_bundle.py --stage p2test` → bundle_p2test.tar.gz（SHA256 9b58eb53…2815；sha256sum -c OK；不含 gold）。
 - **2026-12-10 上午　P14-1（74 §3）**：colab_p2val_1209_1945.tar.gz（SHA256 f2c9a2fd…4361，與 .sha256 相符）放到 data/interim/colab_in/p2val/；
   內容＝7 個 p2val run（meta＋outputs）＋logs/p2val_1209_1824.log，沒有 p2test。7 個 run：status done、60／60 案、split val_tune、
   config_sha256＝目前 configs/t3p2、q_end／min_k／max_k／η 與設定檔一致、案件集合＝val60、git_commit ccf8764、L4。
