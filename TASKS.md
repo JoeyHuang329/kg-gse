@@ -61,6 +61,23 @@
 - [ ] `git tag v1.0-results`；report-writer → `results/draft_results.md`、`results/draft_method.md`
 - 驗收：`check_progress` M7 ✅
 
+## M8｜12/10｜第二階段 T3（P14–P15；docs/plans/74、75）
+- [ ] 74 §2.1–2.8：W 系列紀錄、G1v2（min_k、q_end 校準）、test_rest_218／val60 輸入、B8C／B12C／事後過濾、零成本事後結果、LLM 裁定器、p2 鎖定機制、Colab P2 段落
+- [ ] 74 §3：val60 網格 → 選定設定 → eval_p2.yaml → `/lock-final p2`
+- [ ] 75 §2.1–2.2、§3：p2test 執行（Colab＋使用者付費）、計分、P1–P3＋Holm、裁定、表 8–9
+- 驗收：results/TEST_LOCK.json 有 p2 且 t1、t3 不變；P1–P3 結果與表 8、8b、9；results/draft_phase2.md
+
+## M9｜12/10｜T1 穩健性（P15；docs/plans/75 §2.3、71）
+- [ ] P0：滾動驗證 F1、F2；公平的盒子 vs 點（參數量對齊、3 種子）
+- [ ] P1：種子變異；加權 CRC（F2 模擬、test 事後）
+- [ ] P2（條件式，W-11）：結構化階層盒子；X_hard（只在滾動驗證）
+- 驗收：results/p2/rolling/ 與表 10a–10c（10d、10e 視時間）；不碰 test（加權 CRC 的 test 部分標「事後」）
+
+## M10｜12/10–12/11｜TANET 報告（P16；docs/plans/76）
+- [ ] report/report_tanet.md 第 1–9 章、摘要與 Abstract；scripts/check_report_numbers.py 無找不到來源的數字
+- [ ] 參考文獻逐筆核對；10–12 頁；轉 docx
+- 驗收：76 的驗收欄
+
 ## （參考）完整版 R1–R10
 
 
