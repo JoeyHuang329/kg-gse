@@ -1,19 +1,37 @@
 # PROGRESS（每個工作階段結束前由 Claude 更新；/handoff 會自動整理）
 
 ## 現在
-- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1–M7 ✅：test 結果、表 1–7（表 5 已填：h3_40 rater1＝法律系同學，無 rater2、不算 κ；CC-36）、qual3 寫入討論、報告初稿 results/report_draft.md；12/11 定稿繳交
-- 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
-- 最後一次全綠測試：517 passed, 7 skipped, 1 warning in 222.79s（7-2／7-3，2026-12-09）
-- API 花費累計：USD 2.289（B12 val 0.072＋B12 test 150 案 2.217）（上限見 .env 的 CLAUDE_BUDGET_USD）
+- 階段：**第二階段 P14（docs/plans/74 階段 0）完成 2.1–2.9**；下一步是階段 1（74 §3：val60 網格 → 選設定 → eval_p2 → /lock-final p2）。
+  第一階段（M1–M7）✅，報告初稿 results/report_draft.md。
+- 資料版本：v1（不變）；第二階段切分 data/processed/v1_p2（test_rest_218、splits_p2.json、p2.SHA256SUMS；v1 不改）；圖譜 kg-v1（不變）。
+- T1 候選匯出：runs/t1_export_p2（只匯出；11 方法×top-k/CRC×368 案與 t1_test 逐案相同，t150 匯出逐位元相同；之後 --verify-rerun 補寫分數檔，匯出再次逐位元相同）。
+- t*＝0.30（val_tune ex-F1 0.640；results/p2/qend_calibration.json）。val60 網格：q_end 0.30／0.20／0.10 × min_k 0／1（max_k 8）＋設定 7（min_k 1、q_end 0.30、max_k 2）。
+- 最後一次全綠測試：666 passed, 7 skipped, 1 warning in 166.40s（P14 2.9，2026-12-10 01:4x）
+- API 花費累計：USD 2.29（帳本 160 筆；上限依 W-08 為 CLAUDE_BUDGET_USD=10 → 剩約 7.71）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-1. 使用者確認 data/interim/error_cases.md 的 3 段錯誤案例摘要（有修改再改 report_draft 5.6 與 draft_results 4.8）。
-2. 使用者提供：繳交格式與篇幅限制、計畫名稱與編號、團隊成員與分工、指導老師 → 填 report_draft 的 {{…}}，定稿。
-3. 推送前：repo 改 Private（V-14），再由使用者自己 `git push && git push --tags`。
-4. 公開重現用 manifest：12/11 繳交後再整理（`data/interim/laws/manifest_laws_autofill.csv`）。
+**12/10 早上（74 §3.1）**
+1. 使用者：確認 218 案人名掃描（新命中 0；已知 2 案依 CC-34 遮蔽）→ 回覆即可，不需新增遮蔽。
+2. 使用者：repo 改 Private（V-14）→ `git push`（Colab 要 clone 到 COMMIT_P2VAL＝**c6201cb** 或之後的 commit）。
+3. 使用者：上傳 `data/interim/colab/bundle_p2val.tar.gz` 與 `.sha256`（SHA256 cde2552268ab9b157f90f36de76ff73079b7024a588bed7d8d950bba4a646c85）到帳號 B 的 `kg-gse-colab/bundles/`。
+4. Colab（帳號 A，L4）：notebook P2 段落 P2-1（格 0–3、5；格 2 `COMMIT = 'c6201cb'`）→ P2-2（`BUNDLE = 'bundle_p2val.tar.gz'`，預期 60）→ P2-3（7 個 run，約 60–70 分鐘）→ P2-5／P2-6（`STAGE = 'p2val'`）→ 格 7。
+5. 同時在本機終端機跑 U-1（裁定器驗證，估 USD 0.16，上限 0.55）：
+   `python scripts/judge_citations.py --validate h3_40 --dry-run` → `python scripts/judge_citations.py --validate h3_40 --allow-paid` → `python scripts/status.py --brief`
+6. 下載的 colab_p2val_*.tar.gz 放到 `data/interim/colab_in/p2val/` → 貼 77 的 P14-1。
+7. 鎖定前：`.claude/hooks/guard.py` 加入 p2（見「待使用者確認」第 1 點，需要使用者同意權限）。
 
 ## 待使用者確認（MVS 下可延後，不擋 M3）
+- 【P14-1】`.claude/hooks/guard.py` 第 27–28 行需要加入 p2（74 §0.3 #4；改 .claude/ 需要您同意，夜間沒有改）：
+  `LOCKED_DIRS = ("configs/final/", "configs/final_t3/")` → 加 `"configs/final_p2/"`；
+  `STAGE_DIRS = {"t1": "configs/final/", "t3": "configs/final_t3/"}` → 加 `"p2": "configs/final_p2/"`。
+  在 /lock-final p2 之前改即可（程式層的 lock_final、guard_split 已支援 p2）。
+- 【P14-2】B8C／B12C 的「候選集合過濾」用的是**實際給模型看的證據卡**（CRC 集合依 q 前 15 張），不是完整 CRC 集合（保守：保證引用的條文確實出現在提示中）。218 案中 CRC 集合 > 15 條的案數記在 run 的 meta（cards_truncated）。若要改成完整 CRC 集合，請在鎖定前告知。
+- 【P14-3】裁定器門檻（74 §2.6 的 0.6／0.4）以**三類 Cohen's κ**（裁定器 vs rater1）判斷；二元 κ 只報告。寫在 eval_p2.yaml 的 judge.kappa_statistic。
+- 【P14-4】judge_prompt.txt 有一條規則「條文有多項（款）時，只要任一項（款）成立就判 defensible」（與 12/9 給評分者的建議相同；但評分說明檔只寫了 key_omission）。若評分者實際沒有用這條規則，驗證 κ 可能因此偏低；要不要拿掉，請在鎖定前決定（提示鎖定後不可改）。
+- 【P14-5】事後過濾（universe）不改變 P／R／F1 與不在 gold 引用率：第一階段計分本來就只用 VALID 引用（表 4F：B8F＝B8 的 0.509／0.570／0.538／0.491，只是 H1 9→0）。因此 P2（G1v2 vs B8F）在數值上等同「G1v2 vs B8 的不在 gold 引用率」；這是定義使然，不是錯誤。報告措辭依 72 W-18。
+- 【P14-6】v1_p2 的雜湊清單命名為 `p2.SHA256SUMS`（不是 SHA256SUMS）：tests/test_leakage 把 `data/processed/v*/SHA256SUMS` 當作凍結資料版本檢查，v1_p2 只是衍生切分。
+- 【P14-7】matplotlib 不在環境中：長尾召回圖改用標準函式庫輸出 SVG（results/p2/fig_tail_recall.svg）；沒有新增套件。報告若需要 PNG，轉檔時再處理。
 - ✅ 已裁決（CC-26～28，4-3b）——原 4-3 停損紀錄：BOX 最佳 top-k ex-F1 0.332（box_d64_T0.1_dep1）vs A1 0.384、RRF 0.442、B1 0.504；CRC ex-F1 0.169 vs A1 0.227、RRF 0.226。包含機率 ≈ 1.000（L_sub 幾乎無約束力）。表：results/tables/t1_val_tune.md；曲線：runs/t1_*_val/history.json。
 - 「本法」歸屬：代行檢查機構管理規則第 1 條同時點名職安法與勞動檢查法（暫取職安法，FIRST_NAMED_AMBIGUOUS）；另 20 部子法以「第 1 條唯一點名之法律＝本法」（ONLY_NAMED）是否認可？
 - 68 個版本的施行條日期（多為「自 103/7/3 施行」、2014-12 修正→2015-01-01）與目前假設的 effective_from（表頭修正日）不同：是否改用施行條日期，或等沿革填完？（enactment_report.md §4）
@@ -58,6 +76,13 @@
 - ML 測試需要 tokenizers、transformers（已裝在 .venv，pyproject 的 dev extra 未含）。
 
 ## 待使用者執行（本機終端機／Colab）
+- **U-1（12/10 早上；裁定器驗證；估 USD 0.16，上限 0.55）**：
+  `python scripts/judge_citations.py --validate h3_40 --dry-run`
+  `python scripts/judge_citations.py --validate h3_40 --allow-paid`
+  `python scripts/status.py --brief`
+- **U-2（p2 鎖定之後；各約 USD 3.2）**：`python scripts/run_t3.py --config configs/final_p2/t3p2_b12_rest.yaml --dry-run`
+  → `--allow-paid` → `status.py --brief` → `python scripts/run_t3.py --config configs/final_p2/t3p2_b12c_rest.yaml --allow-paid` → `status.py --brief`
+  （鎖定前 test 設定的 --dry-run 會被 guard 拒絕，是預期行為；B12C 的 val60 dry-run：60 案上限 USD 0.90，約 0.015／案）。
 - ✅ 已完成（2026-12-08 Colab；2026-12-09 B12 本機，USD 0.072）：5-2 T3 val 第二輪（CC-30；runs/t3_r2_*_val；results/tables/t3_val.md）。
 - **6-2 T3 test（已鎖定，可以執行；docs/plans/68 階段 3.3–4）**：
   1. 本機：`git push && git push --tags`（GitHub 上要看得到 61b3eaf 與 tag test-lock-t3）。
@@ -89,6 +114,11 @@
   - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+- **2026-12-09 23:30 → 12-10 01:45　P14（74 §2.1–2.9）**：W 系列與新題目（W-16）；G1v2（min_k、empty_reason、t*＝0.30）；
+  test_rest_218／val60 切分；t1_export_p2（只匯出、逐案斷言通過）；p2 的 T3 輸入與清單（t3p2_inputs 152 檔、t3p2_sources 9 檔）；
+  人名掃描 0 新命中；B8C／B12C／事後過濾（none 與第一階段逐位元相同）；零成本事後結果（表 4F、錯誤分解、相同涵蓋率、長尾、版本轉換）；
+  裁定器（假 provider 測試）；p2 鎖定機制與 final_p2 草稿（TBD）；Colab P2 段落、bundle_p2val、68 附錄 C；滾動驗證 F1／F2 準備。
+  commits 76e83f9 … c6201cb；沒有任何付費呼叫、沒有在 test_rest_218 上跑任何 T3 推論。
 - 2026-12-09 7-2／7-3：表 4 加入 G1 vs B11（P／R／F1 成對 bootstrap，探索性）與 T3 的 source × period；表 2m、3 定稿（數字不變）。錯誤案例 3 例（scripts/make_error_cases.py → data/interim/error_cases.md，不進 git；摘要為 Claude 依條文內容所寫，待人工確認）。草稿：draft_results、draft_discussion 新增；draft_method／data／limitations 的 placeholder 已填（只剩 draft_results 的 h3_40 11 個）。68 開頭加註「附錄 A 由 notebook 格 T6 取代」。
 - 2026-12-09 6-3：驗證 5 個 T3 test run（G1／B8／B11 150、qual 37，commit 61b3eaf；B12 150，本機；設定雜湊都符合 TEST_LOCK；每案 done_at 含時區且早於截止）→ `bash scripts/run_m7.sh test`（判定 test_t3_150，results/t3_sample_decision.json）。主要比較 ①②③ Holm 拒絕 H0，④ 不拒絕（方向不符，與 val 一致）。h3_40：G1 15 筆（CC-33 全取）＋B8 20 筆＝35 筆（data/interim/human_eval/h3_40.csv；key.csv 不給評分者）。qual3：taichung-112-029-01、osha-107-002-100、taichung-109-004-01。V-09 同期來源比較（表 7，train＋val）完成。表 6 分類改由資料本身建立（CC-35）。notebook 格 T6 加 RUNS 變數＋打包前後檢查。作廢的打包檔 colab_test_1209_0347 未使用。
 ### P12–P13 2026-12-09 夜（使用者睡覺期間）｜M7 工具、預演、草稿骨架
