@@ -1,33 +1,47 @@
 # PROGRESS（每個工作階段結束前由 Claude 更新；/handoff 會自動整理）
 
 ## 現在
-- 階段：**p2 已鎖定（2026-12-10，commit「P14: p2 鎖定」）**；TEST_LOCK 新增 p2 stage（12 個設定、11 個 run_id），t1、t3 的項目逐項不變。下一步：Colab test（P2-4）＋本機 U-2。
+- 階段：**p2 已鎖定**（commit eaa7e8b）；**P15-0（T1 穩健性 P0、P1、P2）與 P16-0（報告第 1–5、9 章）完成**（12/10 夜，使用者睡覺期間）。
+  等：Colab p2test 輸出（→ P15-1）、U-3（使用者把上限改成 15 並確認後）、cowork 的書目核對清單。
   val60 選定設定 5（min_k 1、q_end 0.20、max_k 8、η 4；results/p2/t3_val60.md）。
   第一階段（M1–M7）✅，報告初稿 results/report_draft.md。
 - 資料版本：v1（不變）；第二階段切分 data/processed/v1_p2（test_rest_218、splits_p2.json、p2.SHA256SUMS；v1 不改）；圖譜 kg-v1（不變）。
 - T1 候選匯出：runs/t1_export_p2（只匯出；11 方法×top-k/CRC×368 案與 t1_test 逐案相同，t150 匯出逐位元相同；之後 --verify-rerun 補寫分數檔，匯出再次逐位元相同）。
 - t*＝0.30（val_tune ex-F1 0.640；results/p2/qend_calibration.json）。val60 網格：q_end 0.30／0.20／0.10 × min_k 0／1（max_k 8）＋設定 7（min_k 1、q_end 0.30、max_k 2）。
-- 最後一次全綠測試：667 passed, 9 skipped, 1 warning in 166.21s（p2 鎖定後，2026-12-10）
-- API 花費累計：USD 2.45（帳本 189 筆；含 U-1 裁定器驗證；上限依 W-08 為 CLAUDE_BUDGET_USD=10 → 剩約 7.55）
+- 最後一次全綠測試：680 passed, 9 skipped, 1 warning in 178.42s（P15／P16 收尾，2026-12-10 夜）
+- API 花費累計：USD 8.57（帳本 625 筆；含 U-1、U-2）。上限 10；**U-3 前使用者會把 .env 的上限改成 15 並確認**，之前不做任何付費呼叫。
+- 表 10（results/tables/t10_t1_robust.md；make_tables --stage p2）：10a 公平盒子 vs 點、10b 種子變異、10c 加權 CRC、10d 結構盒子、10e X_hard。
+- 報告：report/report_tanet.md 第 1–5、9 章（約 5.4 頁；摘要、第 6–8 章待 P16-1）；report/references.md（37 筆，5 筆待核對）；scripts/check_report_numbers.py（目前 53 個數字全部找到來源）。
 - 裁定器驗證（U-1，h3_40 35 筆）：三類一致率 0.800、三類 κ 0.585、二元 κ 0.679 → 0.4 ≤ κ < 0.6，表 9 只放附錄（results/p2/judge_validation.md）。
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-**12/10 p2 鎖定之後（75 §2.1）**
-- COMMIT_P2TEST＝commit「P14: p2 鎖定」（hash 見 `git log --grep "p2 鎖定"`；Colab 的 COMMIT 用它或之後的 commit）。
-- bundle_p2test：`data/interim/colab/bundle_p2test.tar.gz`（SHA256 9b58eb535c108af58ac5c030d71f314227e63cea132371be49329f9ba0df2815；test_rest_218 218 案、test_t3_150 150 案，不含 gold）。
-1. 使用者：推送到 GitHub → 上傳 bundle_p2test.tar.gz＋.sha256 到帳號 B 的 `kg-gse-colab/bundles/`。
-2. Colab（帳號 A，L4）：P2-1（**格 5 一定要跑**；格 2 `COMMIT = '<COMMIT_P2TEST>'`）→ P2-2（`BUNDLE = 'bundle_p2test.tar.gz'`，預期 218、150）
-   → **P2-0** → Drive 殘留檢查 `!ls -d "{IO}"/runs/*p2test* "{IO}"/runs/*/outputs.jsonl 2>&1 | grep -i p2test || echo "沒有 p2test"`（結果回報；P14-1a）
-   → P2-4（1–5，再視時間 6、7–9）→ P2-5／P2-6（`STAGE = 'p2test'`）→ 下載到 `data/interim/colab_in/p2test/` → 貼 77 的 P15-1。
-3. 使用者（本機，與 Colab 平行）：U-2（B12、B12C，各約 USD 3）：
-   `python scripts/run_t3.py --config configs/final_p2/t3p2_b12_rest.yaml --dry-run`
-   → `python scripts/run_t3.py --config configs/final_p2/t3p2_b12_rest.yaml --allow-paid` → `python scripts/status.py --brief`
-   → `python scripts/run_t3.py --config configs/final_p2/t3p2_b12c_rest.yaml --dry-run`
-   → `python scripts/run_t3.py --config configs/final_p2/t3p2_b12c_rest.yaml --allow-paid` → `python scripts/status.py --brief`
-4. Claude Code：77 的 P15-0（T1 穩健性；不碰 test、configs/final*、runs/t3p2_*）。
+**12/11 早上（使用者起床後）**
+1. 使用者：Drive 殘留檢查（P14-1a）的結果；Colab p2test 的輸出下載到 `data/interim/colab_in/p2test/` → 貼 77 的 P15-1
+   （驗證、計分、P1–P3＋Holm、表 8、8b；表 8 要加 strict_precision 欄；B12／B12C 的 run 已在本機 runs/）。
+2. 使用者：`.env` 的 CLAUDE_BUDGET_USD 改成 15 並在對話中確認 → Claude Code 列 U-3 指令（裁定器 κ＝0.585，依門檻表 9 只放附錄）。
+   **在使用者確認前不做任何付費呼叫**（帳本 8.57）。
+3. 使用者：docs/plans/81、82、83 目前是未追蹤檔（使用者說 81 早上放；82 是書目核對、83 是 TANET 轉檔）。確認後：
+   - Claude Code 依 notebook 的 P2-0 同步 81 的 A-3／B-3（P2-0 段落、「格 5 一定要跑」）；
+   - repo 根目錄的 fig1_arch.dot、report_tanet_sample.md、scripts/tanet_build.py（83 的交付物；sample_TANET.* 不進 repo）依 83 搬到 report/fig 等位置。
+4. cowork 的書目核對清單到了 → 更新 report/references.md 與報告文獻（目前待核對：Ovcharov2026、Luo2025、DeCao2021、Li2019、Landis1977；Wilson1927 未引用）。
+5. P16-1（第 6–8 章、摘要）：6.6 用表 10a（必寫）、10b（種子變異 ≈ ① 的差值，討論要寫）、10c（加權 CRC 修不了：支撐不重疊）；10d、10e 進附錄。
+   第 9 章的 API 總花費 `{{API 總花費}}` 等 U-3 後填；作者、單位等欄位由使用者填。
 
 ## 待使用者確認（MVS 下可延後，不擋 M3）
+- 【P15-a】表 10a 的解讀：滾動驗證（不碰 test、3 種子、描述性）中，參數量對齊後盒子的 tail-F1 **高於**點向量
+  （D64 vs D128：+0.174 [+0.135, +0.214]；D128 vs D256：+0.051 [+0.015, +0.086]；ex-F1 差 +0.001、+0.028）。這與第一階段比較 ④（測試集、單一種子，
+  不拒絕 H0）方向相反。報告建議寫法：「④ 的負面結果在測試集上成立，但在滾動驗證上不穩定、且種子變異大（10b）；
+  盒子的長尾優勢不能排除，也不能宣稱」。第一階段的數字與結論不改。請確認措辭方向。
+- 【P15-b】10a 的實作判斷（75 沒寫到，取保守做法）：① 各 fold 的 CRC 用 fold 自己的**調參部分**校準（也用於早停與選 k）；
+  fold 1 的調參只有 57 案，學習模型的 CRC 多在 λ̂＝1 才可行（集合≈50），CRC 欄在 fold 1 幾乎沒有資訊（表註已寫）。
+  ② 盒子與點向量各自沿用第一階段的最佳訓練設定（box2_phi_a_b_c、a1_2_phi_neg），只改 D 與種子；所以點向量沒有「條⊒項」的結構配對損失（第一階段 A1 的選擇）。
+  ③ 合併兩個 fold 的成對 bootstrap：每案的 ex-F1 取 3 種子平均、tail 的 TP/FP/FN 取 3 種子加總，案件層級重抽 10,000 次；不做多重比較校正。
+- 【P15-c】10c 加權 CRC：校準集（原 calib）沒有臺中市案件，F2 模擬只能用「2017 下半年」當轉移子群（分類器 AUC 0.49，沒有可偵測的轉移）。
+  事前規格（邏輯迴歸 C＝1）在模擬中權重退化（有效樣本數≈1）→ 我**另加**以內層交叉驗證 log-loss 選 C 的正則化版本並列（只用特徵；
+  是看過事前版結果後才加，表中已標示）。測試集事後：事前版把臺中市近年案件的 FNR 從 0.147 降到 0.039，但集合從 11.5 擴大到 44.9（≈全部候選）；
+  正則化版與未加權相同。結論：沒有臺中市的校準資料就無法修正（未來規劃：校準集納入近年臺中市案件）。
+- 【P15-d】P2 依 75 只跑 1 個種子（71 寫 3 個；以 75 為準）；結構盒子沒有跑點向量的對應版本（75 沒列）。
 - 【P14-1a】Colab 誤跑 P2-4（12/09，p2 尚未鎖定）：本機已確認 runs/ 沒有任何 `*p2test*` 目錄；程式上 run_t3 對 test split 先呼叫 guard_split，
   被拒絕時還沒讀輸入、沒載模型、沒呼叫 open_run（不會建目錄）；且 bundle_p2val 不含 test_rest_218 的任何檔案（Colab 上根本沒有 test 輸入）。
   **Drive 端我看不到**，請依「下一步」第 2 點的指令確認後回報；下載的 colab_p2val_1209_1945 打包只有 7 個 p2val run＋1 個 log，沒有 p2test。
@@ -61,6 +75,8 @@
 - 舊名「勞工安全衛生法」的引用 2 筆未自動連（OLD_NAME_RENUMBER_CHECK）。
 
 ## 報告用：限制（寫報告時併入；4-4 鎖定前審查）
+- （P15）T1 的種子變異（fold 2，3 種子）：ex-F1 標準差 0.04–0.07，與第一階段比較 ① 的差值 0.051 同量級；第一階段只用單一種子。
+- （P15）X_hard：去掉「原因分析」後 BM25 的 ex-F1 下降 0.37–0.38，學習模型下降 0.22–0.27；X_main 含改寫自條文的句子，BM25 因此偏強（第一階段限制的量化）。
 - （P14-1）val60 網格在 Colab 上因格 5 沒執行，7 個 run 寫在 Colab 本機磁碟，事後手動複製到 Drive 才打包；打包內容與本機重算的指標逐項一致（outputs 與 meta 逐位元相同）。
   同一晚曾在 p2 鎖定前誤執行 P2-4，9 個 test 設定都被 run_t3 以「不在 TEST_LOCK 中」拒絕，沒有任何 test 推論。之後 notebook 加了 P2-0 檢查。
 - t1_export_p2（74 §2.3(b)）為了補寫分數檔重推論了兩次（第二次 --verify-rerun）；兩次的匯出檔逐位元相同，且都只匯出候選與分數，沒有產生新的評估數字。
@@ -135,6 +151,13 @@
   - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+- **2026-12-10 夜　P15-0、P16-0（使用者睡覺期間）**：
+  - P16（97801f0）：report/report_tanet.md 第 1–5、9 章；方法公式逐條對照程式（修正 76 §2.3：c、w、z 是兩層前饋網路而非線性；φ 共 7 維；
+    包含損失含「款⊑a6/p1」「項⊑條」與兩種負例；G1 的證據卡是整個 CRC 集合、B8C／B12C 才限 15 張）；文獻依 82 編號；check_report_numbers.py。
+  - P15 P0（2d58fd4）：train_t1 抽出 fit()；t1_rolling.py（24 次訓練）；F2 重現第一階段 BOX、A1 的逐 epoch 歷程（逐位元相同）。
+  - P15 P1（91beca1）：種子變異（+6 次訓練）、加權 CRC（conformal.crc_lambda_weighted；test 事後只讀特徵與鎖定輸出，未加權 λ̂ 重現 0.97／0.985）、表 10a–10c。
+  - P15 P2（00fc644）：結構化階層盒子、X_hard（新句向量只算 train／val_tune／calib）；表 10d、10e。
+  - 沒有任何付費呼叫；沒有 test 推論；沒有動 configs/final*、data/interim/t3*、runs/t3p2_*。
 - **2026-12-10 上午　p2 鎖定**：使用者回覆「鎖定」→ `lock_final.py --stage p2`（TEST_LOCK 的 t1、t3 stage、configs、run_ids、頂層 locked_at／git_commit 逐項不變）；
   `make_colab_bundle.py --stage p2test` → bundle_p2test.tar.gz（SHA256 9b58eb53…2815；sha256sum -c OK；不含 gold）。
 - **2026-12-10 上午　P14-1（74 §3）**：colab_p2val_1209_1945.tar.gz（SHA256 f2c9a2fd…4361，與 .sha256 相符）放到 data/interim/colab_in/p2val/；
