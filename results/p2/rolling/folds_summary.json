@@ -1,0 +1,89 @@
+{
+ "what": "T1 滾動驗證的 fold 定義與候選（74 §2.9；71 §1）；不含 test",
+ "seed": 20261127,
+ "tune_frac_F1": 0.2,
+ "folds": {
+  "F2": {
+   "fold": "F2",
+   "parts": {
+    "train": {
+     "n": 627,
+     "years": {
+      "2014": 78,
+      "2015": 281,
+      "2016": 268
+     },
+     "sources": {
+      "osha": 619,
+      "taichung": 8
+     },
+     "rrf_recall_at_50": 0.9663,
+     "identical_to_v1_candidates": true
+    },
+    "tune": {
+     "n": 125,
+     "years": {
+      "2017": 125
+     },
+     "sources": {
+      "osha": 125
+     },
+     "rrf_recall_at_50": 0.972,
+     "identical_to_v1_candidates": true
+    },
+    "eval": {
+     "n": 125,
+     "years": {
+      "2017": 125
+     },
+     "sources": {
+      "osha": 125
+     },
+     "rrf_recall_at_50": 0.9796,
+     "identical_to_v1_candidates": true
+    }
+   }
+  },
+  "F1": {
+   "fold": "F1",
+   "parts": {
+    "train": {
+     "n": 302,
+     "years": {
+      "2014": 78,
+      "2015": 224
+     },
+     "sources": {
+      "osha": 297,
+      "taichung": 5
+     },
+     "rrf_recall_at_50": 0.968,
+     "identical_to_v1_candidates": null
+    },
+    "tune": {
+     "n": 57,
+     "years": {
+      "2015": 57
+     },
+     "sources": {
+      "osha": 54,
+      "taichung": 3
+     },
+     "rrf_recall_at_50": 0.95,
+     "identical_to_v1_candidates": null
+    },
+    "eval": {
+     "n": 268,
+     "years": {
+      "2016": 268
+     },
+     "sources": {
+      "osha": 268
+     },
+     "rrf_recall_at_50": 0.9657,
+     "identical_to_v1_candidates": null
+    }
+   }
+  }
+ }
+}

@@ -54,13 +54,15 @@ class Scorer:
 
     def __init__(self, split: str, rrf_k: int = 60, alpha: float = 5.0, folds: int = 5, fold_seed: int = 20261127,
                  dense: bool = True, doc_text: str = "ctx", cases: list[dict] | None = None, emb_dir: Path | None = None,
-                 run_id: str | None = None):
+                 run_id: str | None = None, train_cases: list[dict] | None = None, cv: bool | None = None):
+        """train_cases／cv（第二階段滾動驗證；74 §2.9）：B0 頻率與共現改用 train_cases 統計；cv＝True 時對 cases 做 5 折交叉
+        （CC-25 的做法，用於 fold 自己的訓練部分）。兩者預設 None＝原本行為（v1 train；split＝"train" 才分折）。"""
         guard_split(split, run_id=run_id)                                              # CC-1：test 需 TEST_LOCK＋eval.yaml
         sys.path.insert(0, str(ROOT / "scripts"))
         from build_candidates_universe import load_universe
         self.u = load_universe()
         self.split, self.rrf_k = split, rrf_k
-        train = load_jsonl(V1 / "train.jsonl")
+        train = train_cases if train_cases is not None else load_jsonl(V1 / "train.jsonl")
         self.cases = cases if cases is not None else load_jsonl(V1 / f"{split}.jsonl")
         concepts = self.u.idx.concepts
 
@@ -75,7 +77,7 @@ class Scorer:
         self.co = Cooccurrence(train, alpha=alpha)
         self.fold_stats = None
         self.fold = None
-        if split == "train" and folds > 1:                              # CC-25
+        if (cv if cv is not None else split == "train") and folds > 1:  # CC-25
             self.fold = group_folds(train, folds, fold_seed)
             self.fold_stats = {}
             for f in range(folds):

@@ -384,3 +384,29 @@ def test_val60_grid_configs_match_74():
     order_nb = [nb.index(k) for k in ("**P2-1：", "**P2-2：", "**P2-3：", "**P2-4：", "**P2-5／")]
     order_68 = [m68.index(k) for k in ("P2-1", "P2-2", "P2-3", "P2-5")]
     assert order_nb == sorted(order_nb) and order_68 == sorted(order_68) and "附錄 C" in m68
+
+
+# ---- 2.9 滾動驗證準備 ----
+def test_rolling_f1_parts_rule():
+    import rolling_folds as RF
+    cs = ([{"case_id": f"a{i}", "event_date": "2014-09-01", "dup_group": f"a{i}"} for i in range(3)] +
+          [{"case_id": f"b{i}", "event_date": "2015-05-01", "dup_group": f"g{i // 2}"} for i in range(10)] +
+          [{"case_id": f"c{i}", "event_date": "2016-03-01", "dup_group": f"c{i}"} for i in range(4)])
+    p = RF.f1_parts(cs, seed=1, frac=0.2)
+    assert {c["case_id"] for c in p["eval"]} == {f"c{i}" for i in range(4)}
+    assert all(c["event_date"].startswith("2015") for c in p["tune"]) and len({c["dup_group"] for c in p["tune"]}) == 1   # 5 組的 20%
+    assert not {c["dup_group"] for c in p["tune"]} & {c["dup_group"] for c in p["train"]}
+    assert len(p["train"]) + len(p["tune"]) + len(p["eval"]) == len(cs)
+    assert p == RF.f1_parts(list(reversed(cs)), seed=1, frac=0.2) or \
+        {k: sorted(c["case_id"] for c in v) for k, v in p.items()} == \
+        {k: sorted(c["case_id"] for c in v) for k, v in RF.f1_parts(list(reversed(cs)), seed=1, frac=0.2).items()}
+
+
+@pytest.mark.skipif(not (ROOT / "results" / "p2" / "rolling" / "folds_summary.json").exists(), reason="尚未產生")
+def test_rolling_summary_no_test_and_f2_identical():
+    d = json.loads((ROOT / "results" / "p2" / "rolling" / "folds_summary.json").read_text(encoding="utf-8"))
+    f2 = d["folds"]["F2"]["parts"]
+    assert all(f2[p]["identical_to_v1_candidates"] for p in ("train", "tune", "eval"))   # Scorer 覆寫不改變原本行為
+    f1 = d["folds"]["F1"]["parts"]
+    assert set(f1["eval"]["years"]) == {"2016"} and set(f1["tune"]["years"]) == {"2015"}
+    assert max(int(y) for p in f1.values() for y in p["years"]) <= 2016                       # 不含 val／calib／test
