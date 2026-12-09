@@ -8,9 +8,11 @@
    任何不同 → 停止，不寫任何匯出檔（meta 狀態 crashed）；
 3. 通過 → 寫 g1_candidates_test_rest_218.jsonl（本方法 BOX＋φ 的 CRC 集合＋q，依 test_rest_218 的執行順序）與
    g1_candidates_a1_test_rest_218.jsonl（A1＋φ，G1v2-A1q 選做用），meta.json 標 purpose: export_only。
+4. 另寫 scores_test_<方法>.jsonl（BOX＋φ、A1＋φ 在 test 368 案的 RRF 前 50 分數；74 §2.5「相同涵蓋率」的事後比較用）。
 guard：common.guard_export_only（t1 已鎖定且 t1_test 已完成、p2 尚未鎖定、split＝test、不得 --limit、t1 輸入清單一致）。
+--verify-rerun：run 已完成時重算一次，**斷言兩個匯出檔與既有檔逐位元相同**（不同就停止、不寫任何檔），再補寫分數檔。
 
-用法：python scripts/export_g1_candidates_p2.py
+用法：python scripts/export_g1_candidates_p2.py [--verify-rerun]
 """
 from __future__ import annotations
 import argparse, json, sys, time
@@ -57,14 +59,72 @@ def compare_sets(name: str, kind: str, cases, sets) -> list[str]:
     return bad
 
 
+def recompute(device: str, names: list[str]) -> dict:
+    """只重算 names 的分數（與 main 同一算法），回傳 {name: (scores 逐案, qs, crc)}。"""
+    from infer_t1 import check_hashes
+    from train_t1 import Data, T1Model, score_split
+    cases = load_jsonl(V1 / f"{SPLIT}.jsonl")
+    data, out = None, {}
+    for name in names:
+        cfg = yaml.safe_load((FINAL / f"{name}.yaml").read_text(encoding="utf-8"))
+        check_hashes(cfg)
+        if data is None:
+            data = Data(cfg["model"].get("depth", 1), K=cfg["retrieval"]["K"], phi=True, splits=(SPLIT,), cand_dir=T1 / "cand",
+                        emb_dir=T1 / "emb", run_id=RUN_ID)
+            tables = (data.h_rows.to(device), data.means.to(device), data.has.to(device))
+        model = T1Model({"model": cfg["model"]}, data).to(device)
+        model.load_state_dict(torch.load(ROOT / cfg["checkpoint"], map_location=device, weights_only=True))
+        scores = score_split(model, data, SPLIT, tables, device)
+        sc = [scores[c["case_id"]] for c in cases]
+        qs = [platt_q(s, cfg["platt"]["a"], cfg["platt"]["b"]) for s in sc]
+        crc = [{x for x, v in q.items() if v >= 1.0 - cfg["crc"]["lambda_hat"]} for q in qs]
+        out[name] = (sc, qs, crc)
+    return out
+
+
+def write_scores(run: Path, cases: list[dict], res: dict) -> dict:
+    info = {}
+    for name, (sc, _, _) in res.items():
+        f = run / f"scores_test_{name}.jsonl"
+        f.write_text("".join(json.dumps({"case_id": c["case_id"], "scores": {k: round(v, 6) for k, v in s.items()}},
+                                        ensure_ascii=False) + "\n" for c, s in zip(cases, sc)), encoding="utf-8")
+        info[f.name] = len(cases)
+    return info
+
+
+def verify_rerun(device: str, run: Path) -> int:
+    from kggse.stages.common import require_test_lock as _rq
+    for name in EXPORTS:
+        _rq(load_config(str(FINAL / f"{name}.yaml")), SPLIT, None)
+    cases = load_jsonl(V1 / f"{SPLIT}.jsonl")
+    rest = json.loads((P2 / "splits_p2.json").read_text(encoding="utf-8"))["test_rest_218"]["case_ids"]
+    res = recompute(device, list(EXPORTS))
+    for name, fname in EXPORTS.items():
+        _, qs, crc = res[name]
+        mine = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in cand_rows(cases, qs, crc, rest))
+        if mine != (run / fname).read_text(encoding="utf-8"):
+            print(json.dumps({"status": "FAILED", "problem": f"{fname} 重算結果與既有檔不同"}, ensure_ascii=False))
+            return 1
+    info = write_scores(run, cases, res)
+    m = json.loads((run / "meta.json").read_text(encoding="utf-8"))
+    m.update(rerun_verified=True, scores_written=info)
+    (run / "meta.json").write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps({"status": "OK", "exports_identical": True, "scores_written": info}, ensure_ascii=False))
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    ap.add_argument("--verify-rerun", action="store_true")
     a = ap.parse_args()
     guard_split(SPLIT, run_id=RUN_ID)
     out_dir = ROOT / "runs" / RUN_ID
-    if (out_dir / "meta.json").exists() and json.loads((out_dir / "meta.json").read_text(encoding="utf-8")).get("status") == "done":
-        raise SystemExit(f"{RUN_ID} 已完成（匯出只做一次；要重做請先確認原因）")
+    done = (out_dir / "meta.json").exists() and json.loads((out_dir / "meta.json").read_text(encoding="utf-8")).get("status") == "done"
+    if done and not a.verify_rerun:
+        raise SystemExit(f"{RUN_ID} 已完成（匯出只做一次；要補寫分數檔請加 --verify-rerun）")
+    if done:
+        return verify_rerun(a.device, out_dir)
     t0 = time.time()
     ecfg = yaml.safe_load((FINAL / "eval.yaml").read_text(encoding="utf-8"))
     names = ecfg["t1"]["methods_primary"] + ecfg["t1"]["methods_exploratory"]

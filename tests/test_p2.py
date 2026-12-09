@@ -183,3 +183,33 @@ def test_score_t3_filter_none_regression_and_universe(tmp_path):
     assert f["h1_rate"] == 0 and f["h2_rate"] == 0 and f["pre_h1"] == 9
     rows = [json.loads(l) for l in (tmp_path / "t3_b8_test_F.jsonl").read_text(encoding="utf-8").splitlines()]
     assert all(x["n_h1"] == 0 and x["n_h2"] == 0 for x in rows)
+
+
+# ---- 2.5 零成本事後結果 ----
+def test_posthoc_helpers():
+    import p2_posthoc as P
+    qs = [{"a": 0.9, "b": 0.2}, {"a": 0.5, "c": 0.05}]
+    golds = [{"a", "b"}, {"c"}]
+    t = P.match_threshold(qs, golds, target=0.5)
+    fnr, size = P.fnr_size(qs, golds, t)
+    assert sum(fnr) / 2 <= 0.5 and t == 0.2                     # t＝0.2：第 1 案全中、第 2 案漏 c → 平均 0.5
+    assert [P.group_of(x) for x in (0, 1, 2, 3, 10, 11)] == ["0", "1–2", "1–2", "3–10", "3–10", ">10"]
+    pt, c = P.boot_ratio([1, 0, 1], [2, 1, 1], 200)
+    assert pt == 0.5 and c[0] <= 0.5 <= c[1]
+
+
+@pytest.mark.skipif(not (ROOT / "results" / "p2" / "posthoc_summary.json").exists(), reason="尚未產生")
+def test_posthoc_outputs_marked_and_consistent():
+    d = json.loads((ROOT / "results" / "p2" / "posthoc_summary.json").read_text(encoding="utf-8"))
+    for f in ("t4f_posthoc_filter.md", "error_decomp.md", "matched_coverage.md", "tail_recall.md", "version_shift_recall.md"):
+        txt = (ROOT / "results" / "p2" / f).read_text(encoding="utf-8")
+        assert "事後" in txt and "來源" in txt
+    t = d["t4f"]
+    for k in ("P", "R", "F1", "not_in_gold"):                     # 過濾不改變引用品質的數字
+        assert t["B8F"][k] == t["B8"][k] and t["B12F"][k] == t["B12"][k]
+    assert t["B8F"]["h1"] == 0 and t["B8F"]["pre_h1"] == 9
+    for m, e in d["error_decomp"].items():
+        assert e["hit"] + e["s1_not_rrf50"] + e["s2_not_crc"] + e["s3_not_selected"] == e["n_gold"]
+    assert d["version_shift"]["n_shift"] == 279
+    mc = d["matched_coverage"]["t1_box_phi"]
+    assert abs(mc["crc_test_size"] - 10.682) < 0.01 and abs(mc["crc_test_fnr"] - 0.119) < 0.001   # 與表 2 相同
