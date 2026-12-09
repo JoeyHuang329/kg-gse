@@ -1,4 +1,5 @@
 # 68｜Colab 時期執行手冊：T3 val → 鎖定 → T3 test → 交付（方案甲；v3：加入第二輪 val〔CC-30〕）
+> **2026-12-09 註**：附錄 A 的打包方式已由 notebooks/colab_t3.md 格 T6 取代。
 
 > 依據：repo commit 23fbce2 的 `notebooks/colab_t3.md`、`configs/t3/`、`scripts/run_t3.py --help`、`lock-final` SKILL，以及 67（雙帳號）。
 > **分工**：帳號 A 跑 Colab（L4）；帳號 B 擁有 `kg-gse-colab/`；B12 與所有鎖定、評估都在本機做。

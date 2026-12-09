@@ -1,9 +1,9 @@
 # PROGRESS（每個工作階段結束前由 Claude 更新；/handoff 會自動整理）
 
 ## 現在
-- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1–M6 ✅（T1、T3 test 都已完成且只跑一次）；M7：`run_m7.sh test` 已執行（時間規則判定＝test_t3_150，2026-12-09T12:26 寫入、不可更改），h3_40（35 筆）與 qual3 已產生，等人工評分；12/11 寫報告
+- 階段：最低限度衝刺（MVS，TASKS.md M1–M7）。M1–M6 ✅；M7：test 結果、表 1–7、錯誤案例、草稿（方法、資料、結果、討論、限制）完成；只等 h3_40 人工評分（rater1 法律系同學；rater2 組員，若有）→ merge_h3.py → 重跑 run_m7.sh test 填表 5 與 draft_results 4.6；12/11 寫報告
 - 資料版本：v1（data/processed/v1，SHA256SUMS 12 檔；git tag data-v1；cases_v1 1,245 案）；圖譜快照 kg-v1（data/interim/frozen_aux/kg-v1.SHA256SUMS，80 檔，CC-23）
-- 最後一次全綠測試：516 passed, 7 skipped（6-3，2026-12-09）
+- 最後一次全綠測試：517 passed, 7 skipped, 1 warning in 222.79s（7-2／7-3，2026-12-09）
 - API 花費累計：USD 2.289（B12 val 0.072＋B12 test 150 案 2.217）（上限見 .env 的 CLAUDE_BUDGET_USD）
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
@@ -99,6 +99,7 @@
   - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+- 2026-12-09 7-2／7-3：表 4 加入 G1 vs B11（P／R／F1 成對 bootstrap，探索性）與 T3 的 source × period；表 2m、3 定稿（數字不變）。錯誤案例 3 例（scripts/make_error_cases.py → data/interim/error_cases.md，不進 git；摘要為 Claude 依條文內容所寫，待人工確認）。草稿：draft_results、draft_discussion 新增；draft_method／data／limitations 的 placeholder 已填（只剩 draft_results 的 h3_40 11 個）。68 開頭加註「附錄 A 由 notebook 格 T6 取代」。
 - 2026-12-09 6-3：驗證 5 個 T3 test run（G1／B8／B11 150、qual 37，commit 61b3eaf；B12 150，本機；設定雜湊都符合 TEST_LOCK；每案 done_at 含時區且早於截止）→ `bash scripts/run_m7.sh test`（判定 test_t3_150，results/t3_sample_decision.json）。主要比較 ①②③ Holm 拒絕 H0，④ 不拒絕（方向不符，與 val 一致）。h3_40：G1 15 筆（CC-33 全取）＋B8 20 筆＝35 筆（data/interim/human_eval/h3_40.csv；key.csv 不給評分者）。qual3：taichung-112-029-01、osha-107-002-100、taichung-109-004-01。V-09 同期來源比較（表 7，train＋val）完成。表 6 分類改由資料本身建立（CC-35）。notebook 格 T6 加 RUNS 變數＋打包前後檢查。作廢的打包檔 colab_test_1209_0347 未使用。
 ### P12–P13 2026-12-09 夜（使用者睡覺期間）｜M7 工具、預演、草稿骨架
 - 完成（每項都跑全套 pytest 後 commit）：

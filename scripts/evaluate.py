@@ -192,6 +192,60 @@ def t3_points(t3: dict, n_boot: int, seed: int) -> dict:
     return out
 
 
+def prf(rows: list[dict]) -> tuple[float, float, float]:
+    """引用 P／R／F1（micro；以條文為單位）。"""
+    tp = sum(len(set(r["pred"]) & set(r["gold"])) for r in rows)
+    npred = sum(len(r["pred"]) for r in rows)
+    ngold = sum(len(r["gold"]) for r in rows)
+    P = tp / npred if npred else 0.0
+    R = tp / ngold if ngold else 0.0
+    return P, R, (2 * P * R / (P + R) if P + R else 0.0)
+
+
+def paired_prf(a: list[dict], b: list[dict], n_boot: int, seed: int) -> dict:
+    """探索性 e：同一批案件上 A−B 的引用 P／R／F1 差，案件層級成對 bootstrap 的 95% CI（不做檢定）。"""
+    a, b = align(a, b)
+    n = len(a)
+    pa, pb = prf(a), prf(b)
+    rng = random.Random(seed)
+    bs = {k: [] for k in ("p", "r", "f1")}
+    for _ in range(n_boot):
+        idx = [rng.randrange(n) for _ in range(n)]
+        xa, xb = prf([a[i] for i in idx]), prf([b[i] for i in idx])
+        for j, k in enumerate(("p", "r", "f1")):
+            bs[k].append(xa[j] - xb[j])
+    out = {"n": n}
+    for j, k in enumerate(("p", "r", "f1")):
+        v = sorted(bs[k])
+        out[k] = {"a": pa[j], "b": pb[j], "diff": pa[j] - pb[j],
+                  "ci": [v[int(0.025 * n_boot)], v[min(int(0.975 * n_boot), n_boot - 1)]]}
+    out["empty_a"] = sum(not r["pred"] for r in a)
+    out["empty_b"] = sum(not r["pred"] for r in b)
+    return out
+
+
+def t3_strata(t3: dict, n_boot: int, seed: int, min_n: int = 10) -> dict:
+    """T3 的 source × period 2×2（62 §8；V-09）：每格 n、P／R／F1、不在 gold 引用率；n < min_n 只報點估計。"""
+    out = {}
+    for m, rows in t3.items():
+        cells = {}
+        for src in ("osha", "taichung"):
+            for per in ("le2018", "ge2019"):
+                sub = [r for r in rows if r.get("source") == src and r.get("period") == per]
+                key = f"{src}×{per}"
+                if not sub:
+                    cells[key] = {"n": 0}
+                    continue
+                P, R, F = prf(sub)
+                ng = ratio_ci([r["n_not_in_gold"] for r in sub], [r["n_valid"] for r in sub], n_boot, seed)
+                if len(sub) < min_n:
+                    ng["ci"] = None
+                cells[key] = {"n": len(sub), "cite_p": P, "cite_r": R, "cite_f1": F, "not_in_gold": ng,
+                              "n_empty_pred": sum(not r["pred"] for r in sub), "ci_reported": len(sub) >= min_n}
+        out[m] = cells
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--t1-dir", required=True)
@@ -211,7 +265,11 @@ def main() -> int:
     res = {"t1_dir": str(a.t1_dir), "t3_runs": dict(kv.split("=", 1) for kv in a.t3_runs), "n_boot": nb, "seed": seed,
            "decision": json.loads(Path(a.decision).read_text(encoding="utf-8")) if a.decision else None,
            "main": main_comparisons(ev, t1d, t3, nb, seed), "exploratory": exploratory(ev, t1d, nb, seed),
-           "t3": t3_points(t3, nb, seed)}
+           "t3": t3_points(t3, nb, seed),
+           "t3_exploratory": {
+               "e_g1_vs_b11": paired_prf(t3["t3_g1"], t3["t3_b11"], nb, seed) if {"t3_g1", "t3_b11"} <= set(t3) else None,
+               "e_note": "探索性（不在 eval.yaml 的主要比較中；不做檢定、不做 Holm）：G1 與 B11 用同一份候選與同一提示，只差幾何先驗 η·log q（η=4 vs 0）",
+               "c_t3_strata": t3_strata(t3, nb, seed)}}
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     for k, v in res["main"]["comparisons"].items():

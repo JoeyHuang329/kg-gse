@@ -117,3 +117,18 @@ def test_same_period_hits_and_summary():
     assert s["osha"]["B2_R@50"] == 0.5 and s["osha"]["RRF_R@50"] == 1.0
     assert s["taichung"]["ci_reported"] is False
     assert S.in_period({"event_date": "2015-01-01"}) and not S.in_period({"event_date": "2014-12-31"})
+
+
+def test_paired_prf_and_t3_strata():
+    a = [{"case_id": "x", "pred": ["p1"], "gold": ["p1", "p2"], "n_not_in_gold": 0, "n_valid": 1, "source": "osha", "period": "le2018"},
+         {"case_id": "y", "pred": [], "gold": ["p3"], "n_not_in_gold": 0, "n_valid": 0, "source": "taichung", "period": "ge2019"}]
+    b = [{"case_id": "x", "pred": ["p9"], "gold": ["p1", "p2"], "n_not_in_gold": 1, "n_valid": 1, "source": "osha", "period": "le2018"},
+         {"case_id": "y", "pred": ["p3"], "gold": ["p3"], "n_not_in_gold": 0, "n_valid": 1, "source": "taichung", "period": "ge2019"}]
+    P, R, F = E.prf(a)
+    assert (P, R) == (1.0, 1 / 3)
+    e = E.paired_prf(a, b, 200, 1)
+    assert e["n"] == 2 and e["empty_a"] == 1 and e["empty_b"] == 0
+    assert abs(e["p"]["diff"] - 0.5) < 1e-9 and e["p"]["ci"][0] <= e["p"]["ci"][1]
+    st = E.t3_strata({"g": a}, 100, 1)
+    assert st["g"]["osha×le2018"]["n"] == 1 and st["g"]["osha×ge2019"] == {"n": 0}
+    assert st["g"]["taichung×ge2019"]["ci_reported"] is False and st["g"]["taichung×ge2019"]["not_in_gold"]["ci"] is None

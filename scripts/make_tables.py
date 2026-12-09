@@ -162,6 +162,27 @@ def table4(out, res, costs, nb, note):
     if c3.get("n"):
         rows += ["", f"- 比較 ③（G1 vs B8，不在 gold 引用率，越低越好）：差 {f(c3['diff'])}{ci(c3['ci'])}，單尾 p {pv(c3['p'], nb)}，"
                  f"Holm {'拒絕 H0' if c3['holm_reject'] else '不拒絕'}。G1 偏保守（空集合與平均引用數見上），**此比較須與引用 P／R／F1 一起解讀**。"]
+    tx = res.get("t3_exploratory") or {}
+    e = tx.get("e_g1_vs_b11")
+    if e:
+        rows += ["", "## G1 vs B11：只差幾何先驗（探索性；不做檢定、不做 Holm）", "",
+                 f"同一份 BOX＋φ CRC 候選、同一提示與結束選項；G1 η=4，B11 η=0。n＝{e['n']}；空集合案數 G1 {e['empty_a']}、B11 {e['empty_b']}。", "",
+                 "| 指標 | G1 | B11 | 差（G1−B11） [95% CI] |", "|---|---|---|---|"]
+        for k, lab in (("p", "引用 P"), ("r", "引用 R"), ("f1", "引用 F1")):
+            v = e[k]
+            rows.append(f"| {lab} | {f(v['a'])} | {f(v['b'])} | {f(v['diff'])}{ci(v['ci'])} |")
+    st = tx.get("c_t3_strata")
+    if st:
+        rows += ["", "## source × period（探索性 c；格子 n < 10 只報 n 與點估計）", "",
+                 "| 方法 | 格子 | n | 引用 P | 引用 R | 引用 F1 | 不在 gold 引用率 [95% CI] | 空集合 |", "|---|---|---|---|---|---|---|---|"]
+        for m in ("t3_g1", "t3_b11", "t3_b8", "t3_b12"):
+            for cell, v in (st.get(m) or {}).items():
+                if not v.get("n"):
+                    continue
+                ng = v["not_in_gold"]
+                rows.append(f"| {NAMES[m]} | {cell} | {v['n']} | {f(v['cite_p'])} | {f(v['cite_r'])} | {f(v['cite_f1'])} | "
+                            f"{f(ng['value'])}{ci(ng['ci']) if v['ci_reported'] else '（不報 CI）'} | {v['n_empty_pred']} |")
+        rows.append("- osha×ge2019 恆為空；時期與來源在 test 中部分混淆（CC-2、V-09）。")
     rows += ["- H1＝不存在於任何版本的條文；H2＝存在但不在事故日有效版本（CC-9 施行日覆寫）；比率＝筆數 ÷ 全部引用筆數（去重後）。"
              "G1／B11 的 H1、H2 為構造性 0，只報告、不檢定。",
              "- 空集合：G1／B11 第一槽就選結束選項（明確答「沒有」，不算解析失敗）；B8／B12 只寫結束選項時同理。", note]
