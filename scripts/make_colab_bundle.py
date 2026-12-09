@@ -14,7 +14,13 @@
 test_t3_150（5-3）：TEST_LOCK 中沒有 t3 階段 → 拒絕。成員＝t3_inputs.SHA256SUMS 中的資料檔（configs/ 在 git，不放；兩份清單先驗證）；
   另檢查：cases.jsonl 沒有任何 gold 欄位（gold 不離開本機）、案件 ID 正好是 v1 的 test_t3_150（固定順序）。輸出 bundle_test.tar.gz。
 
-用法：python scripts/make_colab_bundle.py --split val_tune ｜ --split test_t3_150
+第二階段（74 §2.8、§3.1）：
+- --stage p2val：data/interim/t3/val60/（val60 輸入）＋configs/t3/common_p2.yaml＋H1／H2 判定檔 → bundle_p2val.tar.gz。
+  檢查同 val（不含 test 路徑與案件、人名、身分證格式）。
+- --stage p2test：TEST_LOCK 必須已有 p2；成員＝t3p2_inputs.SHA256SUMS 中的資料檔＋該清單（兩份 p2 清單先驗證）；
+  檢查 test_rest_218 與 test_t3_150 的 cases.jsonl 都沒有 gold、順序與切分檔相同、人名 → bundle_p2test.tar.gz。
+
+用法：python scripts/make_colab_bundle.py --split val_tune ｜ --split test_t3_150 ｜ --stage p2val ｜ --stage p2test
 """
 from __future__ import annotations
 import argparse, csv, hashlib, io, json, re, sys, tarfile
@@ -64,7 +70,7 @@ def check_test(files: list[Path]) -> dict:
 
 def members(split: str) -> list[Path]:
     t3 = ROOT / "data" / "interim" / "t3" / split
-    fs = sorted(p for p in t3.glob("*") if p.is_file())
+    fs = sorted(p for p in t3.glob("*") if p.is_file() and p.suffix != ".md")      # name_scan.md 不進包
     fs += [ROOT / "data/interim/versions/registry.json", ROOT / "data/interim/laws/aliases.json",
            ROOT / "data/interim/alignment/concepts.json", ROOT / "data/interim/compat_chars.json"]
     fs += sorted((ROOT / "data" / "interim" / "laws").glob("*@*.json"))
@@ -138,10 +144,51 @@ def check(split: str, files: list[Path]) -> dict:
     return {"n_case_ids": len(ids), "n_confirmed_names_checked": len(conf), "name_hits": 0, "pid_hits": 0, "test_overlap": 0}
 
 
+def p2test_members() -> list[Path]:
+    from kggse.frozen_aux import read_manifest, sha256, verify_list
+    lock = read_lock() or {}
+    st = [x for x in lock.get("stages", []) if x.get("stage") == "p2"]
+    if not st:
+        raise SystemExit("拒絕：TEST_LOCK 中沒有 p2 階段（先 /lock-final p2）")
+    mans = {**st[0].get("aux_manifests", {}), **st[0].get("local_manifests", {})}
+    for rel, h in mans.items():
+        if sha256(ROOT / rel) != h or verify_list(ROOT / rel, ROOT)[1]:
+            raise SystemExit(f"{rel} 與 TEST_LOCK 不一致")
+    inputs = [r for r in mans if r.endswith("t3p2_inputs.SHA256SUMS")][0]
+    return [ROOT / f for f in read_manifest(ROOT / inputs) if f.startswith("data/")] + [ROOT / inputs]
+
+
+def check_p2test(files: list[Path]) -> dict:
+    sp = json.loads((ROOT / "data/processed/v1_p2/splits_p2.json").read_text(encoding="utf-8"))
+    out = {}
+    for split, order in (("test_rest_218", sp["test_rest_218"]["case_ids"]),
+                         ("test_t3_150", [json.loads(l)["case_id"] for l in (ROOT / "data/processed/v1/test_t3_150.jsonl")
+                                          .read_text(encoding="utf-8").splitlines() if l.strip()])):
+        cases = [json.loads(l) for l in (ROOT / "data/interim/t3" / split / "cases.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+        if any(k.startswith("gold") for c in cases for k in c):
+            raise SystemExit(f"{split} 的 cases.jsonl 含 gold 欄位")
+        if [c["case_id"] for c in cases] != order:
+            raise SystemExit(f"{split} 的 cases.jsonl 不是固定順序")
+        out[split] = len(cases)
+        out.update({f"{split}_{k}": v for k, v in check_names(split, files).items()})
+    for f in files:
+        if f.suffix in (".json", ".jsonl") and '"gold_specific' in f.read_text(encoding="utf-8", errors="ignore") and f.name != "fewshot.jsonl":
+            raise SystemExit(f"{f.name} 含 gold_specific")
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", default="val_tune")
+    ap.add_argument("--stage", default=None, choices=["p2val", "p2test"])
     a = ap.parse_args()
+    if a.stage == "p2val":
+        files = members("val60") + [ROOT / "configs" / "t3" / "common_p2.yaml"]
+        chk = check("val60", files)
+        return write_bundle("p2val", files, chk)
+    if a.stage == "p2test":
+        files = p2test_members()
+        return write_bundle("p2test", files, check_p2test(files))
     if is_test_split(a.split):
         if a.split != "test_t3_150":
             raise SystemExit("test 資料包只有 test_t3_150（固定順序；V-12 的 60 案是它的前綴）")
@@ -151,8 +198,12 @@ def main() -> int:
     else:
         files = members(a.split)
         chk = check(a.split, files)
-    OUT.mkdir(parents=True, exist_ok=True)
     tag = "val" if a.split == "val_tune" else ("test" if is_test_split(a.split) else a.split)
+    return write_bundle(tag, files, chk)
+
+
+def write_bundle(tag: str, files: list[Path], chk: dict) -> int:
+    OUT.mkdir(parents=True, exist_ok=True)
     tgz = OUT / f"bundle_{tag}.tar.gz"
     sums = "".join(f"{sha(f.read_bytes())}  {f.relative_to(ROOT).as_posix()}\n" for f in files)
     with tarfile.open(tgz, "w:gz") as tf:

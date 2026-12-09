@@ -359,3 +359,28 @@ def test_final_p2_configs_consistent():
             assert c["eta"] == (0 if c["method"] == "b11v2" else 4)
     assert ev["judge"]["kappa_main"] == 0.6 and ev["judge"]["kappa_run_min"] == 0.4
     assert [c["id"] for c in ev["main_comparisons"]] == ["P1", "P2", "P3"] and ev["main_comparisons"][2]["margin"] == 0.05
+
+
+# ---- 2.8 Colab P2 ----
+def test_val60_grid_configs_match_74():
+    import yaml
+    t = json.loads((ROOT / "results" / "p2" / "qend_calibration.json").read_text(encoding="utf-8"))["t_star"]
+    cfgs = [yaml.safe_load(f.read_text(encoding="utf-8")) for f in sorted((ROOT / "configs" / "t3p2").glob("g1v2_*_val60.yaml"))]
+    got = sorted((c["grid_setting"], c["min_k"], c["q_end"], c["max_k"]) for c in cfgs)
+    qs = [t, 0.2, 0.3]
+    qs = sorted({*qs}, reverse=True) if len(set(qs)) == 3 else [t] + [q for q in (0.2, 0.3, 0.1) if q != t][:2]
+    want = sorted([(i + 1, 0, q, 8) for i, q in enumerate(sorted(set(qs), reverse=True))] +
+                  [(i + 4, 1, q, 8) for i, q in enumerate(sorted(set(qs), reverse=True))] + [(7, 1, t, 2)])
+    assert got == want
+    for c in cfgs:
+        assert c["split"] == "val_tune" and c["inputs"] == "data/interim/t3/val60" and c["eta"] == 4 and c["method"] == "g1v2"
+        assert c["run_id"].startswith("t3p2_g1v2_") and c["run_id"].endswith("_p2val")
+    nb = (ROOT / "notebooks" / "colab_t3.md").read_text(encoding="utf-8")
+    for c in cfgs:
+        assert c["run_id"] in nb                                                    # 打包的預期清單
+        assert f"'{c['run_id'][5:-6]}'" in nb                                       # P2-3 的設定名（configs/t3p2/<名>_val60.yaml）
+        assert (ROOT / "configs" / "t3p2" / f"{c['run_id'][5:-6]}_val60.yaml").exists()
+    m68 = (ROOT / "docs" / "plans" / "68_Colab時期執行手冊_val到test交付.md").read_text(encoding="utf-8")
+    order_nb = [nb.index(k) for k in ("**P2-1：", "**P2-2：", "**P2-3：", "**P2-4：", "**P2-5／")]
+    order_68 = [m68.index(k) for k in ("P2-1", "P2-2", "P2-3", "P2-5")]
+    assert order_nb == sorted(order_nb) and order_68 == sorted(order_68) and "附錄 C" in m68

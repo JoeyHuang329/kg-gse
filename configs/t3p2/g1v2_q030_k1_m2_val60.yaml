@@ -1,0 +1,15 @@
+# 第二階段 val60 網格設定 7／7（74 §3.2；W-04）：min_k 1、q_end 0.30（t*；G1v2-k2（只在 F1 比最佳者高 0.02 以上時取代））、max_k 2；η 固定 4。
+# t*＝0.30 取自 results/p2/qend_calibration.json；val60＝configs/t3/common_p2.yaml 的 val60_ids（data/interim/t3/val60）。
+run_id: t3p2_g1v2_q030_k1_m2_p2val
+task: T3
+common: configs/t3/common_p2.yaml
+method: g1v2
+split: val_tune
+inputs: data/interim/t3/val60
+eta: 4
+q_end: 0.3
+min_k: 1
+max_k: 2
+stop_rule: end_option
+grid_setting: 7
+seed: 20261127

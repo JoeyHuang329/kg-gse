@@ -241,3 +241,85 @@ from google.colab import files
 files.download(OUT); files.download(OUT + '.sha256')
 ```
 預期：印出 4 行 run 狀態（test 時都是 `done`，qual 為 `37 / 150`）、log 清單、一行雜湊與大小；任一檢查不符會以 `AssertionError: 停止：…` 結束且不下載。之後執行格 7。
+
+---
+
+# P2：第二階段（docs/plans/74 §2.8、§3；75 §2.1）
+> run_id 命名：val＝`t3p2_g1v2_<設定>_p2val`；test＝`t3p2_<方法>_rest_p2test`、`t3p2_<方法>_t150_p2test`。打包時 `STAGE='p2val'` 或 `'p2test'`。
+> **P2-4（test）只能在 /lock-final p2 之後執行**；COMMIT 用鎖定後的 commit（PROGRESS 會寫 `COMMIT_P2TEST`）。GPU 與 val 相同（L4），不要中途更換。
+> 斷線續跑：重跑 P2-1、P2-2 → 重跑中斷的那一格（同一 run_id 會從斷點續跑；已完成的 run 會跳過或被拒絕）。
+
+**P2-1：環境**（同格 0–3、格 5；約 5 分鐘）
+「中斷連線並刪除執行階段」→ 確認 L4 → 依序執行格 0、1、2、3、5，只改一處：
+- 格 2：`COMMIT = 'COMMIT_P2VAL'`（val；PROGRESS 寫的值）／`'COMMIT_P2TEST'`（test；p2 鎖定後的 commit）
+
+**P2-2：解壓資料包並驗證 sha256**（約 10 秒；取代格 4）
+預期：`bundle_p2val.tar.gz: OK`、`bundle OK`、`60 …/val60/cases.jsonl`（test：`bundle_p2test.tar.gz: OK`、`218 …/test_rest_218/cases.jsonl`、`150 …/test_t3_150/cases.jsonl`）。
+```python
+BUNDLE = 'bundle_p2val.tar.gz'   # test 階段改為 'bundle_p2test.tar.gz'
+!cd "{IO}/bundles" && sha256sum -c {BUNDLE}.sha256
+!tar -xzf "{IO}/bundles/{BUNDLE}" -C /content/kg-gse/
+!cd /content/kg-gse && sha256sum -c --quiet bundle_manifest/{BUNDLE.replace('.tar.gz','')}.SHA256SUMS && echo "bundle OK"
+!wc -l /content/kg-gse/data/interim/t3/val60/cases.jsonl 2>/dev/null; wc -l /content/kg-gse/data/interim/t3/test_rest_218/cases.jsonl /content/kg-gse/data/interim/t3/test_t3_150/cases.jsonl 2>/dev/null
+```
+
+**P2-3：val60 的 7 個網格設定（依序，可續跑）**（每個約 8–10 分鐘，含載入；合計約 60–70 分鐘）
+設定（74 §3.2；t*＝0.30，results/p2/qend_calibration.json）：1–3＝min_k 0、q_end 0.30／0.20／0.10；4–6＝min_k 1、同樣三個 q_end；7＝min_k 1、q_end 0.30、max_k 2。η 固定 4。
+預期：每個 run 最後印 `{"run": "t3p2_g1v2_…_p2val", "status": "done", "n_done": 60, …}`；`h1_rate`、`h2_rate` 為 0.0。
+```python
+%cd /content/kg-gse
+import datetime; TS = datetime.datetime.now().strftime('%m%d_%H%M')
+LOG = f"{IO}/logs/p2val_{TS}.log"
+for c in ['g1v2_q030_k0', 'g1v2_q020_k0', 'g1v2_q010_k0', 'g1v2_q030_k1', 'g1v2_q020_k1', 'g1v2_q010_k1', 'g1v2_q030_k1_m2']:
+    !python scripts/run_t3.py --config configs/t3p2/{c}_val60.yaml 2>&1 | tee -a "{LOG}"
+```
+（11:00 前還沒跑完：直接打包已完成的部分；74 §3.1 的停損規則會採 q_end＝t*、min_k＝1、max_k＝8。）
+
+**P2-4：test（只在 p2 鎖定之後；75 §2.1 的優先順序）**（1–5 約 2.4 小時；13:30 時 5 還沒結束就跳過 6；14:15 時 7–9 還沒結束就中止並打包）
+```python
+%cd /content/kg-gse
+import datetime; TS = datetime.datetime.now().strftime('%m%d_%H%M')
+LOG = f"{IO}/logs/p2test_{TS}.log"
+for c in ['t3p2_g1v2_rest', 't3p2_g1_rest', 't3p2_b8_rest', 't3p2_b11v2_rest', 't3p2_b8c_rest']:      # 1–5：P1、P2 與探索
+    !python scripts/run_t3.py --config configs/final_p2/{c}.yaml 2>&1 | tee -a "{LOG}"
+```
+```python
+!python scripts/run_t3.py --config configs/final_p2/t3p2_g1v2a1q_rest.yaml 2>&1 | tee -a "{LOG}"      # 6（選做）
+```
+```python
+for c in ['t3p2_g1v2_t150', 't3p2_b11v2_t150', 't3p2_b8c_t150']:                                        # 7–9（事後對照）
+    !python scripts/run_t3.py --config configs/final_p2/{c}.yaml 2>&1 | tee -a "{LOG}"
+```
+B12、B12C（`t3p2_b12_rest`、`t3p2_b12c_rest`）在本機由使用者執行（77 的 U-2），不在 Colab。
+
+**P2-5／P2-6：打包並下載（STAGE／RUNS 檢查沿用格 T6）**
+```python
+STAGE = 'p2val'          # test 階段改為 'p2test'
+EXPECT = {'p2val': ['t3p2_g1v2_q030_k0_p2val', 't3p2_g1v2_q020_k0_p2val', 't3p2_g1v2_q010_k0_p2val', 't3p2_g1v2_q030_k1_p2val',
+                    't3p2_g1v2_q020_k1_p2val', 't3p2_g1v2_q010_k1_p2val', 't3p2_g1v2_q030_k1_m2_p2val'],
+          'p2test': ['t3p2_g1v2_rest_p2test', 't3p2_g1_rest_p2test', 't3p2_b8_rest_p2test', 't3p2_b11v2_rest_p2test',
+                     't3p2_b8c_rest_p2test', 't3p2_g1v2a1q_rest_p2test', 't3p2_g1v2_t150_p2test', 't3p2_b11v2_t150_p2test',
+                     't3p2_b8c_t150_p2test']}[STAGE]
+import os, glob, json, datetime, subprocess
+RUNS = sorted(os.path.basename(p) for p in glob.glob(f'{IO}/runs/t3p2_*_{STAGE}'))
+extra = [r for r in RUNS if r not in EXPECT]
+missing = [r for r in EXPECT if r not in RUNS]
+incomplete = [r for r in RUNS if not (os.path.isfile(f'{IO}/runs/{r}/meta.json') and os.path.isfile(f'{IO}/runs/{r}/outputs.jsonl'))]
+assert RUNS and not extra and not incomplete, f'停止：多出 {extra}；缺 meta／outputs {incomplete}'
+print('未執行（照實回報，不補）：', missing)
+for r in RUNS:
+    d = json.load(open(f'{IO}/runs/{r}/meta.json')); print(r, d.get('status'), d.get('n_done'), '/', d.get('n_cases'), d.get('gpu'))
+LOGS = sorted(os.path.relpath(p, IO) for p in glob.glob(f'{IO}/logs/{STAGE}_*.log'))
+print('logs:', LOGS)
+TS2 = datetime.datetime.now().strftime('%m%d_%H%M')
+os.makedirs(f'{IO}/exports', exist_ok=True)
+NAME = f'colab_{STAGE}_{TS2}.tar.gz'; OUT = f'/content/{NAME}'
+subprocess.run(['tar', '-czhf', OUT, '-C', IO] + [f'runs/{r}' for r in RUNS] + LOGS, check=True)
+top = {m.split('/')[1] for m in subprocess.run(['tar', '-tzf', OUT], capture_output=True, text=True, check=True).stdout.split() if m.startswith('runs/') and m.count('/') >= 1 and m.split('/')[1]}
+assert top == set(RUNS), f'停止：打包內容 {sorted(top)} ≠ {sorted(RUNS)}'
+!cd /content && sha256sum "{NAME}" > "{NAME}.sha256" && cat "{NAME}.sha256" && du -h "{NAME}"
+!cp "{OUT}" "{OUT}.sha256" "{IO}/exports/"
+from google.colab import files
+files.download(OUT); files.download(OUT + '.sha256')
+```
+預期：val 印出 7 行 `done 60 / 60 NVIDIA L4`、`未執行： []`、log 清單、一行雜湊。之後執行格 7。下載的檔案放到本機 `data/interim/colab_in/<STAGE>/`。

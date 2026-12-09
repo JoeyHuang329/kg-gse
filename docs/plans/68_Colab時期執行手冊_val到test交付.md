@@ -328,3 +328,23 @@ ls runs | grep "_${STAGE}" && rm -rf "$TMP"
 ```
 完成後回覆 Claude Code「T3 val 完成」（或 test 階段貼 6-3），它會再驗證每個 run 的 meta 與雜湊。
 **下載資料夾中的 tar.gz 請保留到 12/11 交件後**，作為原始輸出的備份。
+
+## 附錄 C：☁️ 第二階段 Colab 步驟（P14–P15；docs/plans/74 §2.8、§3.1；75 §2.1）
+格子定義在 `notebooks/colab_t3.md` 的「P2」段落；順序如下（與 notebook 一致）。
+
+**C.1 val60（12/10 早上；p2 鎖定前）**
+1. ⌨️ 上傳：本機 `data/interim/colab/bundle_p2val.tar.gz` 與 `bundle_p2val.tar.gz.sha256` → 帳號 B 的 `kg-gse-colab/bundles/`。
+   （repo 已改 Private 並 push 到 P14 的 commit；PROGRESS 寫 `COMMIT_P2VAL`。）
+2. ☁️ P2-1：「中斷連線並刪除執行階段」→ L4 → 格 0、1、2（`COMMIT = 'COMMIT_P2VAL'`）、3、5。
+3. ☁️ P2-2：`BUNDLE = 'bundle_p2val.tar.gz'`；預期 `60 …/val60/cases.jsonl`。
+4. ☁️ P2-3：7 個網格設定依序執行（約 60–70 分鐘）。
+5. ☁️ P2-5／P2-6：`STAGE = 'p2val'`（RUNS 由 `runs/t3p2_*_p2val` 取得，必須恰好等於 7 個預期 run）→ 下載 → 格 7。
+6. ⌨️ 附錄 B 的指令把 `STAGE=p2val`，並把下載檔另放一份到 `data/interim/colab_in/p2val/`；回覆 77 的 P14-1。
+
+**C.2 test（p2 鎖定之後；75 §2.1）**
+1. ⌨️ 上傳 `bundle_p2test.tar.gz`（＋`.sha256`；鎖定後由 Claude Code 產生，SHA256 寫在 PROGRESS）。
+2. ☁️ P2-1（`COMMIT = 'COMMIT_P2TEST'`）→ P2-2（`BUNDLE = 'bundle_p2test.tar.gz'`；預期 218 與 150）。
+3. ☁️ P2-4：先跑 1–5（rest 的 G1v2、G1、B8、B11v2、B8C），再視時間跑 6（G1v2-A1q，選做）與 7–9（t150 事後對照）。
+4. ☁️ P2-5／P2-6：`STAGE = 'p2test'`（未執行的 run 會列在「未執行」，照實回報、不補跑）→ 下載 → 格 7。
+5. ⌨️ 附錄 B 的指令把 `STAGE=p2test`，下載檔另放 `data/interim/colab_in/p2test/`；回覆 77 的 P15-1。
+B12、B12C 在本機由使用者執行（77 的 U-2），不在 Colab。
