@@ -1,0 +1,12 @@
+# 第二階段 test（P14；docs/plans/74 §2.7、§3.2；75 §2.1）。/lock-final p2 之後不可修改。
+# 輸入：data/interim/t3/test_rest_218（不含 gold；data/interim/frozen_aux/t3p2_inputs.SHA256SUMS）；共用設定與提示模板 v2：configs/t3/common_p2.yaml（＝第一階段 common.yaml＋val60_ids）。
+# B12C：B12 但證據卡＝本方法 CRC 集合（依 q 前 15 張），解析後只保留證據卡中的條文。--allow-paid 由使用者執行。P3 的 A（不劣性，邊界 −0.05）。
+run_id: t3p2_b12c_rest_p2test
+task: T3
+common: configs/t3/common_p2.yaml
+method: b12c
+split: test_rest_218
+inputs: data/interim/t3/test_rest_218
+lock_stage: p2_b12c_rest
+max_cards: 15
+seed: 20261127

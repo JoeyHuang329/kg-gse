@@ -1,0 +1,16 @@
+# 第二階段 test（P14；docs/plans/74 §2.7、§3.2；75 §2.1）。/lock-final p2 之後不可修改。
+# 輸入：data/interim/t3/test_rest_218（不含 gold；data/interim/frozen_aux/t3p2_inputs.SHA256SUMS）；共用設定與提示模板 v2：configs/t3/common_p2.yaml（＝第一階段 common.yaml＋val60_ids）。
+# （選做）G1v2-A1q：G1v2，但候選與 q 用 A1＋φ 的 CRC 集合（cand_g1_a1.jsonl）。
+run_id: t3p2_g1v2a1q_rest_p2test
+task: T3
+common: configs/t3/common_p2.yaml
+method: g1v2a1q
+split: test_rest_218
+inputs: data/interim/t3/test_rest_218
+lock_stage: p2_g1v2a1q_rest
+cand_g1_file: cand_g1_a1.jsonl
+eta: 4
+q_end: TBD
+min_k: TBD
+max_k: TBD
+seed: 20261127

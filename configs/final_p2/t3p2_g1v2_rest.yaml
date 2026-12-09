@@ -1,0 +1,15 @@
+# 第二階段 test（P14；docs/plans/74 §2.7、§3.2；75 §2.1）。/lock-final p2 之後不可修改。
+# 輸入：data/interim/t3/test_rest_218（不含 gold；data/interim/frozen_aux/t3p2_inputs.SHA256SUMS）；共用設定與提示模板 v2：configs/t3/common_p2.yaml（＝第一階段 common.yaml＋val60_ids）。
+# G1v2（W-03）：G1＋min_k＋q_end 重新校準；η 維持 4。q_end／min_k／max_k 依 val60 網格與 74 §3.2 的選擇規則填入（階段 1）。P1、P2 的 A。
+run_id: t3p2_g1v2_rest_p2test
+task: T3
+common: configs/t3/common_p2.yaml
+method: g1v2
+split: test_rest_218
+inputs: data/interim/t3/test_rest_218
+lock_stage: p2_g1v2_rest
+eta: 4
+q_end: TBD
+min_k: TBD
+max_k: TBD
+seed: 20261127

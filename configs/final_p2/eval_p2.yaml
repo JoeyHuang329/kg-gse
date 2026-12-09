@@ -1,0 +1,46 @@
+# 第二階段事前登記（W 系列；74 §3）。/lock-final p2 之後不可修改。
+# 已知限制（74 §3.4 第 6 點）：
+#   - T1 在 test_rest_218 上的總體結果（第一階段 T1 test 的 368 案）已看過；T3 從未在這 218 案上執行。
+#   - η 沿用第一階段（4），且在第一階段網格 {0.5, 1, 2, 4} 的邊界；第二階段不掃描 η。
+#   - 裁定器與 B12、B12C 是同一模型家族（Claude Sonnet 5.5）。
+#   - 所有方法單一種子；G1v2 的 q_end／min_k／max_k 由 val60（val_tune 60 案）選定。
+#   - test_t3_150 上的 p2 方法只是事後對照（第一階段已看過該樣本）。
+# 草稿狀態：G1v2 系列設定檔的 q_end／min_k／max_k 為 TBD，階段 1 依 results/p2/t3_val60.md 與 74 §3.2 填入後才能鎖定。
+data_version: v1
+eval_set: test_rest_218             # 切分檔 SHA256 另寫在 t3p2_sources 清單
+posthoc_set: test_t3_150            # 只報點估計與 CI，標「事後」
+methods_rest: [t3p2_g1, t3p2_g1v2, t3p2_b11v2, t3p2_b8, t3p2_b8c, t3p2_b12, t3p2_b12c]   # + 選做 t3p2_g1v2a1q
+optional_rest: [t3p2_g1v2a1q]
+derived: {t3p2_b8f: {from: t3p2_b8, filter: universe}, t3p2_b12f: {from: t3p2_b12, filter: universe}}
+methods_t150: [t3p2_g1v2, t3p2_b11v2, t3p2_b8c]   # 與第一階段的 g1、b11、b8、b12 對照（事後）
+run_ids:                            # 方法 → test run_id（configs/final_p2/t3p2_<方法>_<rest|t150>.yaml）
+  rest: {t3p2_g1: t3p2_g1_rest_p2test, t3p2_g1v2: t3p2_g1v2_rest_p2test, t3p2_b11v2: t3p2_b11v2_rest_p2test,
+         t3p2_b8: t3p2_b8_rest_p2test, t3p2_b8c: t3p2_b8c_rest_p2test, t3p2_b12: t3p2_b12_rest_p2test,
+         t3p2_b12c: t3p2_b12c_rest_p2test, t3p2_g1v2a1q: t3p2_g1v2a1q_rest_p2test}
+  t150: {t3p2_g1v2: t3p2_g1v2_t150_p2test, t3p2_b11v2: t3p2_b11v2_t150_p2test, t3p2_b8c: t3p2_b8c_t150_p2test}
+main_comparisons:                   # Holm 3 項，α=0.05，單尾；paired case bootstrap 10,000 次，seed 20261127
+  - {id: P1, a: t3p2_g1v2, b: t3p2_g1,  metric: t3_citation_f1,       direction: a_greater, bootstrap: paired_case_ratio}
+  - {id: P2, a: t3p2_g1v2, b: t3p2_b8f, metric: t3_not_in_gold_rate,  direction: a_lower,   bootstrap: paired_case_ratio}
+  - {id: P3, a: t3p2_b12c, b: t3p2_b12, metric: t3_citation_f1,       test: noninferiority, margin: 0.05,
+     bootstrap: paired_case_ratio, p_value: "bootstrap 差值 ≤ −margin 的比例"}
+holm_alpha: 0.05
+n_boot: 10000
+seed: 20261127
+citation_f1: "逐案加總 TP、FP、FN 後計算 2TP/(2TP+FP+FN)（與第一階段相同），比例型 bootstrap"
+exploratory:
+  - [t3p2_g1v2, t3p2_b11v2]          # 幾何先驗（第一階段 G1 vs B11 的重複驗證）
+  - [t3p2_b8c, t3p2_b8f]             # 候選集合來源：幾何 CRC vs RRF 前 10
+  - [t3p2_g1v2, t3p2_g1v2a1q]        # 選做：盒子 q vs 點向量 q
+  - source_x_period: true
+judge:
+  prompt: configs/final_p2/judge_prompt.txt
+  model: claude-sonnet-5-5
+  unit: case                         # 跨方法去重、盲化
+  order_seed: 20261127               # 依此順序逐案，預算用完即停
+  kappa_main: 0.6                    # ≥ → 表 9 主欄；0.4–0.6 → 附錄；< 0.4 → 不做正式裁定
+  kappa_run_min: 0.4
+  kappa_statistic: "三類 Cohen's κ（裁定器 vs rater1，h3_40）"
+  runs: {t3p2_g1: t3p2_g1_rest_p2test, t3p2_g1v2: t3p2_g1v2_rest_p2test, t3p2_b11v2: t3p2_b11v2_rest_p2test,
+         t3p2_b8: t3p2_b8_rest_p2test, t3p2_b8c: t3p2_b8c_rest_p2test, t3p2_b12: t3p2_b12_rest_p2test,
+         t3p2_b12c: t3p2_b12c_rest_p2test, t3p2_g1v2a1q: t3p2_g1v2a1q_rest_p2test}   # per-case 檔名（score_t3）；缺檔（未執行）略過
+time_rule: "12/10 16:00 前未完成的方法標「未執行」；P1–P3 缺資料者不檢定，評估集不改"

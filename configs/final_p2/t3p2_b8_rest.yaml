@@ -1,0 +1,11 @@
+# 第二階段 test（P14；docs/plans/74 §2.7、§3.2；75 §2.1）。/lock-final p2 之後不可修改。
+# 輸入：data/interim/t3/test_rest_218（不含 gold；data/interim/frozen_aux/t3p2_inputs.SHA256SUMS）；共用設定與提示模板 v2：configs/t3/common_p2.yaml（＝第一階段 common.yaml＋val60_ids）。
+# B8：Qwen3-8B 依同一提示自由生成（RRF 前 10）。P2 的 B 為 B8F＝B8＋事後過濾（score_t3 --filter universe）。
+run_id: t3p2_b8_rest_p2test
+task: T3
+common: configs/t3/common_p2.yaml
+method: b8
+split: test_rest_218
+inputs: data/interim/t3/test_rest_218
+lock_stage: p2_b8_rest
+seed: 20261127

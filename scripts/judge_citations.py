@@ -236,7 +236,11 @@ def eval_units(ev: dict, per_case_dir: Path) -> tuple[list[dict], list[dict]]:
     runs = js.get("runs") or {}
     cited = defaultdict(lambda: defaultdict(set))                  # case → article → {方法}
     for method, rid in runs.items():
-        for r in load_jsonl(per_case_dir / f"{rid}.jsonl"):
+        f = per_case_dir / f"{rid}.jsonl"
+        if not f.exists():                                         # 未執行的方法（例如選做、16:00 時間規則）略過
+            print(f"略過 {method}：沒有 {f.name}")
+            continue
+        for r in load_jsonl(f):
             for a in set(r["pred"]) - set(r["gold"]):
                 cited[r["case_id"]][a].add(method)
     need = {a for c in cited.values() for a in c} | {a for g in gold.values() for a in g}

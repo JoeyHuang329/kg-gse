@@ -1,0 +1,12 @@
+# 第二階段 test（P14；docs/plans/74 §2.7、§3.2；75 §2.1）。/lock-final p2 之後不可修改。
+# 輸入：data/interim/t3/test_t3_150（第一階段的既有輸入，原樣沿用；也列在 t3p2_inputs.SHA256SUMS）；共用設定與提示模板 v2：configs/t3/common_p2.yaml（＝第一階段 common.yaml＋val60_ids）。
+# B8C 在 test_t3_150（與第一階段的 B8 對照；事後）。
+run_id: t3p2_b8c_t150_p2test
+task: T3
+common: configs/t3/common_p2.yaml
+method: b8c
+split: test_t3_150
+inputs: data/interim/t3/test_t3_150
+lock_stage: p2_b8c_t150
+max_cards: 15
+seed: 20261127

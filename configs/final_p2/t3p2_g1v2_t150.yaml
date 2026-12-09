@@ -1,0 +1,15 @@
+# 第二階段 test（P14；docs/plans/74 §2.7、§3.2；75 §2.1）。/lock-final p2 之後不可修改。
+# 輸入：data/interim/t3/test_t3_150（第一階段的既有輸入，原樣沿用；也列在 t3p2_inputs.SHA256SUMS）；共用設定與提示模板 v2：configs/t3/common_p2.yaml（＝第一階段 common.yaml＋val60_ids）。
+# G1v2 在 test_t3_150（與第一階段的 G1 對照；事後，只報點估計與 CI）。
+run_id: t3p2_g1v2_t150_p2test
+task: T3
+common: configs/t3/common_p2.yaml
+method: g1v2
+split: test_t3_150
+inputs: data/interim/t3/test_t3_150
+lock_stage: p2_g1v2_t150
+eta: 4
+q_end: TBD
+min_k: TBD
+max_k: TBD
+seed: 20261127

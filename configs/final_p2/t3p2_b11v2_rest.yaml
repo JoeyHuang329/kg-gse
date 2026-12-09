@@ -1,0 +1,15 @@
+# 第二階段 test（P14；docs/plans/74 §2.7、§3.2；75 §2.1）。/lock-final p2 之後不可修改。
+# 輸入：data/interim/t3/test_rest_218（不含 gold；data/interim/frozen_aux/t3p2_inputs.SHA256SUMS）；共用設定與提示模板 v2：configs/t3/common_p2.yaml（＝第一階段 common.yaml＋val60_ids）。
+# B11v2：G1v2 但 η＝0（幾何先驗的消融；探索性）。q_end／min_k／max_k 與 G1v2 相同。
+run_id: t3p2_b11v2_rest_p2test
+task: T3
+common: configs/t3/common_p2.yaml
+method: b11v2
+split: test_rest_218
+inputs: data/interim/t3/test_rest_218
+lock_stage: p2_b11v2_rest
+eta: 0
+q_end: TBD
+min_k: TBD
+max_k: TBD
+seed: 20261127

@@ -286,3 +286,76 @@ def test_judge_validation_stats():
     assert s["n_compared"] == 3 and s["n_judge_missing"] == 1 and abs(s["agreement_3"] - 2 / 3) < 1e-9
     assert "rater2" not in s and s["kappa_binary"] is not None
     assert J.gate_text(0.65).startswith("κ ≥") and "附錄" in J.gate_text(0.5) and "不做" in J.gate_text(0.2)
+
+
+# ---- 2.7 p2 鎖定機制 ----
+FP2 = ROOT / "configs" / "final_p2"
+
+
+def test_lock_final_p2_dry_run_refuses_tbd():
+    import subprocess
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "lock_final.py"), "--stage", "p2", "--dry-run"],
+                       capture_output=True, text=True, cwd=ROOT)
+    txt = (ROOT / "configs" / "final_p2" / "t3p2_g1v2_rest.yaml").read_text(encoding="utf-8")
+    if "TBD" in txt:
+        assert r.returncode != 0 and "TBD" in (r.stderr + r.stdout)
+
+
+@pytest.mark.skipif(not (ROOT / "results" / "TEST_LOCK.json").exists()
+                    or not (ROOT / "data" / "interim" / "frozen_aux" / "t3p2_inputs.SHA256SUMS").exists(), reason="沒有鎖定檔或 p2 清單")
+def test_lock_final_p2_build_keeps_t1_t3(tmp_path, monkeypatch):
+    import shutil
+    import lock_final as LF
+    d = tmp_path / "final_p2"
+    d.mkdir()
+    for f in FP2.glob("*.yaml"):
+        shutil.copy(f, d / f.name)
+    for f in d.glob("*.yaml"):                                       # 模擬階段 1 填好 TBD
+        f.write_text(f.read_text(encoding="utf-8").replace("q_end: TBD", "q_end: 0.3").replace("min_k: TBD", "min_k: 1")
+                     .replace("max_k: TBD", "max_k: 8"), encoding="utf-8")
+    monkeypatch.setitem(LF.STAGES, "p2", {**LF.STAGES["p2"], "dir": str(d)})
+    before = json.loads(LF.LOCK.read_text(encoding="utf-8"))
+    if any(s.get("stage") == "p2" for s in before.get("stages", [])):
+        pytest.skip("p2 已鎖定")
+    L = LF.build("p2")
+    for k in ("configs", "run_ids", "aux_manifests"):
+        assert all(L[k].get(kk) == vv for kk, vv in before[k].items())          # t1、t3 的項目不變
+    assert L["stages"][:len(before["stages"])] == before["stages"] and L["stages"][-1]["stage"] == "p2"
+    assert L["locked_at"] == before["locked_at"]
+    assert set(L["stages"][-1]["run_ids"].values()) == {(__import__("yaml").safe_load(f.read_text(encoding="utf-8")))["run_id"]
+                                                        for f in d.glob("t3p2_*.yaml")}
+    assert "eval_p2.yaml" in L["stages"][-1]["configs"]
+    (d / "t3p2_g1_rest.yaml").write_text((d / "t3p2_g1_rest.yaml").read_text(encoding="utf-8").replace(
+        "lock_stage: p2_g1_rest", "lock_stage: p2_b8_rest"), encoding="utf-8")
+    with pytest.raises(SystemExit, match="不對應"):
+        LF.build("p2")
+
+
+@pytest.mark.skipif(not (ROOT / "results" / "TEST_LOCK.json").exists(), reason="沒有 TEST_LOCK")
+def test_p2_test_runs_refused_before_p2_lock():
+    from kggse.stages.common import guard_split, read_lock
+    if any(s.get("stage") == "p2" for s in (read_lock() or {}).get("stages", [])):
+        pytest.skip("p2 已鎖定")
+    import yaml
+    for f in sorted(FP2.glob("t3p2_*.yaml")):
+        y = yaml.safe_load(f.read_text(encoding="utf-8"))
+        with pytest.raises(SystemExit):
+            guard_split(y["split"], None, lock_config=f"configs/final_p2/{f.name}", stage=y["lock_stage"], run_id=y["run_id"],
+                        mode="resume")
+
+
+def test_final_p2_configs_consistent():
+    import yaml
+    ev = yaml.safe_load((FP2 / "eval_p2.yaml").read_text(encoding="utf-8"))
+    cfgs = {yaml.safe_load(f.read_text(encoding="utf-8"))["run_id"]: yaml.safe_load(f.read_text(encoding="utf-8"))
+            for f in FP2.glob("t3p2_*.yaml")}
+    for w, m in ev["run_ids"].items():
+        for meth, rid in m.items():
+            assert rid in cfgs and cfgs[rid]["method"] == meth.replace("t3p2_", "")
+            assert cfgs[rid]["split"] == ("test_rest_218" if w == "rest" else "test_t3_150")
+            assert cfgs[rid]["common"] == "configs/t3/common_p2.yaml"
+    for rid, c in cfgs.items():
+        if c["method"] in ("g1v2", "b11v2", "g1v2a1q"):
+            assert c["eta"] == (0 if c["method"] == "b11v2" else 4)
+    assert ev["judge"]["kappa_main"] == 0.6 and ev["judge"]["kappa_run_min"] == 0.4
+    assert [c["id"] for c in ev["main_comparisons"]] == ["P1", "P2", "P3"] and ev["main_comparisons"][2]["margin"] == 0.05
