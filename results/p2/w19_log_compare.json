@@ -1,0 +1,394 @@
+{
+ "old_logs": [
+  "p2test_1209_2023.log"
+ ],
+ "new_logs": [
+  "p2test_1210_0356.log",
+  "p2test_1210_0404.log",
+  "p2test_1210_0408.log",
+  "p2test_1210_0409.log"
+ ],
+ "rows": [
+  {
+   "run_id": "t3p2_g1v2_rest_p2test",
+   "old": {
+    "run": "t3p2_g1v2_rest_p2test",
+    "status": "done",
+    "n_done": 218,
+    "n_cases": 218,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 1.922,
+    "avg_seconds": 11.5967,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "new_log": {
+    "run": "t3p2_g1v2_rest_p2test",
+    "status": "done",
+    "n_done": 218,
+    "n_cases": 218,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 1.922,
+    "avg_seconds": 11.8564,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "meta": {
+    "n_cases": 218,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 1.9220183486238531,
+    "avg_seconds": 11.856422018348622,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "diff_old_vs_new": [],
+   "verdict": "一致",
+   "diff_newlog_vs_meta": []
+  },
+  {
+   "run_id": "t3p2_g1_rest_p2test",
+   "old": {
+    "run": "t3p2_g1_rest_p2test",
+    "status": "done",
+    "n_done": 218,
+    "n_cases": 218,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 0.9266,
+    "avg_seconds": 8.2009,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "new_log": {
+    "run": "t3p2_g1_rest_p2test",
+    "status": "done",
+    "n_done": 218,
+    "n_cases": 218,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 0.9266,
+    "avg_seconds": 8.3711,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "meta": {
+    "n_cases": 218,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 0.926605504587156,
+    "avg_seconds": 8.371100917431193,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "diff_old_vs_new": [],
+   "verdict": "一致",
+   "diff_newlog_vs_meta": []
+  },
+  {
+   "run_id": "t3p2_b8_rest_p2test",
+   "old": {
+    "run": "t3p2_b8_rest_p2test",
+    "status": "done",
+    "n_done": 218,
+    "n_cases": 218,
+    "h1_rate": 0.0111,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 2.8991,
+    "avg_seconds": 6.8039,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "new_log": {
+    "run": "t3p2_b8_rest_p2test",
+    "status": "done",
+    "n_done": 218,
+    "n_cases": 218,
+    "h1_rate": 0.0111,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 2.8991,
+    "avg_seconds": 6.876,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "meta": {
+    "n_cases": 218,
+    "h1_rate": 0.011075949367088608,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 2.8990825688073394,
+    "avg_seconds": 6.8760091743119265,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "diff_old_vs_new": [],
+   "verdict": "一致",
+   "diff_newlog_vs_meta": []
+  },
+  {
+   "run_id": "t3p2_b11v2_rest_p2test",
+   "old": {
+    "run": "t3p2_b11v2_rest_p2test",
+    "status": "done",
+    "n_done": 218,
+    "n_cases": 218,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 1.2982,
+    "avg_seconds": 9.1839,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "new_log": {
+    "run": "t3p2_b11v2_rest_p2test",
+    "status": "done",
+    "n_done": 218,
+    "n_cases": 218,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 1.2982,
+    "avg_seconds": 9.3885,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "meta": {
+    "n_cases": 218,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 1.298165137614679,
+    "avg_seconds": 9.38848623853211,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "diff_old_vs_new": [],
+   "verdict": "一致",
+   "diff_newlog_vs_meta": []
+  },
+  {
+   "run_id": "t3p2_b8c_rest_p2test",
+   "old": {
+    "run": "t3p2_b8c_rest_p2test",
+    "status": "done",
+    "n_done": 218,
+    "n_cases": 218,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 2.6835,
+    "avg_seconds": 6.4032,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "new_log": {
+    "run": "t3p2_b8c_rest_p2test",
+    "status": "done",
+    "n_done": 218,
+    "n_cases": 218,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 2.6835,
+    "avg_seconds": 6.5173,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "meta": {
+    "n_cases": 218,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 2.68348623853211,
+    "avg_seconds": 6.517339449541284,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "diff_old_vs_new": [],
+   "verdict": "一致",
+   "diff_newlog_vs_meta": []
+  },
+  {
+   "run_id": "t3p2_g1v2a1q_rest_p2test",
+   "old": {
+    "run": "t3p2_g1v2a1q_rest_p2test",
+    "status": "done",
+    "n_done": 218,
+    "n_cases": 218,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 1.8899,
+    "avg_seconds": 15.6111,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "new_log": {
+    "run": "t3p2_g1v2a1q_rest_p2test",
+    "status": "done",
+    "n_done": 218,
+    "n_cases": 218,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 1.8899,
+    "avg_seconds": 15.9842,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "meta": {
+    "n_cases": 218,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 1.889908256880734,
+    "avg_seconds": 15.984174311926607,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "diff_old_vs_new": [],
+   "verdict": "一致",
+   "diff_newlog_vs_meta": []
+  },
+  {
+   "run_id": "t3p2_b12_rest_p2test",
+   "old": null,
+   "new_log": null,
+   "meta": {
+    "n_cases": 218,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 2.073394495412844,
+    "avg_seconds": 1.484908256880734,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "verdict": "不在 Colab（本機 run）"
+  },
+  {
+   "run_id": "t3p2_b12c_rest_p2test",
+   "old": null,
+   "new_log": null,
+   "meta": {
+    "n_cases": 218,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 2.3211009174311927,
+    "avg_seconds": 1.4663761467889909,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "verdict": "不在 Colab（本機 run）"
+  },
+  {
+   "run_id": "t3p2_g1v2_t150_p2test",
+   "old": {
+    "run": "t3p2_g1v2_t150_p2test",
+    "status": "done",
+    "n_done": 150,
+    "n_cases": 150,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 1.8133,
+    "avg_seconds": 11.2839,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "new_log": {
+    "run": "t3p2_g1v2_t150_p2test",
+    "status": "done",
+    "n_done": 150,
+    "n_cases": 150,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 1.8133,
+    "avg_seconds": 11.5399,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "meta": {
+    "n_cases": 150,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 1.8133333333333332,
+    "avg_seconds": 11.539933333333334,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "diff_old_vs_new": [],
+   "verdict": "一致",
+   "diff_newlog_vs_meta": []
+  },
+  {
+   "run_id": "t3p2_b11v2_t150_p2test",
+   "old": {
+    "run": "t3p2_b11v2_t150_p2test",
+    "status": "done",
+    "n_done": 150,
+    "n_cases": 150,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 1.2733,
+    "avg_seconds": 9.0712,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "new_log": {
+    "run": "t3p2_b11v2_t150_p2test",
+    "status": "done",
+    "n_done": 150,
+    "n_cases": 150,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 1.2733,
+    "avg_seconds": 9.2797,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "meta": {
+    "n_cases": 150,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 1.2733333333333334,
+    "avg_seconds": 9.279733333333333,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "diff_old_vs_new": [],
+   "verdict": "一致",
+   "diff_newlog_vs_meta": []
+  },
+  {
+   "run_id": "t3p2_b8c_t150_p2test",
+   "old": {
+    "run": "t3p2_b8c_t150_p2test",
+    "status": "done",
+    "n_done": 150,
+    "n_cases": 150,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 2.8267,
+    "avg_seconds": 6.6083,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "new_log": {
+    "run": "t3p2_b8c_t150_p2test",
+    "status": "done",
+    "n_done": 150,
+    "n_cases": 150,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 2.8267,
+    "avg_seconds": 6.7039,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "meta": {
+    "n_cases": 150,
+    "h1_rate": 0.0,
+    "h2_rate": 0.0,
+    "parse_failure_rate": 0.0,
+    "avg_cited": 2.8266666666666667,
+    "avg_seconds": 6.7039333333333335,
+    "note": "無 gold：P／R／F1、不在 gold 引用率由 scripts/score_t3.py 在本機計算"
+   },
+   "diff_old_vs_new": [],
+   "verdict": "一致",
+   "diff_newlog_vs_meta": []
+  }
+ ]
+}

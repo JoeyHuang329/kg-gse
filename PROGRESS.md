@@ -154,6 +154,18 @@
   - test 案件：/lock-final t1 之後才算（embed.py 會拒絕 test 開頭的 split）。
 
 ## 工作階段紀錄（新的寫在最上面）
+- **2026-12-10 下午　W-19（Colab p2test 遺失與重跑）、P15-1 第 1 步（驗證）**：
+  - 經過（log 檔名與 meta 時間是 Colab 的 UTC；括號內為臺灣時間）：1209_1938／1944（12/10 03:38／03:44）在 p2 鎖定（04:04）前執行，9 個設定全部被拒；
+    1209_2023（04:23 起）＝遺失的那次（格 5 沒跑，runs 在 Colab 本機，9 個 run 都 done，執行階段閒置回收後 outputs 遺失）。
+  - 重跑（使用者確認 W-19 後執行，同 run_id、commit eaa7e8b、L4）：1210_0356（11:56）誤按舊的 P2-4a，g1v2_rest 寫到 10 案；1210_0404（12:04）續跑到 28 案中斷，
+    g1_rest 被開啟但 0 案寫入；1210_0408 空；1210_0409（12:09）無人值守格從第 29 案續跑 g1v2_rest，其餘 8 個 run 從 0 開始（第 1 案 done_at 都晚於 04:08 UTC）。
+    最後一個 run 結束於 08:50 UTC（16:50）。part1 打包（fb3cc912…）是中途備份，不使用。
+  - 驗證：colab_p2test_all_1210_0850.tar.gz 的 SHA256 32d9f164…32c1 與 .sha256 相符；解壓到 data/interim/colab_in/p2test/extract_all/，9 個 run 複製到 runs/
+    （本機原本只有 B12、B12C）。`verify_runs.py` 0 錯誤（results/p2/verify_p2test.json）；p2test 目錄＝TEST_LOCK 的 11 個 p2 run_id；
+    每個 run 的案件集合＝test_rest_218（218）或 test_t3_150（150），無重複；meta 的 git_commit＝eaa7e8b；GPU：Colab 9 個 NVIDIA L4、B12／B12C 本機（API）。
+  - W-19 一致性（scripts/compare_p2test_logs.py → results/p2/w19_log_compare.md）：9 個 Colab run 的 n_done、h1、h2、parse_failure、avg_cited 新舊全部一致；
+    新 log＝重跑 run 的 meta.metrics。log 只有非 gold 摘要（腳本遇到 gold 欄位會停止；沒有遇到）。
+  - 81 B-5 與 notebook 的 P2-4 第 6、7–9 格開頭補 islink assert（第 1–5 格原本就有），並註明格 5 一定要跑。
 - **2026-12-10 夜　P15-0、P16-0（使用者睡覺期間）**：
   - P16（97801f0）：report/report_tanet.md 第 1–5、9 章；方法公式逐條對照程式（修正 76 §2.3：c、w、z 是兩層前饋網路而非線性；φ 共 7 維；
     包含損失含「款⊑a6/p1」「項⊑條」與兩種負例；G1 的證據卡是整個 CRC 集合、B8C／B12C 才限 15 張）；文獻依 82 編號；check_report_numbers.py。

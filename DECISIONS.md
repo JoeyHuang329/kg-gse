@@ -146,3 +146,4 @@
 | W-16 | ✅ | **b 題目微調**（使用者 12/9 23:30 指示，研究方向不變）：「知識圖譜驅動之約束生成：結合版本化法規圖譜與幾何空間嵌入抑制法規引用幻覺之研究」（74 §0.2） | 76、CLAUDE.md |
 | W-17 | ✅ | a 摘要的人工抽查分開寫 G1 與 B8（G1 15 筆中 11 可辯護、4 誤用；B8 20 筆中 9 誤用） | 76 |
 | W-18 | ✅ | 第二階段結果出來後，依情境套用主結論的措辭（72 W-18） | 75 §3.5、80 |
+| W-19 | ✅ 使用者確認、已執行（12/10） | **Colab 事故與重跑**：p2 鎖定（12/10 04:04）後的第一次 p2test 執行（log `p2test_1209_2023`，UTC＝12/10 04:23 起）沒有跑格 5，runs 寫在 Colab 本機磁碟；9 個 Colab run 都已 done，但執行階段閒置被回收，outputs 遺失，只剩 log（只含非 gold 摘要）。使用者確認：以**相同 run_id、相同鎖定設定（commit eaa7e8b、L4）**重新執行；新舊 log 的非 gold 摘要逐項比對，一致即視為原執行的復原，不一致照實回報、不挑選。重跑（12/10 11:56–16:50）：t3p2_g1v2_rest_p2test 先被誤按的舊 P2-4a 跑了 28 案後中斷（0→10→28），由無人值守格從第 29 案續跑完成；其餘 8 個 run 從 0 開始。結果：9 個 run 的 n_done、h1_rate、h2_rate、parse_failure_rate、avg_cited 與遺失那次**全部一致**（log 的 4 位小數；avg_seconds 只列不比）；verify_runs 0 錯誤。B12、B12C 在本機執行，不受影響。對策：81、notebook 的 P2-4 每一格開頭加 islink assert，並註明格 5 一定要跑 | results/p2/w19_log_compare.md、results/p2/verify_p2test.json、81 B-5、notebooks/colab_t3.md |

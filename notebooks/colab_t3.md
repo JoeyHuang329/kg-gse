@@ -297,9 +297,11 @@ for c in ['t3p2_g1v2_rest', 't3p2_g1_rest', 't3p2_b8_rest', 't3p2_b11v2_rest', '
     !python scripts/run_t3.py --config configs/final_p2/{c}.yaml 2>&1 | tee -a "{LOG}"
 ```
 ```python
+import os; assert os.path.islink('/content/kg-gse/runs'), '停止：runs 沒連到 Drive（先跑格 5 與 P2-0）'  # 格 5 一定要跑（W-19）
 !python scripts/run_t3.py --config configs/final_p2/t3p2_g1v2a1q_rest.yaml 2>&1 | tee -a "{LOG}"      # 6（選做）
 ```
 ```python
+import os; assert os.path.islink('/content/kg-gse/runs'), '停止：runs 沒連到 Drive（先跑格 5 與 P2-0）'  # 格 5 一定要跑（W-19）
 for c in ['t3p2_g1v2_t150', 't3p2_b11v2_t150', 't3p2_b8c_t150']:                                        # 7–9（事後對照）
     !python scripts/run_t3.py --config configs/final_p2/{c}.yaml 2>&1 | tee -a "{LOG}"
 ```

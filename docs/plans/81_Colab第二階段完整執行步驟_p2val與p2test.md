@@ -251,6 +251,8 @@ BUNDLE = 'bundle_p2test.tar.gz'
 
 ## B-5　P2-4：依優先順序執行（共 3 格）
 
+> **格 5 一定要跑**（W-19：12/10 凌晨的 p2test 因格 5 沒跑、runs 沒連到 Drive，9 個 run 的輸出隨執行階段回收而遺失）。每一格開頭都有 islink 檢查；斷線或換執行階段後，先重跑格 5 與 P2-0。
+
 **格 P2-4a：方法 1–5**（約 2.4 小時；P1、P2 與探索性比較的必要項目）
 ```python
 %cd /content/kg-gse
@@ -264,11 +266,13 @@ for c in ['t3p2_g1v2_rest', 't3p2_g1_rest', 't3p2_b8_rest', 't3p2_b11v2_rest', '
 
 **格 P2-4b：方法 6（選做）**：**只有在 13:30 前 P2-4a 已經結束才執行**，否則跳過。
 ```python
+import os; assert os.path.islink('/content/kg-gse/runs'), '停止：runs 沒連到 Drive（先跑格 5 與 P2-0）'  # 格 5 一定要跑（W-19）
 !python scripts/run_t3.py --config configs/final_p2/t3p2_g1v2a1q_rest.yaml 2>&1 | tee -a "{LOG}"
 ```
 
 **格 P2-4c：方法 7–9（test_t3_150 上的事後對照，約 60 分鐘）**
 ```python
+import os; assert os.path.islink('/content/kg-gse/runs'), '停止：runs 沒連到 Drive（先跑格 5 與 P2-0）'  # 格 5 一定要跑（W-19）
 for c in ['t3p2_g1v2_t150', 't3p2_b11v2_t150', 't3p2_b8c_t150']:
     !python scripts/run_t3.py --config configs/final_p2/{c}.yaml 2>&1 | tee -a "{LOG}"
 ```
