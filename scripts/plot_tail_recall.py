@@ -5,7 +5,7 @@
 配色：dataviz 參考調色盤的類別色前 4 格（validate_palette.js：CVD 與一般視覺分離度 PASS；對比 WARN →
 每條線都有直接標籤與不同的點形，並附表格版）。
 
-用法：python scripts/plot_tail_recall.py
+用法：python scripts/plot_tail_recall.py [--out results/figures/fig4_tail_recall.svg]（預設 results/p2/fig_tail_recall.svg）
 """
 from __future__ import annotations
 import json
@@ -66,8 +66,12 @@ def main() -> int:
         s.append(marker(mk, x, y, color))
         s.append(f'<text x="{x + 10}" y="{y + 4:.1f}" font-size="11" fill="{TEXT}">{label}</text>')
     s.append("</svg>")
-    OUT.write_text("\n".join(s) + "\n", encoding="utf-8")
-    print(OUT.relative_to(ROOT))
+    import sys
+    out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else OUT
+    out = out if out.is_absolute() else ROOT / out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(s) + "\n", encoding="utf-8")
+    print(out.relative_to(ROOT))
     return 0
 
 

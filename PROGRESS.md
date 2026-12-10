@@ -1,14 +1,17 @@
 # PROGRESS（每個工作階段結束前由 Claude 更新；/handoff 會自動整理）
 
 ## 現在
-- 階段：**p2 已鎖定**（commit eaa7e8b）；**P15-0（T1 穩健性 P0、P1、P2）與 P16-0（報告第 1–5、9 章）完成**（12/10 夜，使用者睡覺期間）。
-  等：Colab p2test 輸出（→ P15-1）、U-3（上限已改 15；P15-1 驗證完再列指令）、cowork 的書目核對清單。
+- 階段：**P15-1 計分與統計完成**（12/10 下午；W-19 重跑的 9 個 Colab run＋本機 B12、B12C）。**等 U-3（正式裁定，使用者執行）→ 表 9、draft_phase2**。
+  第二階段結果（test_rest_218，事前登記，Holm 3 項全部拒絕 H0）：P1 G1v2 vs G1 引用 F1 0.594 vs 0.456（+0.138 [+0.101, +0.180]）；
+  P2 G1v2 vs B8F 不在 gold 引用率 0.327 vs 0.477（−0.150 [−0.193, −0.107]）；P3 B12C vs B12 引用 F1 0.748 vs 0.698（+0.050 [+0.020, +0.082]，
+  不劣性邊界 −0.05，單尾 95% 下界 +0.025）；p 皆 < 0.0001。表 8／8b（results/tables/t8_p2_main.md、t8b_p2_t150.md）、圖 3／4（results/figures/*.svg）。
+  P15-0（T1 穩健性）與 P16-0（報告第 1–5、9 章）已完成（12/10 夜）。
   val60 選定設定 5（min_k 1、q_end 0.20、max_k 8、η 4；results/p2/t3_val60.md）。
   第一階段（M1–M7）✅，報告初稿 results/report_draft.md。
 - 資料版本：v1（不變）；第二階段切分 data/processed/v1_p2（test_rest_218、splits_p2.json、p2.SHA256SUMS；v1 不改）；圖譜 kg-v1（不變）。
 - T1 候選匯出：runs/t1_export_p2（只匯出；11 方法×top-k/CRC×368 案與 t1_test 逐案相同，t150 匯出逐位元相同；之後 --verify-rerun 補寫分數檔，匯出再次逐位元相同）。
 - t*＝0.30（val_tune ex-F1 0.640；results/p2/qend_calibration.json）。val60 網格：q_end 0.30／0.20／0.10 × min_k 0／1（max_k 8）＋設定 7（min_k 1、q_end 0.30、max_k 2）。
-- 最後一次全綠測試：680 passed, 9 skipped, 1 warning in 178.42s（P15／P16 收尾，2026-12-10 夜）
+- 最後一次全綠測試：688 passed, 9 skipped, 1 warning in 247.36s（P15-1，2026-12-10 下午）
 - API 花費累計：USD 8.57（帳本 625 筆；含 U-1、U-2）。上限 **15**（使用者 12/10 06:10 同意；W-08 補記；正式裁定改為全數，仍照登記的固定順序、預算用完即停）。U-3 等 P15-1 驗證完再列指令。
 - 表 10（results/tables/t10_t1_robust.md；make_tables --stage p2）：10a 公平盒子 vs 點、10b 種子變異、10c 加權 CRC、10d 結構盒子、10e X_hard。
 - 報告：report/report_tanet.md 第 1–5、9 章（約 5.4 頁；摘要、第 6–8 章待 P16-1）；report/references.md（37 筆，5 筆待核對）；scripts/check_report_numbers.py（目前 53 個數字全部找到來源）。
@@ -16,9 +19,14 @@
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
 ## 下一步（下一個工作階段第一件事）
-**12/11 早上（使用者起床後）**
-1. 使用者：Drive 殘留檢查（P14-1a）的結果；Colab p2test 的輸出下載到 `data/interim/colab_in/p2test/` → 貼 77 的 P15-1
-   （驗證、計分、P1–P3＋Holm、表 8、8b；表 8 要加 strict_precision 欄；B12／B12C 的 run 已在本機 runs/）。
+1. **使用者執行 U-3**（正式裁定；dry-run：192 案、548 條待判，估 USD 1.36，上限估 3.74；累計 8.57、上限 15）：
+   ```
+   python scripts/judge_citations.py --eval configs/final_p2/eval_p2.yaml --dry-run
+   python scripts/judge_citations.py --eval configs/final_p2/eval_p2.yaml --allow-paid
+   python scripts/status.py --brief
+   ```
+   κ 0.585（0.4–0.6）→ 表 9 只放附錄。完成後貼 77 的「P15-1 續」：表 9（含子樣本代表性）、依 75 §3.5 選情境、draft_phase2.md。
+   ✅ P15-1 第 1–3、6 步已完成（驗證、計分、P1–P3＋Holm、探索性、表 8、8b、圖 3、4）；第 5 步 rater2：repo 中沒有 h3_40_rater2.csv（使用者未提；W-09 截止 15:00 已過 → 照寫「單一評分者」，待使用者確認）。
 2. ✅ 上限已改 15（使用者 12/10 06:10 同意；DECISIONS W-08 補記；正式裁定改為全數，照登記的固定順序）。U-3 等 P15-1 驗證完再列指令。
 3. ✅ 81 已依 notebook 同步 A-3／B-3（P2-0、格 5 必跑、P2-3／P2-4 開頭的 assert）；83 的交付物已搬：scripts/tanet_build.py、report/report_tanet_sample.md、
    report/fig/fig1_arch.dot；sample_TANET.* 已刪；範本複製到 docs/tanet/TANET_定稿格式.docx。**還缺 report/fig/fig1_arch.png**（本機沒有 graphviz；P16-2 產生）。
@@ -32,6 +40,13 @@
    第 9 章的 API 總花費 `{{API 總花費}}` 等 U-3 後填；作者、單位等欄位由使用者填。
 
 ## 待使用者確認（MVS 下可延後，不擋 M3）
+- 【P15-e】**時間規則**（eval_p2 time_rule：「12/10 16:00 前未完成的方法標『未執行』」）：rest 的 8 個方法都在 16:00 前完成（最晚 G1v2-A1q 15:41），
+  P1–P3 不受影響。test_t3_150 的 3 個事後對照 run 在 W-19 重跑時於 16:10（G1v2）、16:33（B11v2）、16:50（B8C）完成；原（遺失的）執行在 16:00 前完成，
+  非 gold 摘要與重跑一致。表 8b 目前照列並在表頭註明「待使用者裁決」。請決定：(a) 視為原執行的復原，照列（evaluate_p2 加 --time-rule-exempt 這 3 個 run_id）；
+  (b) 依規則標「未執行」，表 8b 只留第一階段方法。
+- 【P15-f】（實作說明，已照做）B8C、B12C 的逐案檔 `<run_id>.jsonl` 取**集合過濾後**（＝run_t3 在 Colab 記錄的方法輸出，逐案 pred 相同；裁定器也讀這個檔），
+  過濾前另存 `<run_id>_pre`。score_t3 為此加 `--suffix ""`（未指定時行為不變）。B8C 過濾掉 16 條（H1 14、OUT_OF_SCOPE 2），B12C 0 條。
+- 【P15-g】圖 3、4 為 SVG（本機沒有 matplotlib；與 fig_tail_recall 相同做法，75 寫 png）。轉 png 可用 Chrome headless（P16-2 一併處理）。
 - ✅ 【P15-a】已裁決（12/10，見「下一步」5 的措辭）。原記錄：表 10a 的解讀：滾動驗證（不碰 test、3 種子、描述性）中，參數量對齊後盒子的 tail-F1 **高於**點向量
   （D64 vs D128：+0.174 [+0.135, +0.214]；D128 vs D256：+0.051 [+0.015, +0.086]；ex-F1 差 +0.001、+0.028）。這與第一階段比較 ④（測試集、單一種子，
   不拒絕 H0）方向相反。報告建議寫法：「④ 的負面結果在測試集上成立，但在滾動驗證上不穩定、且種子變異大（10b）；
@@ -166,6 +181,10 @@
   - W-19 一致性（scripts/compare_p2test_logs.py → results/p2/w19_log_compare.md）：9 個 Colab run 的 n_done、h1、h2、parse_failure、avg_cited 新舊全部一致；
     新 log＝重跑 run 的 meta.metrics。log 只有非 gold 摘要（腳本遇到 gold 欄位會停止；沒有遇到）。
   - 81 B-5 與 notebook 的 P2-4 第 6、7–9 格開頭補 islink assert（第 1–5 格原本就有），並註明格 5 一定要跑。
+- **2026-12-10 下午　P15-1 計分與統計**（scripts/run_p15_1.sh 一次重現）：score_t3 --stage p2（rest 8 方法＋B8F、B12F＋B8C、B12C 過濾前；t150 3 方法）；
+  本機重算的 pred 與 Colab run 記錄的 pred 逐案相同（G1v2、B8、B8C、B12C、B8C t150 抽查）。evaluate_p2.py（P1–P3＋Holm、探索性 3 組、source × period、
+  t150 事後成對差）→ results/p2/eval_p2.json；make_tables --stage p2 → 表 8、8b（表 10 重產生後不變）；fig3_error_decomp_p2.py（錯誤分解＋圖 3）；
+  plot_tail_recall --out（圖 4）。裁定 dry-run（不呼叫 API）：192 案、548 條，估 USD 1.36。沒有任何付費呼叫、沒有推論。
 - **2026-12-10 夜　P15-0、P16-0（使用者睡覺期間）**：
   - P16（97801f0）：report/report_tanet.md 第 1–5、9 章；方法公式逐條對照程式（修正 76 §2.3：c、w、z 是兩層前饋網路而非線性；φ 共 7 維；
     包含損失含「款⊑a6/p1」「項⊑條」與兩種負例；G1 的證據卡是整個 CRC 集合、B8C／B12C 才限 15 張）；文獻依 82 編號；check_report_numbers.py。

@@ -1,0 +1,32 @@
+{
+ "t3p2_g1v2_t150_p2test": {
+  "n_scored": 150,
+  "first": null,
+  "filter": "none",
+  "n_cases": 150,
+  "cite_p": 0.7132352941176471,
+  "cite_r": 0.48743718592964824,
+  "cite_f1": 0.5791044776119404,
+  "ex_f1": 0.6010469965764084,
+  "not_in_gold_rate": 0.2867647058823529,
+  "h1_rate": 0.0,
+  "h2_rate": 0.0,
+  "parse_failure_rate": 0.0,
+  "avg_seconds": 11.539933333333334
+ },
+ "t3p2_b11v2_t150_p2test": {
+  "n_scored": 150,
+  "first": null,
+  "filter": "none",
+  "n_cases": 150,
+  "cite_p": 0.5654450261780105,
+  "cite_r": 0.271356783919598,
+  "cite_f1": 0.366723259762309,
+  "ex_f1": 0.4123003989474578,
+  "not_in_gold_rate": 0.43455497382198954,
+  "h1_rate": 0.0,
+  "h2_rate": 0.0,
+  "parse_failure_rate": 0.0,
+  "avg_seconds": 9.279733333333333
+ }
+}

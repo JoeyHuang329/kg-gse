@@ -48,6 +48,13 @@ def gold_source(split: str) -> Path:
     return ROOT / "data" / "processed" / "v1" / ("val_tune.jsonl" if split == "val60" else f"{split}.jsonl")
 
 
+def name_suffix(filt: str, suffix: str | None) -> str:
+    """結果鍵與逐案檔名的後綴：未指定 → none 無後綴、universe「_F」、set「_C」；指定空字串 → 無後綴；其他 → 「_<suffix>」。"""
+    if suffix is None:
+        return "" if filt == "none" else "_" + {"universe": "F", "set": "C"}[filt]
+    return "_" + suffix if suffix else ""
+
+
 def load_set_file(p: str | Path) -> dict[str, set[str]]:
     return {r["case_id"]: {x["id"] if isinstance(x, dict) else x for x in r["candidates"]} for r in load_jsonl(Path(p))}
 
@@ -86,13 +93,13 @@ def main() -> int:
     ap.add_argument("--allow-partial", action="store_true", help="允許固定順序的前 N 案有缺（只用於診斷；正式指標不可）")
     ap.add_argument("--filter", default="none", choices=FILTERS, help="事後過濾（74 §2.4）")
     ap.add_argument("--set-file", default=None, help="--filter set 的候選集合（jsonl）")
-    ap.add_argument("--suffix", default=None, help="過濾後的結果名稱後綴（預設 universe→F、set→C）")
+    ap.add_argument("--suffix", default=None, help="結果名稱後綴（預設 none→無、universe→F、set→C）；給空字串＝不加後綴（B8C／B12C 的方法輸出本身）")
     ap.add_argument("--stage", default="t3", choices=["t3", "p2"], help="test 時驗證哪一個鎖定階段的清單")
     a = ap.parse_args()
     if a.filter == "set" and not a.set_file:
         raise SystemExit("--filter set 需要 --set-file")
     sets = load_set_file(a.set_file) if a.set_file else None
-    suffix = "" if a.filter == "none" else "_" + (a.suffix or {"universe": "F", "set": "C"}[a.filter])
+    suffix = name_suffix(a.filter, a.suffix)
     if is_test_split(a.gold_split):
         verify_t3_lock(a.stage)
     if a.decision:

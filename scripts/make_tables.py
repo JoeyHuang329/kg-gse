@@ -251,7 +251,7 @@ def main() -> int:
         out = Path(a.out_dir or ROOT / "results" / "tables")
         out.mkdir(parents=True, exist_ok=True)
         make_tables_p2.run(out, f"\n<!-- 由 scripts/make_tables.py --stage p2 產生{('（' + a.tag + '）') if a.tag else ''}；不要手改 -->")
-        print("寫入：", sorted(p.name for p in out.glob("t1*.md") if p.name.startswith("t10")))
+        print("寫入：", sorted(p.name for p in out.glob("t*.md") if p.name.startswith(("t10", "t8_p2", "t8b_p2"))))
         return 0
     miss = [k for k in ("eval", "t1_dir", "cand", "gold_split", "out_dir") if getattr(a, k) is None]
     if miss:

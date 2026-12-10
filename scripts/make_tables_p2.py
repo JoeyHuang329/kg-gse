@@ -6,7 +6,8 @@
   10b 種子變異（F2；BOX＋φ、A1＋φ、A15＋φ、B5）；
   10c 加權 CRC（F2 模擬；測試集事後）；
   10d、10e（附錄；有結果檔才產生）。
-表 8、8b、9 等 P15-1 有 test 結果後再加（不在這裡產生）。
+- 表 8 第二階段主表（results/tables/t8_p2_main.md）、表 8b test_t3_150 事後對照（t8b_p2_t150.md）：讀 results/p2/eval_p2.json
+  （scripts/evaluate_p2.py 產生）；沒有該檔就略過。表 9 等裁定完成後再加。
 
 輸入：results/p2/rolling/{p0,p1,weighted_crc,p2_struct,p2_xhard}.json、data/interim/rolling/per_case/*.jsonl（只讀統計所需欄位）。
 """
@@ -202,5 +203,121 @@ def table10(out: Path, note: str) -> dict:
     return summary
 
 
+# ---------------------------------------------------------------- 表 8、8b（P15-1）
+EVAL_JSON = ROOT / "results" / "p2" / "eval_p2.json"
+ROWS8 = [("t3p2_g1", "G1（第一階段設定）"), ("t3p2_g1v2", "**G1v2（本方法）**"), ("t3p2_b11v2", "B11v2（G1v2、η＝0）"),
+         ("t3p2_g1v2a1q", "G1v2-A1q（選做；q 用 A1＋φ）"), ("t3p2_b8", "B8 自由生成"), ("t3p2_b8f", "B8F＝B8＋事後過濾"),
+         ("t3p2_b8c", "B8C（證據卡＝CRC 集合）"), ("t3p2_b12", "B12 商用模型"), ("t3p2_b12f", "B12F＝B12＋事後過濾"),
+         ("t3p2_b12c", "B12C（證據卡＝CRC 集合）")]
+ROWS8B = [("t3_g1@t150", "G1（第一階段）"), ("t3p2_g1v2@t150", "**G1v2**"), ("t3_b11@t150", "B11（第一階段）"),
+          ("t3p2_b11v2@t150", "B11v2"), ("t3_b8@t150", "B8（第一階段）"), ("t3_b8f@t150", "B8F"), ("t3p2_b8c@t150", "B8C"),
+          ("t3_b12@t150", "B12（第一階段）"), ("t3_b12f@t150", "B12F")]
+REASON = {"end_chosen": "第一槽選結束", "no_candidates": "無候選", "explicit_none": "模型未引用", "all_filtered": "全被過濾",
+          "all_invalid": "引用全無效", "parse_failure": "解析失敗"}
+NAME = dict(ROWS8)
+
+
+def fp(p: float, n_boot: int) -> str:
+    return f"< {1 / n_boot:.4f}" if p == 0 else f"{p:.4f}"
+
+
+def row8(label: str, v: dict, pre: dict | None = None) -> str:
+    n = v["not_in_gold"]
+    pre_h = (f"{v['pre_h1']}／{v['pre_h2']}" if "pre_h1" in v else "—")
+    emp = "、".join(f"{REASON.get(k, k)} {c}" for k, c in sorted(v["empty_reasons"].items())) or "0"
+    return (f"| {label} | {v['n_cases']} | {v['n_h1']}／{v['n_h2']} | {pre_h} | {v.get('n_filtered', '—')} | {f(v['cite_p'])} | "
+            f"{f(v['strict_p'])} | {f(v['cite_r'])} | {f(v['cite_f1'])} | {f(n['value'])} [{f(n['ci'][0])}, {f(n['ci'][1])}] | "
+            f"{v['n_empty']}{'（' + emp + '）' if v['n_empty'] else ''} | {v['avg_pred']:.2f} |")
+
+
+HEAD8 = ("| 方法 | n | H1／H2 | H1／H2（過濾前） | 被過濾 | 引用 P | 嚴格 P | 引用 R | 引用 F1 | 不在 gold 引用率 [95% CI] | 空集合（原因） | 平均引用條數 |",
+         "|---|---|---|---|---|---|---|---|---|---|---|---|")
+
+
+def table8(out: Path, note: str) -> dict | None:
+    if not EVAL_JSON.exists():
+        return None
+    E = json.loads(EVAL_JSON.read_text(encoding="utf-8"))
+    P, nb = E["points"], E["n_boot"]
+    L = ["# 表 8 第二階段主表（test_rest_218；事前登記，configs/final_p2/eval_p2.yaml）", "",
+         "來源：results/p2/eval_p2.json（scripts/evaluate_p2.py；逐案檔由 scripts/run_p15_1.sh 以 score_t3 重算）。"
+         f"CI：案件層級 bootstrap {nb} 次（seed {E['seed']}）。", "", *HEAD8]
+    for k, lab in ROWS8:
+        if k in P:
+            L.append(row8(lab, P[k]))
+        else:
+            L.append(f"| {lab} | 未執行 |" + " |" * 10)
+    L += ["", "- **H1／H2** 是方法輸出中的捏造／版本錯置引用數；B8C、B12C 的輸出本身已做集合過濾（只保留證據卡中的條文），"
+          "「過濾前」為同一輸出未過濾時的數字。B8F、B12F 為事後過濾（只保留事故日有效版本中存在的條文）。",
+          "- **引用 P／R／F1、不在 gold 引用率** 只計有效引用（與第一階段相同）；**嚴格 P**（描述性，不進主要比較、不進 Holm）＝"
+          "TP ÷（有效預測條數＋無效引用數）。",
+          "- 平均引用條數＝每案有效預測條文數的平均。", ""]
+    L += ["## 主要比較（Holm 3 項，α＝0.05，單尾）", "",
+          "| 比較 | 指標 | A | B | 差（A−B） | 95% CI | p | Holm 拒絕 H0 |", "|---|---|---|---|---|---|---|---|"]
+    met = {"t3_citation_f1": "引用 F1", "t3_not_in_gold_rate": "不在 gold 引用率（越低越好）"}
+    for cid, c in E["main"].items():
+        if "diff" not in c:
+            L.append(f"| {cid} | {c.get('status')} |" + " |" * 6)
+            continue
+        tag = f"{cid}（不劣性，邊界 −{c['margin']}）" if c.get("test") == "noninferiority" else cid
+        L.append(f"| {tag} | {met[c['metric']]} | {NAME[c['a']]} {f(c['a_value'])} | {NAME[c['b']]} {f(c['b_value'])} | "
+                 f"{c['diff']:+.3f} | [{c['ci95'][0]:+.3f}, {c['ci95'][1]:+.3f}] | {fp(c['p'], nb)} | {'是' if c['holm_reject'] else '否'} |")
+    p3 = E["main"].get("P3", {})
+    if "one_sided_95_lower" in p3:
+        L += ["", f"- P3 的 p＝bootstrap 差值 ≤ −{p3['margin']} 的比例；單尾 95% 下界 {p3['one_sided_95_lower']:+.3f}。"]
+    p2 = E["main"].get("P2", {})
+    if "n_cases_a_no_valid_citation" in p2:
+        L += [f"- P2 中沒有任何有效引用的案件：G1v2 {p2['n_cases_a_no_valid_citation']}、B8F {p2['n_cases_b_no_valid_citation']}"
+              "（不在 gold 引用率的分母不含這些案件）。"]
+    L += ["", "## 探索性比較（不做 Holm；差值與 95% CI）", "",
+          "| 比較 | 引用 P 差 | 引用 R 差 | 引用 F1 差 | 不在 gold 引用率差 |", "|---|---|---|---|---|"]
+    for k, d in E["exploratory"].items():
+        if "f1" not in d:
+            L.append(f"| {k} | {d.get('status')} | | | |")
+            continue
+        a, b = k.split(" vs ")
+        cell = lambda m: f"{d[m]['diff']:+.3f} [{d[m]['ci'][0]:+.3f}, {d[m]['ci'][1]:+.3f}]"
+        L.append(f"| {NAME.get(a, a)} vs {NAME.get(b, b)} | {cell('p')} | {cell('r')} | {cell('f1')} | {cell('not_in_gold')} |")
+    L += ["", "## source × period（探索性；格子 n < 10 只報點估計）", "",
+          "| 方法 | " + " | ".join(f"{c}：n、F1、不在 gold" for c in ("osha×le2018", "osha×ge2019", "taichung×le2018", "taichung×ge2019")) + " |",
+          "|---|---|---|---|---|"]
+    for k, lab in ROWS8:
+        cells = E["source_x_period"].get(k)
+        if not cells:
+            continue
+        cs = []
+        for c in ("osha×le2018", "osha×ge2019", "taichung×le2018", "taichung×ge2019"):
+            x = cells.get(c, {"n": 0})
+            cs.append("n 0" if not x.get("n") else f"n {x['n']}、{f(x['cite_f1'])}、{f(x['not_in_gold']['value']) if x['not_in_gold']['value'] is not None else '—'}")
+        L.append(f"| {lab} | " + " | ".join(cs) + " |")
+    L.append(note)
+    (out / "t8_p2_main.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+
+    # 表 8b
+    T = E["timing"]
+    late = [f"{rid}（最後一案 {t['last_done_at_tw'][11:16]}）" for rid, t in T.items()
+            if "_t150_" in rid and t.get("before_16") is False and not t.get("exempt_by_user")]
+    L = ["# 表 8b test_t3_150 上新方法與第一階段方法並列（**事後**）", "",
+         "第一階段已看過這 150 案；只報點估計與 CI，不檢定。第一階段列取自 data/interim/t3_scores/test（表 4 的逐案檔），"
+         "B8F、B12F 取自 results/p2/t4f_posthoc_filter.md 的逐案檔。", ""]
+    if late:
+        L += ["> **時間規則待使用者裁決**：eval_p2 的 time_rule（12/10 16:00 前未完成的方法標「未執行」）。以下 run 在 W-19 重跑時於 16:00 後完成："
+              + "、".join(late) + "。原（遺失的）執行在 16:00 前完成，且非 gold 摘要與重跑一致（results/p2/w19_log_compare.md）。", ""]
+    L += [*HEAD8]
+    for k, lab in ROWS8B:
+        if k in P:
+            L.append(row8(lab, P[k]))
+    L += ["", "## 成對差（事後；95% CI）", "", "| 比較 | 引用 P 差 | 引用 R 差 | 引用 F1 差 |", "|---|---|---|---|"]
+    nm = dict(ROWS8B)
+    for k, d in E["posthoc_t150"].items():
+        a, b = k.split(" vs ")
+        cell = lambda m: f"{d[m]['diff']:+.3f} [{d[m]['ci'][0]:+.3f}, {d[m]['ci'][1]:+.3f}]"
+        L.append(f"| {nm.get(a, a)} vs {nm.get(b, b)} | {cell('p')} | {cell('r')} | {cell('f1')} |")
+    L.append(note)
+    (out / "t8b_p2_t150.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+    return E
+
+
 def run(out: Path, note: str) -> None:
     table10(out, note)
+    table8(out, note)

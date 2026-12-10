@@ -1,0 +1,17 @@
+{
+ "t3p2_b8c_t150_p2test_pre": {
+  "n_scored": 150,
+  "first": null,
+  "filter": "none",
+  "n_cases": 150,
+  "cite_p": 0.5919811320754716,
+  "cite_r": 0.6306532663316583,
+  "cite_f1": 0.610705596107056,
+  "ex_f1": 0.620992784992785,
+  "not_in_gold_rate": 0.4080188679245283,
+  "h1_rate": 0.018518518518518517,
+  "h2_rate": 0.0,
+  "parse_failure_rate": 0.0,
+  "avg_seconds": 6.7039333333333335
+ }
+}

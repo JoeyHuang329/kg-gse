@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="400" viewBox="0 0 680 400" font-family="Noto Sans TC, Microsoft JhengHei, sans-serif">
+<rect width="680" height="400" fill="#ffffff"/>
+<text x="60" y="24" font-size="15" fill="#1f1f1f" font-weight="600">長尾頻率與 top-k 召回（test；事後）</text>
+<text x="60" y="42" font-size="11" fill="#6b6b6b">gold 條文所屬概念在 train 中出現的案次；表格版見 tail_recall.md</text>
+<line x1="60" x2="530" y1="336.0" y2="336.0" stroke="#bdbdbd" stroke-width="1"/>
+<text x="52" y="340.0" font-size="11" fill="#6b6b6b" text-anchor="end">0.0</text>
+<line x1="60" x2="530" y1="296.0" y2="296.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="52" y="300.0" font-size="11" fill="#6b6b6b" text-anchor="end">0.1</text>
+<line x1="60" x2="530" y1="256.0" y2="256.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="52" y="260.0" font-size="11" fill="#6b6b6b" text-anchor="end">0.2</text>
+<line x1="60" x2="530" y1="216.0" y2="216.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="52" y="220.0" font-size="11" fill="#6b6b6b" text-anchor="end">0.3</text>
+<line x1="60" x2="530" y1="176.0" y2="176.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="52" y="180.0" font-size="11" fill="#6b6b6b" text-anchor="end">0.4</text>
+<line x1="60" x2="530" y1="136.0" y2="136.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="52" y="140.0" font-size="11" fill="#6b6b6b" text-anchor="end">0.5</text>
+<line x1="60" x2="530" y1="96.0" y2="96.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="52" y="100.0" font-size="11" fill="#6b6b6b" text-anchor="end">0.6</text>
+<line x1="60" x2="530" y1="56.0" y2="56.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="52" y="60.0" font-size="11" fill="#6b6b6b" text-anchor="end">0.7</text>
+<text x="118.8" y="354" font-size="12" fill="#1f1f1f" text-anchor="middle">0</text>
+<text x="118.8" y="369" font-size="10" fill="#6b6b6b" text-anchor="middle">n=54</text>
+<text x="236.2" y="354" font-size="12" fill="#1f1f1f" text-anchor="middle">1–2</text>
+<text x="236.2" y="369" font-size="10" fill="#6b6b6b" text-anchor="middle">n=77</text>
+<text x="353.8" y="354" font-size="12" fill="#1f1f1f" text-anchor="middle">3–10</text>
+<text x="353.8" y="369" font-size="10" fill="#6b6b6b" text-anchor="middle">n=242</text>
+<text x="471.2" y="354" font-size="12" fill="#1f1f1f" text-anchor="middle">>10</text>
+<text x="471.2" y="369" font-size="10" fill="#6b6b6b" text-anchor="middle">n=556</text>
+<text x="295.0" y="392" font-size="11" fill="#6b6b6b" text-anchor="middle">train 概念頻率（案次）</text>
+<text transform="translate(16,196.0) rotate(-90)" font-size="11" fill="#6b6b6b" text-anchor="middle">top-k 召回</text>
+<polyline points="118.8,239.7 236.2,190.5 353.8,126.1 471.2,133.1" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>
+<g><title>BOX＋φ（本方法）｜0：0.241</title><circle cx="118.8" cy="239.7" r="5" fill="#257de0" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>BOX＋φ（本方法）｜1–2：0.364</title><circle cx="236.2" cy="190.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>BOX＋φ（本方法）｜3–10：0.525</title><circle cx="353.8" cy="126.1" r="5" fill="#257de0" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>BOX＋φ（本方法）｜>10：0.507</title><circle cx="471.2" cy="133.1" r="5" fill="#257de0" stroke="#ffffff" stroke-width="1.5"/></g>
+<polyline points="118.8,187.9 236.2,154.2 353.8,121.1 471.2,124.5" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round"/>
+<g><title>A1 點向量＋φ｜0：0.370</title><rect x="114.2" y="183.4" width="9" height="9" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>A1 點向量＋φ｜1–2：0.455</title><rect x="231.8" y="149.7" width="9" height="9" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>A1 點向量＋φ｜3–10：0.537</title><rect x="349.2" y="116.6" width="9" height="9" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>A1 點向量＋φ｜>10：0.529</title><rect x="466.8" y="120.0" width="9" height="9" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"/></g>
+<polyline points="118.8,150.8 236.2,169.8 353.8,132.7 471.2,166.2" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round"/>
+<g><title>B1 BM25｜0：0.463</title><polygon points="118.8,144.8 124.2,154.8 113.2,154.8" fill="#00b894" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>B1 BM25｜1–2：0.416</title><polygon points="236.2,163.8 241.8,173.8 230.8,173.8" fill="#00b894" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>B1 BM25｜3–10：0.508</title><polygon points="353.8,126.7 359.2,136.7 348.2,136.7" fill="#00b894" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>B1 BM25｜>10：0.424</title><polygon points="471.2,160.2 476.8,170.2 465.8,170.2" fill="#00b894" stroke="#ffffff" stroke-width="1.5"/></g>
+<polyline points="118.8,336.0 236.2,258.1 353.8,170.7 471.2,166.2" fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round"/>
+<g><title>RRF｜0：0.000</title><polygon points="118.8,330.0 124.8,336.0 118.8,342.0 112.8,336.0" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>RRF｜1–2：0.195</title><polygon points="236.2,252.1 242.2,258.1 236.2,264.1 230.2,258.1" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>RRF｜3–10：0.413</title><polygon points="353.8,164.7 359.8,170.7 353.8,176.7 347.8,170.7" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>RRF｜>10：0.424</title><polygon points="471.2,160.2 477.2,166.2 471.2,172.2 465.2,166.2" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/></g>
+<rect x="539.5" y="120.0" width="9" height="9" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"/>
+<text x="554" y="128.5" font-size="11" fill="#1f1f1f">A1 點向量＋φ</text>
+<circle cx="544.0" cy="138.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="1.5"/>
+<text x="554" y="142.5" font-size="11" fill="#1f1f1f">BOX＋φ（本方法）</text>
+<polygon points="544.0,160.2 549.5,170.2 538.5,170.2" fill="#00b894" stroke="#ffffff" stroke-width="1.5"/>
+<text x="554" y="170.2" font-size="11" fill="#1f1f1f">B1 BM25</text>
+<polygon points="544.0,174.2 550.0,180.2 544.0,186.2 538.0,180.2" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<text x="554" y="184.2" font-size="11" fill="#1f1f1f">RRF</text>
+</svg>
