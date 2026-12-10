@@ -11,6 +11,7 @@
   P3 B12C vs B12：引用 F1 不劣性，邊界 0.05：p＝bootstrap 差值 ≤ −0.05 的比例（與 P1 同一個重抽序列）
 描述性：strict_precision（TP ÷（有效預測條數＋無效引用數）；不進主要比較、不進 Holm）。
 探索性（不做 Holm）：eval_p2 的 exploratory 三組（P／R／F1 差與 95% CI、不在 gold 引用率差與 CI）、source × period。
+事後（test_rest_218，未登記）：G1v2 vs B8C 的成對差（只報 CI）。
 事後（test_t3_150）：新方法與第一階段方法的點估計並列，以及 G1v2 vs G1、B11v2 vs B11、B8C vs B8 的成對差（只報 CI）。
 時間規則（eval_p2 time_rule：12/10 16:00 前未完成的方法標「未執行」）：逐 run 以最後一案的 done_at 判定並記錄；
   是否套用到 W-19 重跑的 run 由使用者裁決（--time-rule-exempt 列出的 run 標為「經使用者裁決不套用」）。
@@ -241,7 +242,18 @@ def main() -> int:
         if x in rows and y in rows:
             post[f"{x} vs {y}"] = paired_prf(*align(rows[x], rows[y]), nb, seed)
 
-    out = {"eval": str(EVAL.relative_to(ROOT)), "n_boot": nb, "seed": seed, "missing_per_case": missing, "timing": timing,
+    # 事後（test_rest_218；不在 eval_p2 登記，看過表 8 後才加；不檢定、不進 Holm）
+    post_rest = {}
+    for x, y in (("t3p2_g1v2", "t3p2_b8c"),):
+        if x in rows and y in rows:
+            A, B = align(rows[x], rows[y])
+            d = paired_prf(A, B, nb, seed)
+            r = paired_bootstrap_ratio([q["n_not_in_gold"] for q in A], [q["n_valid"] for q in A],
+                                       [q["n_not_in_gold"] for q in B], [q["n_valid"] for q in B], nb, seed, lower_is_better=True)
+            d["not_in_gold"] = {"a": r["ratio_a"], "b": r["ratio_b"], "diff": r["diff"], "ci": list(r["ci"])}
+            post_rest[f"{x} vs {y}"] = d
+
+    out = {"eval": str(EVAL.relative_to(ROOT)), "posthoc_rest": post_rest, "n_boot": nb, "seed": seed, "missing_per_case": missing, "timing": timing,
            "time_rule": ev.get("time_rule"), "points": pts, "main": main_res,
            "holm": {"alpha": float(ev["holm_alpha"]), "m": len(pv)}, "exploratory": expl, "source_x_period": strata,
            "posthoc_t150": post}

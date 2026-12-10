@@ -279,6 +279,13 @@ def table8(out: Path, note: str) -> dict | None:
         a, b = k.split(" vs ")
         cell = lambda m: f"{d[m]['diff']:+.3f} [{d[m]['ci'][0]:+.3f}, {d[m]['ci'][1]:+.3f}]"
         L.append(f"| {NAME.get(a, a)} vs {NAME.get(b, b)} | {cell('p')} | {cell('r')} | {cell('f1')} | {cell('not_in_gold')} |")
+    if E.get("posthoc_rest"):
+        L += ["", "## 事後比較（未事前登記；看過上表後才加，只報差值與 95% CI）", "",
+              "| 比較 | 引用 P 差 | 引用 R 差 | 引用 F1 差 | 不在 gold 引用率差 |", "|---|---|---|---|---|"]
+        for k, d in E["posthoc_rest"].items():
+            a, b = k.split(" vs ")
+            cell = lambda m: f"{d[m]['diff']:+.3f} [{d[m]['ci'][0]:+.3f}, {d[m]['ci'][1]:+.3f}]"
+            L.append(f"| {NAME.get(a, a)} vs {NAME.get(b, b)} | {cell('p')} | {cell('r')} | {cell('f1')} | {cell('not_in_gold')} |")
     L += ["", "## source × period（探索性；格子 n < 10 只報點估計）", "",
           "| 方法 | " + " | ".join(f"{c}：n、F1、不在 gold" for c in ("osha×le2018", "osha×ge2019", "taichung×le2018", "taichung×ge2019")) + " |",
           "|---|---|---|---|---|"]
