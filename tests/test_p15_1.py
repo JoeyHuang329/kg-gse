@@ -51,3 +51,15 @@ def test_empty_reasons_generation_branch():
             {"case_id": "c", "pred": [], "n_cited": 1, "n_valid": 0, "parse_failure": False},
             {"case_id": "d", "pred": ["x"], "n_cited": 1, "n_valid": 1, "parse_failure": False}]
     assert ev.empty_reasons(None, rows) == {"explicit_none": 1, "all_filtered": 1, "all_invalid": 1}
+
+
+def test_judge_method_stats_definitions():
+    je = _load("judge_eval_p2")
+    rows = [{"case_id": "a", "pred": ["x", "y", "z"], "gold": ["x"]}, {"case_id": "b", "pred": ["w"], "gold": ["w"]}]
+    labs = {"a": {"y": "defensible", "z": "undecidable"}}
+    d = je.method_stats(rows, labs, 200, 1)
+    assert d["n_pred"] == 4 and d["n_not_in_gold"] == 2 and d["n_defensible"] == 1 and d["n_undecidable"] == 1
+    assert d["gold_precision"]["value"] == 0.5
+    assert d["adjudicated_precision"]["value"] == 0.75
+    assert d["adjudicated_precision_upper"]["value"] == 1.0
+    assert d["misuse_rate"]["value"] == 0.0 and d["n_unjudged_not_in_gold"] == 0

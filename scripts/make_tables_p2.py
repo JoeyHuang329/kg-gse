@@ -7,7 +7,8 @@
   10c 加權 CRC（F2 模擬；測試集事後）；
   10d、10e（附錄；有結果檔才產生）。
 - 表 8 第二階段主表（results/tables/t8_p2_main.md）、表 8b test_t3_150 事後對照（t8b_p2_t150.md）：讀 results/p2/eval_p2.json
-  （scripts/evaluate_p2.py 產生）；沒有該檔就略過。表 9 等裁定完成後再加。
+  （scripts/evaluate_p2.py 產生）；沒有該檔就略過。
+- 表 9 裁定（t9_judge.md）：讀 results/p2/judge_eval.json（scripts/judge_eval_p2.py）；沒有該檔就略過。
 
 輸入：results/p2/rolling/{p0,p1,weighted_crc,p2_struct,p2_xhard}.json、data/interim/rolling/per_case/*.jsonl（只讀統計所需欄位）。
 """
@@ -303,6 +304,11 @@ def table8(out: Path, note: str) -> dict | None:
     if late:
         L += ["> **時間規則待使用者裁決**：eval_p2 的 time_rule（12/10 16:00 前未完成的方法標「未執行」）。以下 run 在 W-19 重跑時於 16:00 後完成："
               + "、".join(late) + "。原（遺失的）執行在 16:00 前完成，且非 gold 摘要與重跑一致（results/p2/w19_log_compare.md）。", ""]
+    exempt = [rid for rid, t in T.items() if "_t150_" in rid and t.get("before_16") is False and t.get("exempt_by_user")]
+    if exempt:
+        L += ["> **時間規則（W-19、P15-e，使用者裁決）**：" + "、".join(f"{r}（重跑最後一案 {T[r]['last_done_at_tw'][11:16]}）" for r in exempt)
+              + "：原執行於 16:00 前完成、輸出遺失；以相同鎖定設定重跑，非 gold 摘要逐項一致（W-19；results/p2/w19_log_compare.md）；"
+              "屬事後對照，不進 P1–P3。", ""]
     L += [*HEAD8]
     for k, lab in ROWS8B:
         if k in P:
@@ -318,6 +324,54 @@ def table8(out: Path, note: str) -> dict | None:
     return E
 
 
+JUDGE_JSON = ROOT / "results" / "p2" / "judge_eval.json"
+ROWS9 = [("t3p2_g1", "G1（第一階段設定）"), ("t3p2_g1v2", "**G1v2（本方法）**"), ("t3p2_b11v2", "B11v2（η＝0）"),
+         ("t3p2_g1v2a1q", "G1v2-A1q（選做）"), ("t3p2_b8", "B8／B8F"), ("t3p2_b8c", "B8C"), ("t3p2_b12", "B12／B12F"),
+         ("t3p2_b12c", "B12C")]
+
+
+def table9(out: Path, note: str) -> dict | None:
+    if not JUDGE_JSON.exists():
+        return None
+    J = json.loads(JUDGE_JSON.read_text(encoding="utf-8"))
+    v = J["validation"]
+    ci = lambda d: f"{f(d['value'])} [{f(d['ci'][0])}, {f(d['ci'][1])}]"
+    L = [f"# 表 9 LLM 裁定（test_rest_218；依事前門檻放**{J['placement']}**）", "",
+         "來源：results/p2/judge_eval.json（scripts/judge_eval_p2.py）；裁定器原始輸出在本機 data/interim/p2/judge/（不進 git）。"
+         "裁定器：Claude Sonnet 5.5，提示 configs/final_p2/judge_prompt.txt（鎖定）；一案一次呼叫，跨方法去重、待判條文盲化並隨機排序。", "",
+         "## 9a 裁定器驗證（h3_40，對第一位人類評分者）", "",
+         "| 比較筆數 | 三類一致率 | 三類 Cohen's κ | 二元 κ（誤用 vs 非誤用） | 門檻（事前登記） |", "|---|---|---|---|---|",
+         f"| {v['n_compared']} | {f(v['agreement_3'])} | {f(v['kappa_3'])} | {f(v['kappa_binary'])} | "
+         f"κ ≥ {J['kappa_main']} 主欄；{J['kappa_run_min']}–{J['kappa_main']} 附錄；< {J['kappa_run_min']} 不做 |", "",
+         "- 只有一位人類評分者（第二位評分者未在截止前交回；W-09、W-20），沒有人類之間的 κ。",
+         "- κ 介於 0.4 與 0.6，屬中度一致：裁定結果只作為 gold 不完整程度的估計，不取代 gold。", "",
+         f"## 9b 裁定後精確率（{J['n_cases_judged']} 案已裁定，{J['n_items']} 條待判）", "",
+         f"依事前順序逐案裁定，預算未用完即全部完成：含非 gold 引用的 {J['n_cases_with_items']} 案全部裁定"
+         f"（{'是' if J['all_item_cases_judged'] else '否'}）；其餘 {J['n_cases_eval_set'] - J['n_cases_with_items']} 案沒有任何方法引用非 gold 條文。"
+         f"標籤分布：可辯護 {J['label_dist']['defensible']}、誤用 {J['label_dist']['misuse']}、無法判斷 {J['label_dist']['undecidable']}。", "",
+         "| 方法 | 有效預測條次 | 非 gold | 可辯護 | 無法判斷 | 誤用 | gold 精確率（218 案） [95% CI] | gold 精確率（已裁定 192 案） | "
+         "裁定後精確率（218 案） [95% CI] | 上界（無法判斷也算） | 誤用率 [95% CI] |",
+         "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for k, lab in ROWS9:
+        d = J["methods"].get(k)
+        if not d or "all" not in d:
+            L.append(f"| {lab} | 未執行 |" + " |" * 9)
+            continue
+        a, j = d["all"], d["judged"]
+        L.append(f"| {lab} | {a['n_pred']} | {a['n_not_in_gold']} | {a['n_defensible']} | {a['n_undecidable']} | {a['n_misuse']} | "
+                 f"{ci(a['gold_precision'])} | {f(j['gold_precision']['value'])} | {ci(a['adjudicated_precision'])} | "
+                 f"{f(a['adjudicated_precision_upper']['value'])} | {ci(a['misuse_rate'])} |")
+    L += ["", "- gold 精確率＝表 8 的引用 P；裁定後精確率＝（gold 內＋判為可辯護）÷ 有效預測條次；誤用率＝判為誤用 ÷ 有效預測條次。",
+          "- **子樣本代表性**：已裁定的 192 案是「至少一個方法引用了非 gold 條文」的案件，gold 精確率因此比全部 218 案低（各方法約低 0.02–0.04）；"
+          "因為所有非 gold 引用都已裁定，裁定後精確率在全部 218 案上也有定義（表中所列）。",
+          "- B8F、B12F 的有效預測與 B8、B12 相同（事後過濾只移除無效引用），裁定結果相同。",
+          "- 裁定器與 B12、B12C 是同一模型家族（eval_p2 已知限制）；B12 的裁定後精確率最高，解讀時應保留這個可能的偏差。"]
+    L.append(note)
+    (out / "t9_judge.md").write_text("\n".join(L) + "\n", encoding="utf-8")
+    return J
+
+
 def run(out: Path, note: str) -> None:
     table10(out, note)
     table8(out, note)
+    table9(out, note)

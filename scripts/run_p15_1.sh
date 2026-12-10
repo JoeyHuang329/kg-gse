@@ -28,7 +28,11 @@ $S --gold-split test_t3_150 --out $OUT/t150_set.json --filter set --set-file dat
 $S --gold-split test_t3_150 --out $OUT/t150_pre.json --suffix pre --runs t3p2_b8c_t150_p2test
 
 # 統計（P1–P3＋Holm、探索性、source × period、事後 t150）、表 8／8b／10、圖 3／4
-python scripts/evaluate_p2.py --out results/p2/eval_p2.json
+# P15-e（使用者 12/10 裁決 (a)）：t150 的 3 個事後對照 run 視為 W-19 原執行的復原，不套用 16:00 規則
+python scripts/evaluate_p2.py --out results/p2/eval_p2.json \
+   --time-rule-exempt t3p2_g1v2_t150_p2test t3p2_b11v2_t150_p2test t3p2_b8c_t150_p2test
+# 表 9（U-3 之後）：裁定統計
+[ -f data/interim/p2/judge/judge_rest.jsonl ] && python scripts/judge_eval_p2.py
 python scripts/make_tables.py --stage p2
 python scripts/fig3_error_decomp_p2.py
 python scripts/plot_tail_recall.py --out results/figures/fig4_tail_recall.svg

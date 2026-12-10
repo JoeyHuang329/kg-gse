@@ -1,0 +1,769 @@
+{
+ "n_cases_eval_set": 218,
+ "n_cases_with_items": 192,
+ "n_cases_judged": 192,
+ "all_item_cases_judged": true,
+ "n_items": 548,
+ "label_dist": {
+  "defensible": 332,
+  "misuse": 172,
+  "undecidable": 44
+ },
+ "validation": {
+  "n_compared": 35,
+  "agreement_3": 0.8,
+  "kappa_3": 0.5847457627118645,
+  "kappa_binary": 0.6788990825688073,
+  "judge_dist": {
+   "defensible": 24,
+   "misuse": 10,
+   "undecidable": 1
+  },
+  "rater1_dist": {
+   "defensible": 21,
+   "misuse": 13,
+   "undecidable": 1
+  }
+ },
+ "kappa_main": 0.6,
+ "kappa_run_min": 0.4,
+ "methods": {
+  "t3p2_g1": {
+   "judged": {
+    "n_cases": 192,
+    "n_pred": 175,
+    "n_not_in_gold": 35,
+    "n_unjudged_not_in_gold": 0,
+    "n_defensible": 28,
+    "n_undecidable": 0,
+    "n_misuse": 7,
+    "gold_precision": {
+     "n": 192,
+     "value": 0.8,
+     "ci": [
+      0.7398843930635838,
+      0.8596491228070176
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision": {
+     "n": 192,
+     "value": 0.96,
+     "ci": [
+      0.9293478260869565,
+      0.9868421052631579
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision_upper": {
+     "n": 192,
+     "value": 0.96,
+     "ci": [
+      0.9293478260869565,
+      0.9868421052631579
+     ],
+     "n_valid_boot": 10000
+    },
+    "misuse_rate": {
+     "n": 192,
+     "value": 0.04,
+     "ci": [
+      0.013157894736842105,
+      0.07065217391304347
+     ],
+     "n_valid_boot": 10000
+    }
+   },
+   "all": {
+    "n_cases": 218,
+    "n_pred": 202,
+    "n_not_in_gold": 35,
+    "n_unjudged_not_in_gold": 0,
+    "n_defensible": 28,
+    "n_undecidable": 0,
+    "n_misuse": 7,
+    "gold_precision": {
+     "n": 218,
+     "value": 0.8267326732673267,
+     "ci": [
+      0.7736842105263158,
+      0.8796296296296297
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision": {
+     "n": 218,
+     "value": 0.9653465346534653,
+     "ci": [
+      0.9387755102040817,
+      0.9887005649717514
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision_upper": {
+     "n": 218,
+     "value": 0.9653465346534653,
+     "ci": [
+      0.9387755102040817,
+      0.9887005649717514
+     ],
+     "n_valid_boot": 10000
+    },
+    "misuse_rate": {
+     "n": 218,
+     "value": 0.034653465346534656,
+     "ci": [
+      0.011299435028248588,
+      0.06132075471698113
+     ],
+     "n_valid_boot": 10000
+    }
+   }
+  },
+  "t3p2_g1v2": {
+   "judged": {
+    "n_cases": 192,
+    "n_pred": 377,
+    "n_not_in_gold": 137,
+    "n_unjudged_not_in_gold": 0,
+    "n_defensible": 94,
+    "n_undecidable": 3,
+    "n_misuse": 40,
+    "gold_precision": {
+     "n": 192,
+     "value": 0.636604774535809,
+     "ci": [
+      0.5904522613065326,
+      0.6834733893557423
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision": {
+     "n": 192,
+     "value": 0.8859416445623343,
+     "ci": [
+      0.8507853403141361,
+      0.9191919191919192
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision_upper": {
+     "n": 192,
+     "value": 0.8938992042440318,
+     "ci": [
+      0.8611825192802056,
+      0.924791086350975
+     ],
+     "n_valid_boot": 10000
+    },
+    "misuse_rate": {
+     "n": 192,
+     "value": 0.10610079575596817,
+     "ci": [
+      0.07526881720430108,
+      0.1388888888888889
+     ],
+     "n_valid_boot": 10000
+    }
+   },
+   "all": {
+    "n_cases": 218,
+    "n_pred": 419,
+    "n_not_in_gold": 137,
+    "n_unjudged_not_in_gold": 0,
+    "n_defensible": 94,
+    "n_undecidable": 3,
+    "n_misuse": 40,
+    "gold_precision": {
+     "n": 218,
+     "value": 0.6730310262529833,
+     "ci": [
+      0.630071599045346,
+      0.7174447174447175
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision": {
+     "n": 218,
+     "value": 0.8973747016706444,
+     "ci": [
+      0.8654353562005277,
+      0.926605504587156
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision_upper": {
+     "n": 218,
+     "value": 0.9045346062052506,
+     "ci": [
+      0.8746594005449592,
+      0.9319727891156463
+     ],
+     "n_valid_boot": 10000
+    },
+    "misuse_rate": {
+     "n": 218,
+     "value": 0.0954653937947494,
+     "ci": [
+      0.0681198910081744,
+      0.125531914893617
+     ],
+     "n_valid_boot": 10000
+    }
+   }
+  },
+  "t3p2_b11v2": {
+   "judged": {
+    "n_cases": 192,
+    "n_pred": 254,
+    "n_not_in_gold": 89,
+    "n_unjudged_not_in_gold": 0,
+    "n_defensible": 38,
+    "n_undecidable": 7,
+    "n_misuse": 44,
+    "gold_precision": {
+     "n": 192,
+     "value": 0.6496062992125984,
+     "ci": [
+      0.588477366255144,
+      0.7091633466135459
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision": {
+     "n": 192,
+     "value": 0.7992125984251969,
+     "ci": [
+      0.7431906614785992,
+      0.850909090909091
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision_upper": {
+     "n": 192,
+     "value": 0.8267716535433071,
+     "ci": [
+      0.7768924302788844,
+      0.8734693877551021
+     ],
+     "n_valid_boot": 10000
+    },
+    "misuse_rate": {
+     "n": 192,
+     "value": 0.1732283464566929,
+     "ci": [
+      0.12658227848101267,
+      0.2231404958677686
+     ],
+     "n_valid_boot": 10000
+    }
+   },
+   "all": {
+    "n_cases": 218,
+    "n_pred": 283,
+    "n_not_in_gold": 89,
+    "n_unjudged_not_in_gold": 0,
+    "n_defensible": 38,
+    "n_undecidable": 7,
+    "n_misuse": 44,
+    "gold_precision": {
+     "n": 218,
+     "value": 0.6855123674911661,
+     "ci": [
+      0.6298932384341637,
+      0.7402135231316725
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision": {
+     "n": 218,
+     "value": 0.8197879858657244,
+     "ci": [
+      0.7681159420289855,
+      0.8666666666666667
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision_upper": {
+     "n": 218,
+     "value": 0.8445229681978799,
+     "ci": [
+      0.7992565055762082,
+      0.8868613138686131
+     ],
+     "n_valid_boot": 10000
+    },
+    "misuse_rate": {
+     "n": 218,
+     "value": 0.15547703180212014,
+     "ci": [
+      0.11320754716981132,
+      0.20074349442379183
+     ],
+     "n_valid_boot": 10000
+    }
+   }
+  },
+  "t3p2_b8": {
+   "judged": {
+    "n_cases": 192,
+    "n_pred": 575,
+    "n_not_in_gold": 298,
+    "n_unjudged_not_in_gold": 0,
+    "n_defensible": 201,
+    "n_undecidable": 22,
+    "n_misuse": 75,
+    "gold_precision": {
+     "n": 192,
+     "value": 0.4817391304347826,
+     "ci": [
+      0.44565217391304346,
+      0.518850987432675
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision": {
+     "n": 192,
+     "value": 0.831304347826087,
+     "ci": [
+      0.7976391231028668,
+      0.8627450980392157
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision_upper": {
+     "n": 192,
+     "value": 0.8695652173913043,
+     "ci": [
+      0.8391608391608392,
+      0.8982456140350877
+     ],
+     "n_valid_boot": 10000
+    },
+    "misuse_rate": {
+     "n": 192,
+     "value": 0.13043478260869565,
+     "ci": [
+      0.10175438596491228,
+      0.1609403254972875
+     ],
+     "n_valid_boot": 10000
+    }
+   },
+   "all": {
+    "n_cases": 218,
+    "n_pred": 625,
+    "n_not_in_gold": 298,
+    "n_unjudged_not_in_gold": 0,
+    "n_defensible": 201,
+    "n_undecidable": 22,
+    "n_misuse": 75,
+    "gold_precision": {
+     "n": 218,
+     "value": 0.5232,
+     "ci": [
+      0.48717948717948717,
+      0.5608974358974359
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision": {
+     "n": 218,
+     "value": 0.8448,
+     "ci": [
+      0.8146417445482866,
+      0.8748019017432647
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision_upper": {
+     "n": 218,
+     "value": 0.88,
+     "ci": [
+      0.8525963149078727,
+      0.9072327044025157
+     ],
+     "n_valid_boot": 10000
+    },
+    "misuse_rate": {
+     "n": 218,
+     "value": 0.12,
+     "ci": [
+      0.0928,
+      0.14743589743589744
+     ],
+     "n_valid_boot": 10000
+    }
+   }
+  },
+  "t3p2_b8c": {
+   "judged": {
+    "n_cases": 192,
+    "n_pred": 536,
+    "n_not_in_gold": 233,
+    "n_unjudged_not_in_gold": 0,
+    "n_defensible": 149,
+    "n_undecidable": 19,
+    "n_misuse": 65,
+    "gold_precision": {
+     "n": 192,
+     "value": 0.5652985074626866,
+     "ci": [
+      0.5276752767527675,
+      0.603515625
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision": {
+     "n": 192,
+     "value": 0.8432835820895522,
+     "ci": [
+      0.8119349005424955,
+      0.8727272727272727
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision_upper": {
+     "n": 192,
+     "value": 0.878731343283582,
+     "ci": [
+      0.8501805054151624,
+      0.9052224371373307
+     ],
+     "n_valid_boot": 10000
+    },
+    "misuse_rate": {
+     "n": 192,
+     "value": 0.12126865671641791,
+     "ci": [
+      0.09477756286266925,
+      0.14990138067061143
+     ],
+     "n_valid_boot": 10000
+    }
+   },
+   "all": {
+    "n_cases": 218,
+    "n_pred": 585,
+    "n_not_in_gold": 233,
+    "n_unjudged_not_in_gold": 0,
+    "n_defensible": 149,
+    "n_undecidable": 19,
+    "n_misuse": 65,
+    "gold_precision": {
+     "n": 218,
+     "value": 0.6017094017094017,
+     "ci": [
+      0.5646853146853147,
+      0.6395147313691508
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision": {
+     "n": 218,
+     "value": 0.8564102564102564,
+     "ci": [
+      0.8269896193771626,
+      0.8840070298769771
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision_upper": {
+     "n": 218,
+     "value": 0.8888888888888888,
+     "ci": [
+      0.8625827814569537,
+      0.9132743362831859
+     ],
+     "n_valid_boot": 10000
+    },
+    "misuse_rate": {
+     "n": 218,
+     "value": 0.1111111111111111,
+     "ci": [
+      0.0867430441898527,
+      0.13743218806509946
+     ],
+     "n_valid_boot": 10000
+    }
+   }
+  },
+  "t3p2_b12": {
+   "judged": {
+    "n_cases": 192,
+    "n_pred": 404,
+    "n_not_in_gold": 109,
+    "n_unjudged_not_in_gold": 0,
+    "n_defensible": 105,
+    "n_undecidable": 2,
+    "n_misuse": 2,
+    "gold_precision": {
+     "n": 192,
+     "value": 0.7301980198019802,
+     "ci": [
+      0.6883720930232559,
+      0.7717647058823529
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision": {
+     "n": 192,
+     "value": 0.9900990099009901,
+     "ci": [
+      0.979328165374677,
+      0.9976525821596244
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision_upper": {
+     "n": 192,
+     "value": 0.995049504950495,
+     "ci": [
+      0.9874371859296482,
+      1.0
+     ],
+     "n_valid_boot": 10000
+    },
+    "misuse_rate": {
+     "n": 192,
+     "value": 0.0049504950495049506,
+     "ci": [
+      0.0,
+      0.01256281407035176
+     ],
+     "n_valid_boot": 10000
+    }
+   },
+   "all": {
+    "n_cases": 218,
+    "n_pred": 452,
+    "n_not_in_gold": 109,
+    "n_unjudged_not_in_gold": 0,
+    "n_defensible": 105,
+    "n_undecidable": 2,
+    "n_misuse": 2,
+    "gold_precision": {
+     "n": 218,
+     "value": 0.7588495575221239,
+     "ci": [
+      0.720173535791757,
+      0.7982646420824295
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision": {
+     "n": 218,
+     "value": 0.9911504424778761,
+     "ci": [
+      0.9818181818181818,
+      0.9978902953586498
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision_upper": {
+     "n": 218,
+     "value": 0.995575221238938,
+     "ci": [
+      0.9888392857142857,
+      1.0
+     ],
+     "n_valid_boot": 10000
+    },
+    "misuse_rate": {
+     "n": 218,
+     "value": 0.004424778761061947,
+     "ci": [
+      0.0,
+      0.011160714285714286
+     ],
+     "n_valid_boot": 10000
+    }
+   }
+  },
+  "t3p2_b12c": {
+   "judged": {
+    "n_cases": 192,
+    "n_pred": 457,
+    "n_not_in_gold": 118,
+    "n_unjudged_not_in_gold": 0,
+    "n_defensible": 108,
+    "n_undecidable": 5,
+    "n_misuse": 5,
+    "gold_precision": {
+     "n": 192,
+     "value": 0.7417943107221007,
+     "ci": [
+      0.701098901098901,
+      0.7819383259911894
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision": {
+     "n": 192,
+     "value": 0.9781181619256017,
+     "ci": [
+      0.9615384615384616,
+      0.9922630560928434
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision_upper": {
+     "n": 192,
+     "value": 0.9890590809628009,
+     "ci": [
+      0.976905311778291,
+      0.9979035639412998
+     ],
+     "n_valid_boot": 10000
+    },
+    "misuse_rate": {
+     "n": 192,
+     "value": 0.010940919037199124,
+     "ci": [
+      0.0021008403361344537,
+      0.023109243697478993
+     ],
+     "n_valid_boot": 10000
+    }
+   },
+   "all": {
+    "n_cases": 218,
+    "n_pred": 506,
+    "n_not_in_gold": 118,
+    "n_unjudged_not_in_gold": 0,
+    "n_defensible": 108,
+    "n_undecidable": 5,
+    "n_misuse": 5,
+    "gold_precision": {
+     "n": 218,
+     "value": 0.766798418972332,
+     "ci": [
+      0.7309236947791165,
+      0.8041825095057035
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision": {
+     "n": 218,
+     "value": 0.9802371541501976,
+     "ci": [
+      0.9651162790697675,
+      0.9925512104283054
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision_upper": {
+     "n": 218,
+     "value": 0.9901185770750988,
+     "ci": [
+      0.9785575048732943,
+      0.9980769230769231
+     ],
+     "n_valid_boot": 10000
+    },
+    "misuse_rate": {
+     "n": 218,
+     "value": 0.009881422924901186,
+     "ci": [
+      0.0019267822736030828,
+      0.02145922746781116
+     ],
+     "n_valid_boot": 10000
+    }
+   }
+  },
+  "t3p2_g1v2a1q": {
+   "judged": {
+    "n_cases": 192,
+    "n_pred": 368,
+    "n_not_in_gold": 121,
+    "n_unjudged_not_in_gold": 0,
+    "n_defensible": 80,
+    "n_undecidable": 7,
+    "n_misuse": 34,
+    "gold_precision": {
+     "n": 192,
+     "value": 0.6711956521739131,
+     "ci": [
+      0.6174142480211082,
+      0.7245989304812834
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision": {
+     "n": 192,
+     "value": 0.8885869565217391,
+     "ci": [
+      0.8465608465608465,
+      0.9264705882352942
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision_upper": {
+     "n": 192,
+     "value": 0.907608695652174,
+     "ci": [
+      0.8766066838046273,
+      0.9371428571428572
+     ],
+     "n_valid_boot": 10000
+    },
+    "misuse_rate": {
+     "n": 192,
+     "value": 0.09239130434782608,
+     "ci": [
+      0.06287425149700598,
+      0.12341772151898735
+     ],
+     "n_valid_boot": 10000
+    }
+   },
+   "all": {
+    "n_cases": 218,
+    "n_pred": 412,
+    "n_not_in_gold": 121,
+    "n_unjudged_not_in_gold": 0,
+    "n_defensible": 80,
+    "n_undecidable": 7,
+    "n_misuse": 34,
+    "gold_precision": {
+     "n": 218,
+     "value": 0.7063106796116505,
+     "ci": [
+      0.6561085972850679,
+      0.7564102564102564
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision": {
+     "n": 218,
+     "value": 0.9004854368932039,
+     "ci": [
+      0.8610478359908884,
+      0.9358024691358025
+     ],
+     "n_valid_boot": 10000
+    },
+    "adjudicated_precision_upper": {
+     "n": 218,
+     "value": 0.9174757281553398,
+     "ci": [
+      0.8888888888888888,
+      0.945054945054945
+     ],
+     "n_valid_boot": 10000
+    },
+    "misuse_rate": {
+     "n": 218,
+     "value": 0.0825242718446602,
+     "ci": [
+      0.054945054945054944,
+      0.1111111111111111
+     ],
+     "n_valid_boot": 10000
+    }
+   }
+  }
+ },
+ "placement": "附錄"
+}

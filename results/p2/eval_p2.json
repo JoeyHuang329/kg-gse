@@ -65,21 +65,21 @@
    "before_16": false,
    "n_before_16": 87,
    "n": 150,
-   "exempt_by_user": false
+   "exempt_by_user": true
   },
   "t3p2_b11v2_t150_p2test": {
    "last_done_at_tw": "2026-12-10T16:33:46+08:00",
    "before_16": false,
    "n_before_16": 0,
    "n": 150,
-   "exempt_by_user": false
+   "exempt_by_user": true
   },
   "t3p2_b8c_t150_p2test": {
    "last_done_at_tw": "2026-12-10T16:50:45+08:00",
    "before_16": false,
    "n_before_16": 0,
    "n": 150,
-   "exempt_by_user": false
+   "exempt_by_user": true
   }
  },
  "time_rule": "12/10 16:00 前未完成的方法標「未執行」；P1–P3 缺資料者不檢定，評估集不改",
