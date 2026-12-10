@@ -63,3 +63,12 @@ def test_judge_method_stats_definitions():
     assert d["adjudicated_precision"]["value"] == 0.75
     assert d["adjudicated_precision_upper"]["value"] == 1.0
     assert d["misuse_rate"]["value"] == 0.0 and d["n_unjudged_not_in_gold"] == 0
+
+
+def test_fig2_report_mode_has_no_internal_codes():
+    fg = _load("fig3_error_decomp_p2")
+    res = {k: {"hit": 5, "s1": 1, "s2": 1, "s3": 3, "n_gold": 10} for k, _ in fg.METHODS}
+    s = fg.svg(res, report=True)
+    for code in ("G1v2", "B11v2", "B8C", "test_rest", "results/", "圖 3", "RRF"):
+        assert code not in s
+    assert "約束生成（修正停止準則）" in s

@@ -1,0 +1,23 @@
+{
+ "n_entries": 817,
+ "total_usd": 9.9308,
+ "total_usd_2dp": "9.93",
+ "by_task": {
+  "b12": {
+   "n": 378,
+   "usd": 5.4664
+  },
+  "b12c": {
+   "n": 218,
+   "usd": 2.937
+  },
+  "judge_rest": {
+   "n": 192,
+   "usd": 1.3645
+  },
+  "judge_validate": {
+   "n": 29,
+   "usd": 0.1629
+  }
+ }
+}

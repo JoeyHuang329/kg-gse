@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 276" width="760" height="276" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" role="img" aria-label="每一條 gold 條次的去向（第二階段評估樣本）">
+<rect width="760" height="276" fill="#ffffff"/>
+
+<rect x="20" y="14" width="12" height="12" rx="2" fill="#257de0"/>
+<text x="37" y="24" font-size="12" fill="#191919">命中</text>
+<rect x="81" y="14" width="12" height="12" rx="2" fill="#f47230"/>
+<text x="98" y="24" font-size="12" fill="#191919">不在召回前 50 名</text>
+<rect x="217.2" y="14" width="12" height="12" rx="2" fill="#00b894"/>
+<text x="234.2" y="24" font-size="12" fill="#191919">前 50 名內、不在 CRC 集合</text>
+<rect x="411.4" y="14" width="12" height="12" rx="2" fill="#f2a600"/>
+<text x="428.4" y="24" font-size="12" fill="#191919">在 CRC 集合內、沒被選</text>
+<text x="190" y="63.0" font-size="12.5" text-anchor="end" fill="#191919">約束生成（第一階段設定）</text>
+<rect x="201.0" y="44" width="166.6" height="30" rx="3" fill="#257de0"><title>約束生成（第一階段設定）｜命中：167／531（31.5%）</title></rect>
+<text x="284.3" y="63.0" font-size="11.5" text-anchor="middle" fill="#191919">31%</text>
+<rect x="369.6" y="44" width="12.1" height="30" rx="3" fill="#f47230"><title>約束生成（第一階段設定）｜不在召回前 50 名：14／531（2.6%）</title></rect>
+<rect x="383.7" y="44" width="48.5" height="30" rx="3" fill="#00b894"><title>約束生成（第一階段設定）｜前 50 名內、不在 CRC 集合：50／531（9.4%）</title></rect>
+<text x="407.9" y="63.0" font-size="11.5" text-anchor="middle" fill="#191919">9%</text>
+<rect x="434.2" y="44" width="300.8" height="30" rx="3" fill="#f2a600"><title>約束生成（第一階段設定）｜在 CRC 集合內、沒被選：300／531（56.5%）</title></rect>
+<text x="584.6" y="63.0" font-size="11.5" text-anchor="middle" fill="#191919">56%</text>
+<text x="190" y="111.0" font-size="12.5" text-anchor="end" fill="#191919">約束生成（修正停止準則）</text>
+<rect x="201.0" y="92" width="282.7" height="30" rx="3" fill="#257de0"><title>約束生成（修正停止準則）｜命中：282／531（53.1%）</title></rect>
+<text x="342.3" y="111.0" font-size="11.5" text-anchor="middle" fill="#191919">53%</text>
+<rect x="485.7" y="92" width="12.1" height="30" rx="3" fill="#f47230"><title>約束生成（修正停止準則）｜不在召回前 50 名：14／531（2.6%）</title></rect>
+<rect x="499.8" y="92" width="48.5" height="30" rx="3" fill="#00b894"><title>約束生成（修正停止準則）｜前 50 名內、不在 CRC 集合：50／531（9.4%）</title></rect>
+<text x="524.0" y="111.0" font-size="11.5" text-anchor="middle" fill="#191919">9%</text>
+<rect x="550.3" y="92" width="184.7" height="30" rx="3" fill="#f2a600"><title>約束生成（修正停止準則）｜在 CRC 集合內、沒被選：185／531（34.8%）</title></rect>
+<text x="642.6" y="111.0" font-size="11.5" text-anchor="middle" fill="#191919">35%</text>
+<text x="190" y="159.0" font-size="12.5" text-anchor="end" fill="#191919">無幾何先驗（修正停止準則）</text>
+<rect x="201.0" y="140" width="193.8" height="30" rx="3" fill="#257de0"><title>無幾何先驗（修正停止準則）｜命中：194／531（36.5%）</title></rect>
+<text x="297.9" y="159.0" font-size="11.5" text-anchor="middle" fill="#191919">37%</text>
+<rect x="396.8" y="140" width="12.1" height="30" rx="3" fill="#f47230"><title>無幾何先驗（修正停止準則）｜不在召回前 50 名：14／531（2.6%）</title></rect>
+<rect x="411.0" y="140" width="48.5" height="30" rx="3" fill="#00b894"><title>無幾何先驗（修正停止準則）｜前 50 名內、不在 CRC 集合：50／531（9.4%）</title></rect>
+<text x="435.2" y="159.0" font-size="11.5" text-anchor="middle" fill="#191919">9%</text>
+<rect x="461.4" y="140" width="273.6" height="30" rx="3" fill="#f2a600"><title>無幾何先驗（修正停止準則）｜在 CRC 集合內、沒被選：273／531（51.4%）</title></rect>
+<text x="598.2" y="159.0" font-size="11.5" text-anchor="middle" fill="#191919">51%</text>
+<text x="190" y="207.0" font-size="12.5" text-anchor="end" fill="#191919">開源模型＋幾何候選集合</text>
+<rect x="201.0" y="188" width="353.3" height="30" rx="3" fill="#257de0"><title>開源模型＋幾何候選集合｜命中：352／531（66.3%）</title></rect>
+<text x="377.7" y="207.0" font-size="11.5" text-anchor="middle" fill="#191919">66%</text>
+<rect x="556.3" y="188" width="12.1" height="30" rx="3" fill="#f47230"><title>開源模型＋幾何候選集合｜不在召回前 50 名：14／531（2.6%）</title></rect>
+<rect x="570.4" y="188" width="48.5" height="30" rx="3" fill="#00b894"><title>開源模型＋幾何候選集合｜前 50 名內、不在 CRC 集合：50／531（9.4%）</title></rect>
+<text x="594.7" y="207.0" font-size="11.5" text-anchor="middle" fill="#191919">9%</text>
+<rect x="620.9" y="188" width="114.1" height="30" rx="3" fill="#f2a600"><title>開源模型＋幾何候選集合｜在 CRC 集合內、沒被選：115／531（21.7%）</title></rect>
+<text x="678.0" y="207.0" font-size="11.5" text-anchor="middle" fill="#191919">22%</text>
+<line x1="200.0" y1="226" x2="200.0" y2="230" stroke="#bdbdbd"/>
+<text x="200.0" y="243" font-size="11" text-anchor="middle" fill="#666666">0%</text>
+<line x1="334.0" y1="226" x2="334.0" y2="230" stroke="#bdbdbd"/>
+<text x="334.0" y="243" font-size="11" text-anchor="middle" fill="#666666">25%</text>
+<line x1="468.0" y1="226" x2="468.0" y2="230" stroke="#bdbdbd"/>
+<text x="468.0" y="243" font-size="11" text-anchor="middle" fill="#666666">50%</text>
+<line x1="602.0" y1="226" x2="602.0" y2="230" stroke="#bdbdbd"/>
+<text x="602.0" y="243" font-size="11" text-anchor="middle" fill="#666666">75%</text>
+<line x1="736.0" y1="226" x2="736.0" y2="230" stroke="#bdbdbd"/>
+<text x="736.0" y="243" font-size="11" text-anchor="middle" fill="#666666">100%</text>
+<text x="200" y="270" font-size="11" fill="#666666">分母＝各方法相同的 gold 條次數（531）；寬度不足的段不標數字。</text>
+</svg>

@@ -50,19 +50,29 @@ def decomp() -> dict:
     return res
 
 
-def svg(res: dict) -> str:
-    W, L, R, T, BAR, GAP = 760, 150, 24, 78, 30, 18
+REPORT_NAMES = {"G1（第一階段設定）": "約束生成（第一階段設定）", "G1v2（本方法）": "約束生成（修正停止準則）",
+                "B11v2（η＝0）": "無幾何先驗（修正停止準則）", "B8C（證據卡＝CRC）": "開源模型＋幾何候選集合"}
+REPORT_SEGS = {"hit": "命中", "s1": "不在召回前 50 名", "s2": "前 50 名內、不在 CRC 集合", "s3": "在 CRC 集合內、沒被選"}
+
+
+def svg(res: dict, report: bool = False) -> str:
+    """report＝True：報告用（用語依 76 §1.1、沒有圖內標題與檔案路徑；圖名由報告的 markdown 提供）。"""
+    if report:
+        res = {REPORT_NAMES.get(k, k): v for k, v in res.items()}
+    W, L, R, T, BAR, GAP = (760, 200, 24, 44, 30, 18) if report else (760, 150, 24, 78, 30, 18)
     H = T + len(res) * (BAR + GAP) + 40
     pw = W - L - R
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
          f'font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" role="img" '
-         f'aria-label="圖 3 第二階段錯誤分解：每一條 gold 條次的去向（test_rest_218）">',
+         f'aria-label="{"每一條 gold 條次的去向（第二階段評估樣本）" if report else "圖 3 第二階段錯誤分解：每一條 gold 條次的去向（test_rest_218）"}">',
          f'<rect width="{W}" height="{H}" fill="#ffffff"/>',
-         f'<text x="{L}" y="24" font-size="15" font-weight="600" fill="{TEXT}">圖 3　每一條 gold 條次的去向（test_rest_218，事前登記的評估集）</text>']
-    x = L
+         ("" if report else f'<text x="{L}" y="24" font-size="15" font-weight="600" fill="{TEXT}">圖 3　每一條 gold 條次的去向（test_rest_218，事前登記的評估集）</text>')]
+    x = 20 if report else L
+    ly = 14 if report else 40
     for key, lab, col in SEGS:                                    # 圖例（一列，在圖上方）
-        o.append(f'<rect x="{x}" y="40" width="12" height="12" rx="2" fill="{col}"/>')
-        o.append(f'<text x="{x + 17}" y="50" font-size="12" fill="{TEXT}">{lab}</text>')
+        lab = REPORT_SEGS[key] if report else lab
+        o.append(f'<rect x="{x}" y="{ly}" width="12" height="12" rx="2" fill="{col}"/>')
+        o.append(f'<text x="{x + 17}" y="{ly + 10}" font-size="12" fill="{TEXT}">{lab}</text>')
         x += 17 + sum(12 if ord(ch) > 0x2e80 else 6.8 for ch in lab) + 20
     for i, (name, c) in enumerate(res.items()):
         y = T + i * (BAR + GAP)
@@ -70,6 +80,7 @@ def svg(res: dict) -> str:
         n = c["n_gold"]
         x0 = L
         for key, lab, col in SEGS:
+            lab = REPORT_SEGS[key] if report else lab
             v = c.get(key, 0)
             w = pw * v / n
             if w <= 0:
@@ -85,7 +96,9 @@ def svg(res: dict) -> str:
         xt = L + pw * t
         o.append(f'<line x1="{xt:.1f}" y1="{yb}" x2="{xt:.1f}" y2="{yb + 4}" stroke="{AXIS}"/>')
         o.append(f'<text x="{xt:.1f}" y="{yb + 17}" font-size="11" text-anchor="middle" fill="{TEXT2}">{t:.0%}</text>')
-    o.append(f'<text x="{L}" y="{H - 6}" font-size="11" fill="{TEXT2}">分母＝各方法相同的 gold 條次數；百分比＜約 5% 的段不標數字，見 results/p2/error_decomp_p2.md。</text>')
+    note = "分母＝各方法相同的 gold 條次數（531）；寬度不足的段不標數字。" if report else \
+        "分母＝各方法相同的 gold 條次數；百分比＜約 5% 的段不標數字，見 results/p2/error_decomp_p2.md。"
+    o.append(f'<text x="{L}" y="{H - 6}" font-size="11" fill="{TEXT2}">{note}</text>')
     o.append("</svg>")
     return "\n".join(o) + "\n"
 
@@ -107,6 +120,9 @@ def main() -> int:
     fig = ROOT / "results" / "figures"
     fig.mkdir(parents=True, exist_ok=True)
     (fig / "fig3_error_decomp.svg").write_text(svg(res), encoding="utf-8")
+    rep = ROOT / "report" / "fig"
+    rep.mkdir(parents=True, exist_ok=True)
+    (rep / "fig2_error_decomp.svg").write_text(svg(res, report=True), encoding="utf-8")   # 報告圖 2（PNG 由 Chrome headless 轉）
     print("\n".join(md))
     return 0
 

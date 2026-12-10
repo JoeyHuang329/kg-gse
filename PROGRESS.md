@@ -11,10 +11,10 @@
 - 資料版本：v1（不變）；第二階段切分 data/processed/v1_p2（test_rest_218、splits_p2.json、p2.SHA256SUMS；v1 不改）；圖譜 kg-v1（不變）。
 - T1 候選匯出：runs/t1_export_p2（只匯出；11 方法×top-k/CRC×368 案與 t1_test 逐案相同，t150 匯出逐位元相同；之後 --verify-rerun 補寫分數檔，匯出再次逐位元相同）。
 - t*＝0.30（val_tune ex-F1 0.640；results/p2/qend_calibration.json）。val60 網格：q_end 0.30／0.20／0.10 × min_k 0／1（max_k 8）＋設定 7（min_k 1、q_end 0.30、max_k 2）。
-- 最後一次全綠測試：689 passed, 9 skipped, 1 warning in 190.03s（表 9，2026-12-10 傍晚）
+- 最後一次全綠測試：690 passed, 9 skipped, 1 warning in 200.10s（P16-1，2026-12-10 晚上）
 - API 花費累計：USD 8.57（帳本 625 筆；含 U-1、U-2）。上限 **15**（使用者 12/10 06:10 同意；W-08 補記；正式裁定改為全數，仍照登記的固定順序、預算用完即停）。U-3 等 P15-1 驗證完再列指令。
 - 表 10（results/tables/t10_t1_robust.md；make_tables --stage p2）：10a 公平盒子 vs 點、10b 種子變異、10c 加權 CRC、10d 結構盒子、10e X_hard。
-- 報告：report/report_tanet.md 第 1–5、9 章（約 5.4 頁；摘要、第 6–8 章待 P16-1）；report/references.md（37 筆，5 筆待核對）；scripts/check_report_numbers.py（目前 53 個數字全部找到來源）。
+- 報告：report/report_tanet.md **全文完成（P16-1）**：摘要（425 字，含 W-17 的人工抽查兩句）、Abstract、第 1–9 章、附錄（表 A1 裁定、結構盒子與 X_hard）；估計約 10–11 頁（文字量估計；pandoc 本機沒有，docx 轉檔與實際頁數在 P16-2）；check_report_numbers：338 個數字全部有來源（1 個低精度＝節號 7.4）。API 總花費 USD 9.93（results/api_cost.json）。圖 2＝report/fig/fig2_error_decomp.png（Chrome headless 3×）；**圖 1 PNG 仍缺**（graphviz，P16-2）。
 - 裁定器驗證（U-1，h3_40 35 筆）：三類一致率 0.800、三類 κ 0.585、二元 κ 0.679 → 0.4 ≤ κ < 0.6，表 9 只放附錄（results/p2/judge_validation.md）。
 - 2026-12-07：新 zip 曾把 src/tests/configs/PROGRESS 覆蓋成舊版 → 已還原 HEAD；DECISIONS 合併（HEAD 的 R4-* ＋ zip 的 MVS-*）
 
@@ -178,6 +178,7 @@
   - W-19 一致性（scripts/compare_p2test_logs.py → results/p2/w19_log_compare.md）：9 個 Colab run 的 n_done、h1、h2、parse_failure、avg_cited 新舊全部一致；
     新 log＝重跑 run 的 meta.metrics。log 只有非 gold 摘要（腳本遇到 gold 欄位會停止；沒有遇到）。
   - 81 B-5 與 notebook 的 P2-4 第 6、7–9 格開頭補 islink assert（第 1–5 格原本就有），並註明格 5 一定要跑。
+- **2026-12-10 晚上　P15 收尾與 P16-1**：draft_phase2.md（S1＋P3 ✓；使用者指定的 4 點）；表 8 加事後比較 G1v2 vs B8C（未登記）；報告第 6–8 章、摘要、Abstract、附錄；80 §1 的 17 個質疑逐條對照（Q7 補「第一階段結果不改」）；圖 2 報告版（用語依 76 §1.1、無內部代號）。
 - **2026-12-10 傍晚　U-3 與表 9**：使用者執行 U-3（192 案、548 條全部裁定，USD 1.36；帳本累計 9.93–9.94）。judge_eval_p2.py → results/p2/judge_eval.json；表 9（t9_judge.md，κ 0.585 → 附錄）：裁定後精確率 G1v2 0.897、B8 0.845、B8C 0.856、B12 0.991、B12C 0.980；誤用率 G1v2 0.095、B8 0.120。W-20（P15-e (a)、單一評分者）寫入 DECISIONS；表 8b 表頭照使用者措辭。
 - **2026-12-10 下午　P15-1 計分與統計**（scripts/run_p15_1.sh 一次重現）：score_t3 --stage p2（rest 8 方法＋B8F、B12F＋B8C、B12C 過濾前；t150 3 方法）；
   本機重算的 pred 與 Colab run 記錄的 pred 逐案相同（G1v2、B8、B8C、B12C、B8C t150 抽查）。evaluate_p2.py（P1–P3＋Holm、探索性 3 組、source × period、
