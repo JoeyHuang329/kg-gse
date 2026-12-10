@@ -12,7 +12,7 @@ abstract: |
   大型語言模型在法規推論中常引用不存在、版本錯誤或不適用的條文。本研究從公開文件建立 61 部職安法規、133 個版本的版本化知識圖譜，以 1,245 則職災檢查報告建立依事故日綁定版本的條層級標籤。知識圖譜定義事故日有效的候選全集；圖聚合加盒子適用度模型排序候選，並以符合風險控制剪枝成集合；8B 開源模型只能在集合內逐條選擇，以幾何適用度為先驗。第一階段，條文推論的 example-F1 為 0.561，優於 BM25 的 0.511；約束生成的捏造與版本錯置依構造為 0，非標註引用率 0.116（自由生成 0.491），但召回只有 0.286；人工抽查中，約束生成的 15 筆非標註引用有 11 筆可辯護，自由生成的 20 筆有 9 筆誤用。第二階段在 218 案新樣本上，三項事前登記的比較都顯著：修正停止準則使引用 F1 由 0.456 提高到 0.594；非標註引用率低於自由生成加事後過濾（0.327 對 0.477）；商用模型加上幾何候選集合的 F1 不劣於自由生成。盒子相對點向量沒有穩定的長尾優勢。
 keywords: 法律幻覺、法規知識圖譜、盒子嵌入、約束解碼、符合風險控制
 abstract_en: |
-  Large language models often cite statutes that do not exist, are not in force, or do not apply. For Taiwan's occupational safety and health regulations, we build a versioned regulation knowledge graph (61 regulations, 133 versions) from public documents, and label 1,245 accident inspection reports at the article level, binding each citation to the version in force on the accident date. The system has three layers: the graph defines the candidate universe valid on the accident date; a graph-aggregated box applicability model ranks candidates and conformal risk control prunes them into a small, high-coverage set; an open-weight 8B model then selects citations only from this set, with geometric applicability as a prior. In phase 1, the applicability model reaches an example-F1 of 0.561 versus 0.511 for BM25; constrained generation has zero fabricated and wrong-version citations by construction and a non-gold citation rate of 0.116 versus 0.491 for free generation, at the cost of low recall (0.286). In phase 2, on 218 unseen test cases, all three pre-registered comparisons are significant: the revised stopping rule raises citation F1 from 0.456 to 0.594; constrained generation has a lower non-gold citation rate than free generation with post-hoc filtering (0.327 vs 0.477); and restricting a commercial model to the geometric candidate set is non-inferior in citation F1. Box embeddings show no stable long-tail advantage over point embeddings.
+  Large language models often cite statutes that do not exist, are not in force, or do not apply. For Taiwan's occupational safety and health regulations, we build a versioned regulation knowledge graph (61 regulations, 133 versions) from public documents, and label 1,245 accident inspection reports at the article level, binding each citation to the version in force on the accident date. The system has three layers: the graph defines the candidate universe valid on the accident date; a graph-aggregated box applicability model ranks candidates and conformal risk control prunes them into a small, high-coverage set; an open-weight 8B model then selects citations only from this set, with geometric applicability as a prior. In phase 1, the applicability model reaches an example-F1 of 0.561 versus 0.511 for BM25; constrained generation has zero fabricated and wrong-version citations by construction and a non-gold citation rate of 0.116 versus 0.491 for free generation, at the cost of low recall (0.286). In phase 2, on 218 unseen test cases, all three pre-registered comparisons are significant: the revised stopping rule raises citation F1 from 0.456 to 0.594; constrained generation has a lower non-gold citation rate than free generation with post-hoc filtering (0.327 vs 0.477); and restricting a commercial model to the geometric candidate set is non-inferior in citation F1 (0.748 vs 0.698) while ruling out fabricated and wrong-version citations by construction. Box embeddings show no stable long-tail advantage over point embeddings.
 keywords_en: legal hallucination, regulation knowledge graph, box embeddings, constrained decoding, conformal risk control
 ---
 
@@ -239,7 +239,7 @@ Table: 表 4 條文推論（測試集，n＝368；top-$k$ 集合與 CRC 集合�
 
 比較 ① 本方法優於 BM25（example-F1 差 0.051，95% CI [0.022, 0.080]，單尾 $p=0.0002$）；② 有圖聚合的盒子優於無聚合的盒子（差 0.111 [0.082, 0.139]，$p<0.0001$）；③ 約束生成的非標註引用率低於開源模型自由生成（0.116 對 0.491，差 −0.375 [−0.444, −0.304]，$p<0.0001$）。①–③ 在 Holm 校正後都顯著。④ 方向與假設相反：本方法的 tail-F1 為 0.526，點向量模型為 0.583（差 −0.058 [−0.117, 0.000]，$p=0.9755$），不拒絕 $H_0$。
 
-召回特徵的貢獻很大：去掉 $\phi$ 後，盒子、點向量與無聚合盒子模型的 example-F1 分別下降 0.275、0.261、0.189，且都低於 BM25。但只有召回特徵的線性融合（0.462）仍低於本方法（0.561），表示圖聚合與幾何項有額外貢獻。
+召回特徵的貢獻很大：去掉 $\phi$ 後，盒子、點向量與無聚合盒子模型的 example-F1 分別下降 0.275、0.261、0.189，且都低於 BM25。但只有召回特徵的線性融合（0.462）仍低於本方法（0.561），表示圖聚合與幾何項有額外貢獻。調參集上，幾何項與召回特徵對同案排序的貢獻約各半（幾何項占同案分數標準差的 0.48）。
 
 ## 6.3 約束生成（第一階段）
 
@@ -255,26 +255,26 @@ Table: 表 5 約束生成第一階段（生成評估樣本，n＝150）
 
 ## 6.4 人工抽查
 
-非標註引用的人工抽查（35 筆，盲化）中，約束生成的 15 筆有 11 筆可辯護、4 筆誤用（誤用比例 0.267，Wilson 95% CI [0.109, 0.520]）；開源模型自由生成的 20 筆有 9 筆誤用（0.450 [0.258, 0.658]）、10 筆可辯護、1 筆無法判斷。約束生成的 11 筆可辯護中，有 3 筆被評分者標為原報告應列而漏列的關鍵條文。兩者的信賴區間重疊，樣本小，不做檢定。
+非標註引用的人工抽查（35 筆，盲化）中，約束生成的 15 筆有 11 筆可辯護、4 筆誤用（誤用比例 0.267，Wilson 95% CI [38]：[0.109, 0.520]）；開源模型自由生成的 20 筆有 9 筆誤用（0.450 [0.258, 0.658]）、10 筆可辯護、1 筆無法判斷。約束生成的 11 筆可辯護中，有 3 筆被評分者標為原報告應列而漏列的關鍵條文。兩者的信賴區間重疊，樣本小，不做檢定。
 
 ## 6.5 第二階段：修正停止準則與幾何候選集合
 
 第二階段在第二階段評估樣本（218 案）上執行，三項主要比較都在 Holm 校正後顯著（表 6、表 7）。
 
 - **P1**：修正停止準則後，引用 F1 由 0.456 提高到 0.594（差 +0.138 [+0.101, +0.180]），空集合由 85 案降為 0 案；提高主要來自召回（0.315 → 0.531），精確率由 0.827 降為 0.673。錯誤分解（圖 2）顯示，「在 CRC 集合內卻沒被選」的 gold 條次由 56.5% 降為 34.8%；不在召回前 50 名（2.6%）與不在 CRC 集合（9.4%）的部分不受停止準則影響。
-- **P2**：與開源模型自由生成加事後過濾相比，非標註引用率為 0.327 對 0.477（差 −0.150 [−0.193, −0.107]）。事後過濾也能讓捏造歸零（過濾前 7 筆），兩者的差別在不適用引用；代價是召回（0.531 對 0.616）。
+- **P2**：與開源模型自由生成加事後過濾相比，非標註引用率為 0.327 對 0.477（差 −0.150 [−0.193, −0.107]）。P2 的差異同時來自候選來源（幾何候選集合 vs 混合召回前 10）與解碼方式。在相同的幾何候選集合下（事後比較，未事前登記；自由生成的證據卡取集合中 $q$ 最高的 15 條），約束解碼的非標註引用率仍比自由生成低 0.071 [0.033, 0.110]，表示解碼層級的約束在候選集合之外仍有獨立的效果。事後過濾也能讓捏造歸零（過濾前 7 筆），事後過濾前的自由生成，嚴格精確率為 0.517；代價是召回（0.531 對 0.616）。
 - **P3**（不劣性，界限 −0.05）：商用模型加上幾何候選集合的引用 F1 為 0.748，自由生成為 0.698，差 +0.050 [+0.020, +0.082]，單尾 95% 下界 +0.025。結論是**不劣，且差值的信賴區間不含 0**；「優於」不是事前登記的假設，只作為探索性觀察。
 
 Table: 表 6 第二階段（第二階段評估樣本，n＝218） {.wide}
-| 方法 | 捏造（過濾前） | 精確率 | 嚴格精確率 | 召回率 | 引用 F1 | 非標註引用率 [95% CI] | 空集合 |
-|---|---|---|---|---|---|---|---|
-| 約束生成（第一階段設定） | 0 | 0.827 | 0.827 | 0.315 | 0.456 | 0.173 [0.120, 0.226] | 85 |
-| **約束生成（修正停止準則）** | 0 | 0.673 | 0.673 | 0.531 | 0.594 | 0.327 [0.283, 0.370] | 0 |
-| 無幾何先驗之約束生成（修正停止準則） | 0 | 0.686 | 0.686 | 0.365 | 0.477 | 0.314 [0.260, 0.370] | 0 |
-| 開源模型自由生成＋事後過濾 | 0（7） | 0.523 | 0.523 | 0.616 | 0.566 | 0.477 [0.439, 0.513] | 0 |
-| 開源模型＋幾何候選集合 | 0（14） | 0.602 | 0.602 | 0.663 | 0.631 | 0.398 [0.360, 0.435] | 1 |
-| 商用模型自由生成 | 0 | 0.759 | 0.759 | 0.646 | 0.698 | 0.241 [0.202, 0.280] | 0 |
-| 商用模型＋幾何候選集合 | 0 | 0.767 | 0.767 | 0.731 | 0.748 | 0.233 [0.196, 0.269] | 6 |
+| 方法 | 捏造（過濾前） | 精確率 | 召回率 | 引用 F1 | 非標註引用率 [95% CI] | 空集合 |
+|---|---|---|---|---|---|---|
+| 約束生成（第一階段設定） | 0 | 0.827 | 0.315 | 0.456 | 0.173 [0.120, 0.226] | 85 |
+| **約束生成（修正停止準則）** | 0 | 0.673 | 0.531 | 0.594 | 0.327 [0.283, 0.370] | 0 |
+| 無幾何先驗之約束生成（修正停止準則） | 0 | 0.686 | 0.365 | 0.477 | 0.314 [0.260, 0.370] | 0 |
+| 開源模型自由生成＋事後過濾 | 0（7） | 0.523 | 0.616 | 0.566 | 0.477 [0.439, 0.513] | 0 |
+| 開源模型＋幾何候選集合 | 0（14） | 0.602 | 0.663 | 0.631 | 0.398 [0.360, 0.435] | 1 |
+| 商用模型自由生成 | 0 | 0.759 | 0.646 | 0.698 | 0.241 [0.202, 0.280] | 0 |
+| 商用模型＋幾何候選集合 | 0 | 0.767 | 0.731 | 0.748 | 0.233 [0.196, 0.269] | 6 |
 
 Table: 表 7 第二階段的主要比較與探索性比較（案件層級成對 bootstrap 10,000 次）
 | 比較 | 指標 | 差 [95% CI] | 檢定 |
@@ -304,7 +304,7 @@ Table: 表 8 參數量對齊的盒子與點向量（時間滾動驗證，兩個 
 
 ## 7.1 保證與召回的取捨
 
-捏造與版本錯置為 0 是**依構造的保證**，不是實驗發現：模型只能從事故日有效的候選中選擇。本研究的貢獻在於讓這個保證可以做到而且有用：候選全集需要版本化圖譜與以施行條款為準的施行日；集合要小而高涵蓋，保證才有意義（平均 10.68 條）；而自由生成確實會出錯（法規名稱與條號錯配）。事後過濾同樣能取得零捏造，因此第二階段以 P2 正面檢定：在同一個 8B 模型上，於選擇時就以幾何適用度約束，比生成後再刪除不存在的條文更能避免不適用的引用。
+捏造與版本錯置為 0 是**依構造的保證**，不是實驗發現：模型只能從事故日有效的候選中選擇。本研究的貢獻在於讓這個保證可以做到而且有用：候選全集需要版本化圖譜與以施行條款為準的施行日；集合要小而高涵蓋，保證才有意義（平均 10.68 條）；而自由生成確實會出錯（法規名稱與條號錯配）。事後過濾同樣能取得零捏造，因此第二階段以 P2 正面檢定。P2 的差異同時來自候選來源（幾何候選集合 vs 混合召回前 10）與解碼方式。在相同的幾何候選集合下（事後比較，未事前登記；自由生成的證據卡取集合中 $q$ 最高的 15 條），約束解碼的非標註引用率仍比自由生成低 0.071 [0.033, 0.110]，表示解碼層級的約束在候選集合之外仍有獨立的效果。
 
 第一階段的保守（54 案空集合）來自停止準則：結束選項的先驗沒有重新校準，且第一槽允許結束。第二階段修正後召回提高、空集合歸零（P1），但仍有 34.8% 的 gold 條次在集合內卻沒被選，是下一步的主要改善空間。
 
@@ -322,11 +322,11 @@ gold 是原報告列出的條文，本身並不完整；以引用圖譜驗證幻
 
 ## 7.5 幾何候選集合：與模型無關的保證層
 
-商用模型的引用 F1 最高；約束生成提供的是不依賴模型的可驗證保證，而不是更高的 F1。第二階段顯示，**幾何候選集合是與模型無關的關鍵元件**：開源模型（＋0.065，相對於事後過濾）與商用模型（＋0.050，P3）加上它都提升引用 F1，並取得零捏造、零版本錯置的構造性保證。開源模型加上幾何候選集合的引用 F1（0.631）高於修正後的約束生成（0.594），但非標註引用率也較高（0.398 對 0.327）；約束解碼在幾何候選集合之上，以較低的召回換取更低的非標註引用率。開放權重的 8B 模型可在單張 GPU 上逐 token 計分（約束選擇所必需），也能在機關內部部署而不必把案情送到外部；需要較高召回時，可以直接把幾何候選集合交給其他模型使用。
+商用模型的引用 F1 最高；約束生成提供的是不依賴模型的可驗證保證，而不是更高的 F1。第二階段顯示，**幾何候選集合是與模型無關的關鍵元件**：開源模型（＋0.065，相對於事後過濾；探索性）與商用模型（＋0.050，P3）加上它都提升引用 F1，並取得零捏造、零版本錯置的構造性保證。開源模型加上幾何候選集合的引用 F1（0.631）高於修正後的約束生成（0.594），但非標註引用率也較高（0.398 對 0.327）；約束解碼在幾何候選集合之上，以較低的召回換取更低的非標註引用率（6.5 的事後比較：相同候選下低 0.071）。開放權重的 8B 模型可在單張 GPU 上逐 token 計分（約束選擇所必需），也能在機關內部部署而不必把案情送到外部；需要較高召回時，可以直接把幾何候選集合交給其他模型使用。
 
 # 8. 研究限制與未來規劃
 
-**主張範圍。** 本研究只在條文引用層面評估；要件是否成立、事實是否出自案情的推論幻覺沒有評估。質性檢查的 3 案中，有 2 案的理由在「排除其他條文」時與案情矛盾，這是下一步把要件判斷與事實引用納入約束的動機。主評估只到「條」，項款列為未來規劃。
+**主張範圍。** 本研究只在條文引用層面評估；要件是否成立、事實是否出自案情的推論幻覺沒有評估。質性檢查的 3 案中，有 2 案的理由在「排除其他條文」時與案情矛盾，這是下一步把要件判斷與事實引用納入約束的動機。主評估只到「條」；第一階段約束生成平均每案不到 1 條，細分到項款的意義有限，項款列為未來規劃。
 
 **資料。** 測試集中 2019 年以後的案件全部來自臺中市，時期與來源部分混淆，只能做描述性的分期分來源分析；同期來源比較中臺中市只有 7 案。施行日以施行條款為準，沒有施行條款的版本假設修正日即施行日；跨版本對齊只抽查 10 組，無法估計漏連。輸入含「原因分析」，其中有改寫自條文的句子；只用發生經過時（附錄），所有方法都大幅下降，BM25 下降最多。
 
@@ -420,6 +420,8 @@ gold 是原報告列出的條文，本身並不完整；以引用圖譜驗證幻
 
 [37] J. R. Landis and G. G. Koch, “The measurement of observer agreement for categorical data,” *Biometrics*, vol. 33, no. 1, pp. 159–174, 1977.
 
+[38] E. B. Wilson, “Probable inference, the law of succession, and statistical inference,” *Journal of the American Statistical Association*, vol. 22, no. 158, pp. 209–212, 1927.
+
 # 附錄
 
 Table: 表 A1 非標註引用的 LLM 裁定（第二階段評估樣本；κ＝0.585，依事前門檻只放附錄） {.wide}
@@ -433,6 +435,6 @@ Table: 表 A1 非標註引用的 LLM 裁定（第二階段評估樣本；κ＝0.
 | 商用模型自由生成 | 452 | 109 | 105 | 2 | 0.759 | 0.991 [0.982, 0.998] | 0.004 [0.000, 0.011] |
 | 商用模型＋幾何候選集合 | 506 | 118 | 108 | 5 | 0.767 | 0.980 [0.965, 0.993] | 0.010 [0.002, 0.021] |
 
-裁定器依事前的隨機順序逐案裁定，跨方法去重、盲化；含非標註引用的 192 案、548 條全部完成（可辯護 332、誤用 172、無法判斷 44）。裁定後精確率＝（gold 內＋可辯護）÷ 有效引用，無法判斷不算可辯護。已裁定的 192 案是至少一個方法有非標註引用的案件，其 gold 精確率比全部 218 案低約 0.02–0.04；因為所有非標註引用都已裁定，裁定後精確率在全部 218 案上也有定義。裁定器與商用模型屬於同一模型家族，商用模型的裁定結果可能偏高。
+裁定器依事前的隨機順序逐案裁定，跨方法去重、盲化；含非標註引用的 192 案、548 條全部完成（可辯護 332、誤用 172、無法判斷 44）。裁定後精確率＝（gold 內＋可辯護）÷ 有效引用，無法判斷不算可辯護。已裁定的 192 案是至少一個方法有非標註引用的案件，其 gold 精確率比全部 218 案低約 0.02–0.04；因為所有非標註引用都已裁定，裁定後精確率在全部 218 案上也有定義。裁定器與商用模型屬於同一模型家族，商用模型的裁定結果可能偏高。本表不作方法間比較的依據。
 
 **結構化階層盒子與只用發生經過的輸入（時間滾動驗證，1 個種子）。** 以章名與法規名建立章盒子與法規版本盒子、加入「條⊆章⊆法規」的包含損失後，tail-F1 在兩個 fold 都下降（fold 1：0.305 → 0.242；fold 2：0.458 → 0.391）。只用案名、災害類型與發生經過、去掉原因分析時，所有方法的 example-F1 都大幅下降：BM25 下降 0.383 與 0.365，盒子下降 0.220 與 0.229，點向量下降 0.273 與 0.271。

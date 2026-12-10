@@ -178,6 +178,7 @@
   - W-19 一致性（scripts/compare_p2test_logs.py → results/p2/w19_log_compare.md）：9 個 Colab run 的 n_done、h1、h2、parse_failure、avg_cited 新舊全部一致；
     新 log＝重跑 run 的 meta.metrics。log 只有非 gold 摘要（腳本遇到 gold 欄位會停止；沒有遇到）。
   - 81 B-5 與 notebook 的 P2-4 第 6、7–9 格開頭補 islink assert（第 1–5 格原本就有），並註明格 5 一定要跑。
+- **2026-12-10 晚上　P16-1 修正（使用者裁決）**：P2 改寫為「差異同時來自候選來源與解碼方式；相同幾何候選下（事後，G1v2 vs B8C）約束解碼的非標註引用率仍低 0.071 [0.033, 0.110]」（報告 6.5、7.1、7.5；draft_phase2 §2、主結論）；表 6 刪嚴格精確率欄、6.5 補過濾前嚴格 P 0.517；[38] Wilson1927（△）；A1 表註「不作方法間比較的依據」；+0.065 標探索性；Q9 補「調參集上幾何項與召回特徵對同案排序的貢獻約各半（0.48）」——來源 results/t1_val_tune.json 的 results.BOX.contrib.share_std_g（scripts/summarize_t1.py）；Q14 補「平均每案不到 1 條」；Abstract 加 B12C 句。使用者的摘要替換文字沒有貼上（訊息中只有佔位字）→ 中文摘要維持現行版本，待使用者提供。revert 0c552c6。
 - **2026-12-10 晚上　P15 收尾與 P16-1**：draft_phase2.md（S1＋P3 ✓；使用者指定的 4 點）；表 8 加事後比較 G1v2 vs B8C（未登記）；報告第 6–8 章、摘要、Abstract、附錄；80 §1 的 17 個質疑逐條對照（Q7 補「第一階段結果不改」）；圖 2 報告版（用語依 76 §1.1、無內部代號）。
 - **2026-12-10 傍晚　U-3 與表 9**：使用者執行 U-3（192 案、548 條全部裁定，USD 1.36；帳本累計 9.93–9.94）。judge_eval_p2.py → results/p2/judge_eval.json；表 9（t9_judge.md，κ 0.585 → 附錄）：裁定後精確率 G1v2 0.897、B8 0.845、B8C 0.856、B12 0.991、B12C 0.980；誤用率 G1v2 0.095、B8 0.120。W-20（P15-e (a)、單一評分者）寫入 DECISIONS；表 8b 表頭照使用者措辭。
 - **2026-12-10 下午　P15-1 計分與統計**（scripts/run_p15_1.sh 一次重現）：score_t3 --stage p2（rest 8 方法＋B8F、B12F＋B8C、B12C 過濾前；t150 3 方法）；
