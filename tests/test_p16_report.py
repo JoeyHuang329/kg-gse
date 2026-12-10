@@ -34,6 +34,13 @@ def test_check_report_numbers_multiline_aligned_block_closes():
     assert [n for _, n, _ in C.report_numbers(t)] == ["0.111", "0.333"]
 
 
+def test_check_report_numbers_skips_section_cross_refs():
+    """P16-7：「（7.7）」是節的交叉引用，不是數據；不是節號的 (0.120) 照常檢查。"""
+    import check_report_numbers as C
+    t = "# 7. 結果\n\n## 7.7 錯誤分析\n\n召回 0.120（7.7）；比例 (0.250)；另見 7.7 節的 0.9。\n"
+    assert [n for _, n, _ in C.report_numbers(t)] == ["0.120", "0.250", "7.7", "0.9"]
+
+
 def test_report_has_no_internal_codes():
     f = ROOT / "report" / "report_tanet.md"
     if not f.exists():

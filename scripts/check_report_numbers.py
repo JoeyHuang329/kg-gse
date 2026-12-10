@@ -125,6 +125,7 @@ def report_numbers(text: str) -> list[tuple[int, str, str]]:
     """(行號, 數字字串, 該行前後文) ；跳過前言待填、行間公式、參考文獻、註解與程式碼。"""
     out, in_refs, in_math, in_front = [], False, False, False
     lines = text.splitlines()
+    sections = {m.group(1) for m in re.finditer(r"(?m)^#{2,3}\s*(\d+\.\d+)\s", text)}   # 本文的節號（交叉引用不是數據）
     for i, line in enumerate(lines, 1):
         s = line.strip()
         if i == 1 and s == "---":
@@ -150,6 +151,9 @@ def report_numbers(text: str) -> list[tuple[int, str, str]]:
         body = re.sub(r"(Sonnet|Opus|Haiku|Qwen\d*|Claude)\s*[\d.]+", " ", body)   # 模型版本
         for m in NUM_RE.finditer(body):
             tok = m.group(1)
+            if tok in sections and body[max(0, m.start() - 1):m.start()] in ("（", "(") \
+                    and body[m.end():m.end() + 1] in ("）", ")"):
+                continue                                                  # 「（7.7）」＝節的交叉引用
             out.append((i, tok, s[:60]))
     return out
 

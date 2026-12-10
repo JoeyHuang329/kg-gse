@@ -527,21 +527,27 @@ def build(md_path, template, out):
     # 標題區（單欄）
     tight(B.para(meta.get('title', ''), indent=False, size=16, align='center', bold=True), 16, after=4)
     if meta.get('title_en'):
-        tight(B.para(meta['title_en'], indent=False, size=12, align='center', bold=True), 12, after=8)
+        tight(B.para(meta['title_en'], indent=False, size=12, align='center', bold=True), 12, after=4)
     tight(B.para(meta.get('authors', ''), indent=False, size=12, align='center', bold=True), 12, after=2)
     affs = meta.get('affiliations', []) or []
     for i, a in enumerate(affs):
-        tight(B.para(a, indent=False, size=10, align='center'), 10, after=6 if i == len(affs) - 1 else 0)
+        tight(B.para(a, indent=False, size=10, align='center'), 10, after=2 if i == len(affs) - 1 else 0)
     for head, ab, kw_label, kw in (('摘要', meta.get('abstract'), '關鍵詞：', meta.get('keywords')),
                                    ('Abstract', meta.get('abstract_en'), 'Keywords: ', meta.get('keywords_en'))):
         if not ab:
             continue
+        # 摘要區：只縮段前段後（P16-7：讓英文 Keywords 留在第 1 頁；字級與行距不變）
         h = B.para(head, indent=False, size=12, align='center', bold=True)
-        h.paragraph_format.space_before = Pt(8)
+        h.paragraph_format.space_before = Pt(4)
+        h.paragraph_format.space_after = Pt(0)
         for chunk in str(ab).strip().split('\n\n'):
-            B.para(' '.join(chunk.split('\n')) if head == 'Abstract' else join_lines(chunk.split('\n')))
+            ap = B.para(' '.join(chunk.split('\n')) if head == 'Abstract' else join_lines(chunk.split('\n')))
+            ap.paragraph_format.space_before = Pt(0)
+            ap.paragraph_format.space_after = Pt(0)
         if kw:
             p = B.doc.add_paragraph(style='內文1')
+            p.paragraph_format.space_before = Pt(0)
+            p.paragraph_format.space_after = Pt(0)
             p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
             r = p.add_run(kw_label); set_run_font(r, size=10, bold=True)
             B.add_inline(p, kw)

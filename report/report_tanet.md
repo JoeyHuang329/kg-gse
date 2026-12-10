@@ -12,7 +12,7 @@ abstract: |
   大型語言模型在法規推論中常引用不存在、版本錯誤或不適用的條文。本研究提出候選空間約束生成：先由版本化法規知識圖譜界定事故日有效的條文全集，再由幾何適用度模型與符合風險控制把它縮成小而高涵蓋的候選集合，最後只允許語言模型在集合內選擇引用。如此，捏造與版本錯置依構造排除，而且這個保證不依賴特定模型。我們從公開文件建立 61 部職安法規、133 個版本的知識圖譜，並以 1,245 則職災檢查報告建立依事故日綁定版本的條層級標籤。第一階段，適用度模型的 example-F1 為 0.561，優於 BM25 的 0.511；8B 開源模型在集合內逐條選擇時，非標註引用率為 0.116（自由生成 0.491），但召回只有 0.286。第二階段在 218 案新樣本上，三項事前登記的比較都顯著：修正停止準則使引用 F1 由 0.456 提高到 0.594；非標註引用率低於自由生成加事後過濾（0.327 對 0.477）；商用模型限制在候選集合內時，引用 F1 不劣於自由生成（0.748 對 0.698）。盒子嵌入相對點向量沒有穩定的長尾優勢，因此本研究的主要貢獻在於候選空間的構造與約束，而非特定的嵌入幾何。
 keywords: 大型語言模型、幻覺、知識圖譜、盒子嵌入、約束解碼、符合預測
 abstract_en: |
-  Large language models often cite statutes that do not exist, are not in force, or do not apply. We propose candidate-space constrained generation: a versioned regulation knowledge graph defines the set of provisions in force on the accident date; a geometric applicability model with conformal risk control shrinks it into a small, high-coverage candidate set; and a language model may cite only from this set. Fabricated and wrong-version citations are thereby ruled out by construction, and the guarantee does not depend on the language model. For Taiwan's occupational safety and health regulations, we build the graph from public documents (61 regulations, 133 versions) and label 1,245 accident inspection reports at the article level, binding each citation to the version in force on the accident date. In phase 1, the applicability model reaches an example-F1 of 0.561 versus 0.511 for BM25, and an open-weight 8B model selecting within the set has a non-gold citation rate of 0.116 versus 0.491 for free generation, at the cost of low recall (0.286). In phase 2, on 218 unseen test cases, all three pre-registered comparisons are significant: a revised stopping rule raises citation F1 from 0.456 to 0.594; the non-gold citation rate is lower than that of free generation with post-hoc filtering (0.327 vs 0.477); and restricting a commercial model to the candidate set is non-inferior in citation F1 (0.748 vs 0.698). Box embeddings show no stable long-tail advantage over point embeddings; the main contribution is therefore the construction of and restriction to the candidate space, not a particular embedding geometry.
+  Large language models often cite statutes that do not exist, are not in force, or do not apply. We propose candidate-space constrained generation: a versioned regulation knowledge graph defines the set of provisions in force on the accident date; a geometric applicability model with conformal risk control shrinks it into a small, high-coverage candidate set; and a language model may cite only from this set. Fabricated and wrong-version citations are thereby ruled out by construction, and the guarantee does not depend on the language model. We build the graph for Taiwan's occupational safety and health regulations (61 regulations, 133 versions) and label 1,245 accident inspection reports at the article level. In phase 1, the applicability model reaches an example-F1 of 0.561 versus 0.511 for BM25, and an open-weight 8B model selecting within the set has a non-gold citation rate of 0.116 versus 0.491 for free generation, at the cost of low recall (0.286). In phase 2, on 218 unseen test cases, all three pre-registered comparisons are significant: a revised stopping rule raises citation F1 from 0.456 to 0.594; the non-gold citation rate is lower than that of free generation with post-hoc filtering (0.327 vs 0.477); and restricting a commercial model to the candidate set is non-inferior in citation F1 (0.748 vs 0.698). Box embeddings show no stable long-tail advantage over point embeddings; the main contribution is therefore the construction of and restriction to the candidate space, not a particular embedding geometry.
 keywords_en: large language models, hallucination, knowledge graphs, box embeddings, constrained decoding, conformal prediction
 ---
 
@@ -367,9 +367,9 @@ Table: 表 9 依災害類型的引用 F1（第二階段評估樣本；事後描�
 
 ## 8.1 保證與召回的取捨
 
-捏造與版本錯置為 0 是**依構造的保證**，不是實驗發現：模型只能從事故日有效的候選中選擇。本研究的貢獻在於讓這個保證可以做到而且有用：候選全集需要版本化圖譜與以施行條款為準的施行日；集合要小而高涵蓋，保證才有意義（平均 10.68 條）；而自由生成確實會出錯，錯誤型態是法規名稱與條號錯配。若候選全集只用最新版本，測試集 gold 條次中有 0.6% 的條號已不存在或指向不同的義務（事後描述）；版本化圖譜的作用就是排除這一類錯誤。事後過濾同樣能取得零捏造，因此第二階段以 P2 正面檢定。P2 的差異同時來自候選來源與解碼方式；在相同候選集合下，約束解碼仍有獨立的效果（7.5）。
+捏造與版本錯置為 0 是**依構造的保證**，不是實驗發現：模型只能從事故日有效的候選中選擇。本研究的貢獻在於讓這個保證可以做到而且有用：候選全集需要版本化圖譜與以施行條款為準的施行日；集合要小而高涵蓋，保證才有意義（平均 10.68 條）；而自由生成確實會出錯，錯誤型態是法規名稱與條號錯配。在本研究的資料期間，版本化主要影響條文內容而非條號：所有案件都在 2014 年大幅改號之後，若候選全集只用最新版本，測試集 929 個 gold 條次中只有 6 條次（0.6%）的條號已不存在或指向不同的義務，但有 378 條次（40.7%）條號相同、內容在事故日之後已修正（事後描述）。這些引用在不分版本的系統中條號看似正確，所附的條文卻是事故後才施行的內容。事後過濾同樣能取得零捏造，因此第二階段以 P2 正面檢定。P2 的差異同時來自候選來源與解碼方式；在相同候選集合下，約束解碼仍有獨立的效果（7.5）。
 
-第一階段的保守（54 案空集合）來自停止準則：結束選項的先驗沒有重新校準，且第一槽允許結束。第二階段修正後召回提高、空集合歸零（P1），但仍有 34.8% 的 gold 條次在集合內卻沒被選，是下一步的主要改善空間。
+第一階段的保守（54 案空集合）來自停止準則：結束選項的先驗沒有重新校準，且第一槽允許結束。第二階段修正後召回提高、空集合歸零（P1），但仍有 34.8% 的 gold 條次在集合內卻沒被選，是下一步的主要改善空間。依法規來看，《職業安全衛生法》的 gold 召回只有 0.120，其中 62.0% 在 CRC 集合內卻沒被選（7.7）。
 
 ## 8.2 非標註不等於錯誤
 
@@ -528,7 +528,7 @@ Table: 表 A1 非標註引用的 LLM 裁定（第二階段評估樣本；κ＝0.
 
 **結構化階層盒子與只用發生經過的輸入（時間滾動驗證，1 個種子）。** 以章名與法規名建立章盒子與法規版本盒子、加入「條⊆章⊆法規」的包含損失後，tail-F1 在兩個 fold 都下降（fold 1：0.305 → 0.242；fold 2：0.458 → 0.391）。只用案名、災害類型與發生經過、去掉原因分析時，所有方法的 example-F1 都大幅下降：BM25 下降 0.383 與 0.365，盒子下降 0.220 與 0.229，點向量下降 0.273 與 0.271。
 
-**版本化的反事實（事後描述）。** 測試集 368 案的 929 個 gold 條次中，若候選全集只用各法規的最新版本，923 條次的條號仍指向同一概念，4 條次的條號存在但指向不同概念，2 條次的條號已不存在或已刪除。
+**版本化的反事實（事後描述）。** 測試集 368 案的 929 個 gold 條次中，若候選全集只用各法規的最新版本，923 條次的條號仍指向同一概念，4 條次的條號存在但指向不同概念，2 條次的條號已不存在或已刪除；條號仍指向同一概念的條次中，有 378 條次（占全部的 40.7%）的事故日版本與最新版本內容不同（去除項次編號、空白與標點後比較）。
 
 ## 附錄 B 可重現性與揭露
 

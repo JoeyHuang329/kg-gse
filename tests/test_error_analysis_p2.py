@@ -16,11 +16,13 @@ def _nodes(tmp_path):
         {"node_id": "L@2014", "type": "LawVersion", "law": "L", "version": "L@2014", "valid_from": "2014-07-01"},
         {"node_id": "L@2020", "type": "LawVersion", "law": "L", "version": "L@2020", "valid_from": "2020-01-01"},
     ]
-    def art(v, k, c, deleted=False):
+    def art(v, k, c, deleted=False, text="雇主應設置護欄。"):
         return {"node_id": f"{v}/{k}", "type": "Article", "law": "L", "version": v, "key": k,
-                "concept_id": c, "deleted": deleted}
-    rows += [art("L@2014", "a1", "c1"), art("L@2014", "a2", "c2"), art("L@2014", "a3", "c3"), art("L@2014", "a4", "c4"),
-             art("L@2020", "a1", "c1"),             # (a) 同條號同概念
+                "concept_id": c, "deleted": deleted, "text": text}
+    rows += [art("L@2014", "a1", "c1", text="雇主應設置護欄，\n並加以維護。"), art("L@2014", "a2", "c2"),
+             art("L@2014", "a3", "c3"), art("L@2014", "a4", "c4"), art("L@2014", "a5", "c5", text="雇主應設置護欄。"),
+             art("L@2020", "a1", "c1", text="1   雇主應設置護欄並加以維護"),   # (a) 只差項次編號、標點與換行 → 內容相同
+             art("L@2020", "a5", "c5", text="雇主應設置護欄及安全網。"),        # (a) 內容已修正
              art("L@2020", "a2", "c9"),             # (b) 條號在、概念不同（c2 改號到別處）
              art("L@2020", "a4", "c4", True)]       # (c) 已刪除；a3 不存在 → (c)
     p = tmp_path / "nodes.jsonl"
@@ -30,11 +32,18 @@ def _nodes(tmp_path):
 
 def test_counterfactual_latest_categories(tmp_path):
     cases = [{"case_id": "x", "gold_specific": ["L@2014/a1", "L@2014/a2", "L@2014/a3"]},
-             {"case_id": "y", "gold_specific": ["L@2014/a4", "L@2020/a1"]}]
+             {"case_id": "y", "gold_specific": ["L@2014/a4", "L@2020/a1", "L@2014/a5"]}]
     cf = E.counterfactual_latest(cases, _nodes(tmp_path))
-    assert (cf["a_same"], cf["b_other_concept"], cf["c_absent"]) == (2, 1, 2)
-    assert cf["n_gold"] == 5 and cf["gold_already_latest"] == 1
-    assert abs(cf["share_b_plus_c"] - 3 / 5) < 1e-12
+    assert (cf["a_same"], cf["b_other_concept"], cf["c_absent"]) == (3, 1, 2)
+    assert cf["n_gold"] == 6 and cf["gold_already_latest"] == 1
+    assert abs(cf["share_b_plus_c"] - 3 / 6) < 1e-12
+    assert cf["a_same_text_amended"] == 1 and abs(cf["share_a_text_amended"] - 1 / 6) < 1e-12
+
+
+def test_norm_text_ignores_paragraph_numbers_space_and_punctuation():
+    assert E.norm_text("1   雇主對於\n前項，應…。\n2   但書（略）") == E.norm_text("雇主對於前項應但書略")
+    assert E.norm_text("一．五公尺") == E.norm_text("一.五公尺") == "一五公尺"
+    assert E.norm_text("第 12 條") == "第12條"                              # 行中的數字不是項次編號
 
 
 def test_by_law_segments_match_error_decomposition():

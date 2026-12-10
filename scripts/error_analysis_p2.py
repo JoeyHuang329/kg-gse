@@ -15,7 +15,7 @@ data/processed/v1/legal_nodes.jsonl（KG）、runs/t1_test/cand/candidates_test.
 用法：python scripts/error_analysis_p2.py
 """
 from __future__ import annotations
-import json, sys
+import json, re, sys, unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -92,6 +92,15 @@ def by_law(rows: list[dict], rrf: dict, crc: dict) -> list[dict]:
     return out
 
 
+_PARA_NO = re.compile(r"(?m)^\s*\d+\s{2,}")                           # 新版 PDF 的項次編號「1   」「2   」（排版，不是內容）
+
+
+def norm_text(t: str | None) -> str:
+    """內容比較用（P16-7）：去掉行首項次編號，NFKC 後刪除空白與標點。"""
+    t = unicodedata.normalize("NFKC", _PARA_NO.sub("", t or ""))
+    return "".join(ch for ch in t if not (ch.isspace() or unicodedata.category(ch)[0] in "PZ"))
+
+
 def counterfactual_latest(test_cases: list[dict], nodes_path: Path) -> dict:
     """只用 KG 與 gold 標籤。最新版本＝該法規 LawVersion 中 valid_from 最晚者。"""
     latest_ver: dict[str, tuple[str, str]] = {}
@@ -103,7 +112,8 @@ def counterfactual_latest(test_cases: list[dict], nodes_path: Path) -> dict:
                 latest_ver[r["law"]] = (r["valid_from"], r["version"])
         elif r["type"] == "Article":
             arts[r["node_id"]] = {"version": r["version"], "key": r["key"], "concept": r.get("concept_id"),
-                                  "law": r["law"], "deleted": bool(r.get("deleted"))}
+                                  "law": r["law"], "deleted": bool(r.get("deleted")),
+                                  "text": norm_text(r.get("text"))}
     by_ver_key = {(a["version"], a["key"]): a for a in arts.values()}
     cnt, missing = Counter(), 0
     same_version = 0
@@ -120,13 +130,16 @@ def counterfactual_latest(test_cases: list[dict], nodes_path: Path) -> dict:
                 cnt["c_absent"] += 1
             elif b["concept"] == a["concept"]:
                 cnt["a_same"] += 1
+                if a["version"] != lv and a["text"] != b["text"]:
+                    cnt["a_same_text_amended"] += 1                     # 條號、概念相同，事故日版本之後內容已修正
             else:
                 cnt["b_other_concept"] += 1
-    n = sum(cnt.values())
+    n = cnt["a_same"] + cnt["b_other_concept"] + cnt["c_absent"]
     return {"n_cases": len(test_cases), "n_gold": n, "gold_not_in_kg": missing, "gold_already_latest": same_version,
             **{k: cnt[k] for k in ("a_same", "b_other_concept", "c_absent")},
             "share_b": cnt["b_other_concept"] / n, "share_c": cnt["c_absent"] / n,
-            "share_b_plus_c": (cnt["b_other_concept"] + cnt["c_absent"]) / n}
+            "share_b_plus_c": (cnt["b_other_concept"] + cnt["c_absent"]) / n,
+            "a_same_text_amended": cnt["a_same_text_amended"], "share_a_text_amended": cnt["a_same_text_amended"] / n}
 
 
 def table_md(types: list[dict], laws: list[dict], cf: dict) -> str:
@@ -150,7 +163,9 @@ def table_md(types: list[dict], laws: list[dict], cf: dict) -> str:
           f"- gold 條次 {cf['n_gold']}（{cf['n_cases']} 案）；已是最新版本 {cf['gold_already_latest']}",
           f"- (a) 同條號同概念 {cf['a_same']}；(b) 條號存在、概念不同 {cf['b_other_concept']}（{cf['share_b']:.3f}）；"
           f"(c) 條號不存在或已刪除 {cf['c_absent']}（{cf['share_c']:.3f}）",
-          f"- (b)＋(c)：{cf['share_b_plus_c']:.3f}（{100 * cf['share_b_plus_c']:.1f}%）", ""]
+          f"- (b)＋(c)：{cf['b_other_concept'] + cf['c_absent']} 條次（{100 * cf['share_b_plus_c']:.1f}%）",
+          f"- (a) 中事故日版本之後內容已修正（去項次編號、空白與標點後比較）：{cf['a_same_text_amended']} 條次"
+          f"（{100 * cf['share_a_text_amended']:.1f}%）", ""]
     return "\n".join(L)
 
 

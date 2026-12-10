@@ -180,6 +180,8 @@
   "c_absent": 2,
   "share_b": 0.004305705059203444,
   "share_c": 0.002152852529601722,
-  "share_b_plus_c": 0.006458557588805167
+  "share_b_plus_c": 0.006458557588805167,
+  "a_same_text_amended": 378,
+  "share_a_text_amended": 0.4068891280947255
  }
 }
