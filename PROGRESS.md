@@ -11,7 +11,7 @@
 - 資料版本：v1（不變）；第二階段切分 data/processed/v1_p2（test_rest_218、splits_p2.json、p2.SHA256SUMS；v1 不改）；圖譜 kg-v1（不變）。
 - T1 候選匯出：runs/t1_export_p2（只匯出；11 方法×top-k/CRC×368 案與 t1_test 逐案相同，t150 匯出逐位元相同；之後 --verify-rerun 補寫分數檔，匯出再次逐位元相同）。
 - t*＝0.30（val_tune ex-F1 0.640；results/p2/qend_calibration.json）。val60 網格：q_end 0.30／0.20／0.10 × min_k 0／1（max_k 8）＋設定 7（min_k 1、q_end 0.30、max_k 2）。
-- 最後一次全綠測試：697 passed, 9 skipped, 1 warning in 186.35s（P16-8，2026-12-11）
+- 最後一次全綠測試：699 passed, 9 skipped, 1 warning in 183.49s（README 重現性，2026-12-11）
 - API 花費累計：USD 8.57（帳本 625 筆；含 U-1、U-2）。上限 **15**（使用者 12/10 06:10 同意；W-08 補記；正式裁定改為全數，仍照登記的固定順序、預算用完即停）。U-3 等 P15-1 驗證完再列指令。
 - 表 10（results/tables/t10_t1_robust.md；make_tables --stage p2）：10a 公平盒子 vs 點、10b 種子變異、10c 加權 CRC、10d 結構盒子、10e X_hard。
 - 報告：report/report_tanet.md **全文完成（P16-1）**：摘要（425 字，含 W-17 的人工抽查兩句）、Abstract、第 1–9 章、附錄（表 A1 裁定、結構盒子與 X_hard）；估計約 10–11 頁（文字量估計；pandoc 本機沒有，docx 轉檔與實際頁數在 P16-2）；check_report_numbers：338 個數字全部有來源（1 個低精度＝節號 7.4）。API 總花費 USD 9.93（results/api_cost.json）。圖 2＝report/fig/fig2_error_decomp.png（Chrome headless 3×）；**圖 1 PNG 仍缺**（graphviz，P16-2）。
@@ -178,6 +178,7 @@
   - W-19 一致性（scripts/compare_p2test_logs.py → results/p2/w19_log_compare.md）：9 個 Colab run 的 n_done、h1、h2、parse_failure、avg_cited 新舊全部一致；
     新 log＝重跑 run 的 meta.metrics。log 只有非 gold 摘要（腳本遇到 gold 欄位會停止；沒有遇到）。
   - 81 B-5 與 notebook 的 P2-4 第 6、7–9 格開頭補 islink assert（第 1–5 格原本就有），並註明格 5 一定要跑。
+- **2026-12-11　README 重現性**：README 改寫為四個重現層級（0 無資料：pytest、tools/verify_lock.py、check_report_numbers、check_refs；1 原始資料→資料集與圖譜；2 T1；3 T3＋付費 API；4 統計與報告）、repo 內容對照、鎖定機制、已知限制。在全新 clone（無 data/、runs/）上驗證：原本 5 個測試失敗、7 個報告數字找不到來源 → 修正：citations 內建別名補「職業安全衛生法施行細則」（與 aliases.json 相同，本機行為不變）、test_final_t1 在沒有 SHA256SUMS 時略過該斷言、新增 scripts/export_data_summary.py → results/data_summary_v1.json（只有計數）；修正後 clone：682 passed、26 skipped，394 個數字全部有來源。新增 tools/verify_lock.py（29 個鎖定設定檔的 SHA-256、鎖定 commit、本機凍結清單）。
 - **2026-12-11　P16-8 最終文字修正**：**docx 改以研究者手改版為準**（措辭、作者序上標、參考文獻擷取日期只在 docx；之後不要再以 tanet_build 重建，否則會蓋掉手改）。本輪直接在 docx 改兩句（§8.1「可能是事故後修正的內容（此比較也計入純文字的修正）」、附錄 B 第一句），其餘段落與表格逐字不變；附錄 B (4) 新文字已在 docx（與 W-19、CC-32 相符：Colab 輸入不含 gold，gold 比對只在本機）。report_tanet.md 同步這三處。Word PDF 18 頁。
 - **2026-12-10 深夜　P16-7 最後修訂**：版本化反事實改寫（§8.1、附錄 A）：條號相同、概念相同、但事故日版本之後內容已修正 378 條次（40.7%；scripts/error_analysis_p2.py 的 norm_text：去行首項次編號、NFKC、刪空白與標點；55 組條文配對逐一檢視，皆為實際修正，項次編號差異已排除）；§8.1 加職安法召回句；第 1 頁：標題區與摘要區段前段後縮小（tanet_build）＋英文摘要依使用者給的短句，英文 Keywords 回到第 1 頁；check_report_numbers 跳過「（7.7）」這類節號交叉引用（394 個數字全部有來源）。Word PDF **18 頁**。
 - **2026-12-10 深夜　P16-6 報告修訂三（docs/plans/86）**：新圖 1（候選空間巢狀集合；fig1_concept.png，原始檔 report/fig/src/fig0.*）、原架構圖移到第 5 章開頭為圖 3、錯誤分解改圖 4；中英文摘要、RQ2、貢獻 (2) 依 86 §2 替換；結論加設計原則段；8.1 去重、7.5 P2 主詞；「評估程序」原文移到附錄 B（附錄改 A／B 兩節；repo 網址核對 git remote）；新 §7.7 與表 9（scripts/error_analysis_p2.py → results/p2/error_analysis_p2.json、results/tables/t9_error_by_type.md；只讀既有逐案輸出、KG 與標籤，災害類型用 representativeness.canon）；版本化反事實：測試集 929 gold 條次，只用最新版本時 (b) 4＋(c) 2＝0.6%。tanet_build：單欄表先保留儲存格邊界再分欄寬、附錄不再強制換頁（分節段落 keep_with_next）。check_report_numbers 393 個數字全部有來源；check_refs 44 筆一一對應。Word PDF **18 頁**。

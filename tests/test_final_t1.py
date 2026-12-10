@@ -60,6 +60,8 @@ def test_final_t1_configs_complete():
         c = yaml.safe_load(f.read_text(encoding="utf-8"))
         assert c["split"] == "test" and c["retrieval"]["K"] == 50
         assert 1 <= c["topk"]["k"] <= 10 and "a" in c["platt"] and 0 <= c["crc"]["lambda_hat"] <= 1
-        assert c["data"]["v1_SHA256SUMS_sha256"] == hashlib.sha256((ROOT / "data/processed/v1/SHA256SUMS").read_bytes()).hexdigest()
+        sums = ROOT / "data/processed/v1/SHA256SUMS"                  # 只在研究者本機（data/ 不進 git）
+        if sums.exists():
+            assert c["data"]["v1_SHA256SUMS_sha256"] == hashlib.sha256(sums.read_bytes()).hexdigest()
         if c.get("checkpoint") and (ROOT / c["checkpoint"]).exists():
             assert hashlib.sha256((ROOT / c["checkpoint"]).read_bytes()).hexdigest() == c["checkpoint_sha256"]

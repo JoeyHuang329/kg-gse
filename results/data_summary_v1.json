@@ -1,0 +1,18 @@
+{
+ "note": "資料集 v1 的彙總統計（與 DATA_CARD.md 同一計算）；只有計數",
+ "n_cases_collected": 1410,
+ "n_cases_with_resolvable_specific": 1275,
+ "n_cases_after_dedup": 1245,
+ "split_sizes": {
+  "train": 627,
+  "val_tune": 125,
+  "calib": 125,
+  "test": 368
+ },
+ "n_gold_specific": 2956,
+ "n_gold_specific_with_paragraph_or_subparagraph": 1928,
+ "test_gold_n": 929,
+ "test_gold_concept_seen_in_train": 875,
+ "test_gold_concept_seen_in_train_share": 0.9418729817007535,
+ "test_gold_same_concept_other_version": 279
+}
