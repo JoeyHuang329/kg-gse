@@ -31,7 +31,7 @@ import argparse, copy, os, re, subprocess, sys, tempfile, zipfile
 import yaml
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
@@ -491,6 +491,22 @@ class Builder:
             anchor.getparent().remove(anchor)
 
 
+def tight(p, size_pt, before=0, after=0):
+    """標題區段落：固定行高（字級×1.3）、不對齊文件格線（84 §4.1）；避免 16pt 標題佔兩條格線造成的大行距。"""
+    pf = p.paragraph_format
+    pf.line_spacing_rule = WD_LINE_SPACING.EXACTLY
+    pf.line_spacing = Pt(round(size_pt * 1.3))
+    pf.space_before = Pt(before)
+    pf.space_after = Pt(after)
+    pPr = p._p.get_or_add_pPr()
+    for old in pPr.findall(qn('w:snapToGrid')):
+        pPr.remove(old)
+    sg = OxmlElement('w:snapToGrid')
+    sg.set(qn('w:val'), '0')
+    pPr.append(sg)
+    return p
+
+
 def build(md_path, template, out):
     text = open(md_path, encoding='utf-8').read()
     meta, body = split_front_matter(text)
@@ -498,12 +514,13 @@ def build(md_path, template, out):
     B = Builder(template)
 
     # 標題區（單欄）
-    B.para(meta.get('title', ''), indent=False, size=16, align='center', bold=True)
+    tight(B.para(meta.get('title', ''), indent=False, size=16, align='center', bold=True), 16, after=4)
     if meta.get('title_en'):
-        B.para(meta['title_en'], indent=False, size=12, align='center', bold=True)
-    B.para(meta.get('authors', ''), indent=False, size=12, align='center', bold=True)
-    for a in meta.get('affiliations', []) or []:
-        B.para(a, indent=False, size=10, align='center')
+        tight(B.para(meta['title_en'], indent=False, size=12, align='center', bold=True), 12, after=8)
+    tight(B.para(meta.get('authors', ''), indent=False, size=12, align='center', bold=True), 12, after=2)
+    affs = meta.get('affiliations', []) or []
+    for i, a in enumerate(affs):
+        tight(B.para(a, indent=False, size=10, align='center'), 10, after=6 if i == len(affs) - 1 else 0)
     for head, ab, kw_label, kw in (('摘要', meta.get('abstract'), '關鍵詞：', meta.get('keywords')),
                                    ('Abstract', meta.get('abstract_en'), 'Keywords: ', meta.get('keywords_en'))):
         if not ab:

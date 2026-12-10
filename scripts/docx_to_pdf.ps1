@@ -1,4 +1,4 @@
-# Word（Windows）把 docx 轉成 PDF 並印出頁數；WSL 用法：powershell.exe -NoProfile -ExecutionPolicy Bypass -File <本檔的 Windows 路徑> -in <docx> -out <pdf>（路徑用 Windows 格式）
+# docx -> PDF via Word (Windows). Usage from WSL: powershell.exe -NoProfile -ExecutionPolicy Bypass -File <win path of this file> -in <docx> -out <pdf> (Windows paths). Prints page count.
 param([string]$in, [string]$out)
 $w = New-Object -ComObject Word.Application
 $w.Visible = $false
