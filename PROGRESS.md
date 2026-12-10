@@ -11,7 +11,7 @@
 - 資料版本：v1（不變）；第二階段切分 data/processed/v1_p2（test_rest_218、splits_p2.json、p2.SHA256SUMS；v1 不改）；圖譜 kg-v1（不變）。
 - T1 候選匯出：runs/t1_export_p2（只匯出；11 方法×top-k/CRC×368 案與 t1_test 逐案相同，t150 匯出逐位元相同；之後 --verify-rerun 補寫分數檔，匯出再次逐位元相同）。
 - t*＝0.30（val_tune ex-F1 0.640；results/p2/qend_calibration.json）。val60 網格：q_end 0.30／0.20／0.10 × min_k 0／1（max_k 8）＋設定 7（min_k 1、q_end 0.30、max_k 2）。
-- 最後一次全綠測試：690 passed, 9 skipped, 1 warning in 179.23s（P16-4，2026-12-10 晚上）
+- 最後一次全綠測試：692 passed, 9 skipped, 1 warning in 180.40s（P16-5，2026-12-10 深夜）
 - API 花費累計：USD 8.57（帳本 625 筆；含 U-1、U-2）。上限 **15**（使用者 12/10 06:10 同意；W-08 補記；正式裁定改為全數，仍照登記的固定順序、預算用完即停）。U-3 等 P15-1 驗證完再列指令。
 - 表 10（results/tables/t10_t1_robust.md；make_tables --stage p2）：10a 公平盒子 vs 點、10b 種子變異、10c 加權 CRC、10d 結構盒子、10e X_hard。
 - 報告：report/report_tanet.md **全文完成（P16-1）**：摘要（425 字，含 W-17 的人工抽查兩句）、Abstract、第 1–9 章、附錄（表 A1 裁定、結構盒子與 X_hard）；估計約 10–11 頁（文字量估計；pandoc 本機沒有，docx 轉檔與實際頁數在 P16-2）；check_report_numbers：338 個數字全部有來源（1 個低精度＝節號 7.4）。API 總花費 USD 9.93（results/api_cost.json）。圖 2＝report/fig/fig2_error_decomp.png（Chrome headless 3×）；**圖 1 PNG 仍缺**（graphviz，P16-2）。
@@ -178,6 +178,7 @@
   - W-19 一致性（scripts/compare_p2test_logs.py → results/p2/w19_log_compare.md）：9 個 Colab run 的 n_done、h1、h2、parse_failure、avg_cited 新舊全部一致；
     新 log＝重跑 run 的 meta.metrics。log 只有非 gold 摘要（腳本遇到 gold 欄位會停止；沒有遇到）。
   - 81 B-5 與 notebook 的 P2-4 第 6、7–9 格開頭補 islink assert（第 1–5 格原本就有），並註明格 5 一定要跑。
+- **2026-12-10 深夜　P16-5 報告修訂二（docs/plans/85）**：作者區以研究者手改的 YAML 為準（雙主修為陳玟佑、陳柏宇；聯絡信箱公開，研究者決定；測試改為只允許第 1 個隸屬單位那一行有 email）；新增第 3 章「預備知識」（85 §4 原文）、第 9 章「結論」（RQ1–RQ3）；§4.1 改寫資料來源並加範圍聲明、§10 第一段「適用範圍」；章節 3→4…8→10、9→11 與交叉引用；Query2box 與 5 筆網路來源；參考文獻依首次引用重排（tools/check_refs.py，44 筆一一對應）；三個評估樣本名稱在 §4.3 定義並統一；圖 2 移到 §4.1 末；tanet_build：表名 keep_together、附錄另起一頁；check_report_numbers 修正多行 aligned 公式之後整段漏檢的錯誤（P16-4 起），現在 360 個數字全部有來源。6.3 核對：103 年度彙編有使用（訓練集 77 案，事故日 2014-07-07～2014-12-23）；110 年彙編為無條號格式（07_glossary、11 §8.3），未放入 data/raw；臺中市檔名年度 104–115。重大職業災害公開網網址取自 DATA_SOURCES.md（data.gov.tw/dataset/126835）。Word PDF **16 頁**。
 - **2026-12-10 晚上　P16-4 版面修繕（docs/plans/84）**：新圖 1（系統架構）、圖 2（知識圖譜示意），原錯誤分解改為圖 3；84 的圖 3（盒子／CRC 示意）依 84 §1.5 因超過 15 頁而拿掉（檔案留在 report/fig/）；表 1b 改為一句文字（同時修正單欄跑版）；9 條公式改 aligned 單欄、無 {.wide}（式 (5) 第三行另以 $u_d$ 斷行）；括號改寫 84 §3.2 第 1–19 項＋自行判斷 3 處；標題區 tight()（tanet_build.py）；作者、單位、新關鍵詞。Word PDF **15 頁**。**待使用者**：email 是否進公開 repo（目前維持 {{聯絡信箱}}；84 文件內含 email，未 commit）；通訊作者 * 與信箱不一致（84 §4.2）。
 - **2026-12-10 晚上　P16-2 轉檔**：圖 1 PNG（graphviz 300 dpi）；tanet_build → report/KG-GSE_TANET.docx（公式 10 條：式 (5) 拆成兩條、z_x 與 c 的範圍移到正文；多欄表格 2、3、4、5、7 改跨欄）；Word（scripts/docx_to_pdf.ps1）→ report/KG-GSE_TANET.pdf：**14 頁**（正文到第 9 章約 12 頁、參考文獻第 13 頁、附錄第 14 頁）；Word 開啟無錯誤；PDF 無內部代號；作者、單位、email、第 9 章背景保留佔位字。本機沒有 LibreOffice，PDF 由 Word 產生；逐頁 PNG 在 data/interim/tanet_pages/（不進 git）。**超過 W-15 的 10–12 頁 → 待使用者決定刪減方式**。
 - **2026-12-10 晚上　P16-1 修正（使用者裁決）**：P2 改寫為「差異同時來自候選來源與解碼方式；相同幾何候選下（事後，G1v2 vs B8C）約束解碼的非標註引用率仍低 0.071 [0.033, 0.110]」（報告 6.5、7.1、7.5；draft_phase2 §2、主結論）；表 6 刪嚴格精確率欄、6.5 補過濾前嚴格 P 0.517；[38] Wilson1927（△）；A1 表註「不作方法間比較的依據」；+0.065 標探索性；Q9 補「調參集上幾何項與召回特徵對同案排序的貢獻約各半（0.48）」——來源 results/t1_val_tune.json 的 results.BOX.contrib.share_std_g（scripts/summarize_t1.py）；Q14 補「平均每案不到 1 條」；Abstract 加 B12C 句。使用者的摘要替換文字沒有貼上（訊息中只有佔位字）→ 中文摘要維持現行版本，待使用者提供。revert 0c552c6。

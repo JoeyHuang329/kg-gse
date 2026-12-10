@@ -348,6 +348,8 @@ class Builder:
         p = self.doc.add_paragraph(style='內文1')
         pf = p.paragraph_format
         pf.keep_with_next = True
+        if level == 1 and text.strip() in ('附錄', 'Appendix'):
+            pf.page_break_before = True            # 附錄從新的一頁開始，標題不會孤懸在參考文獻頁底
         pf.space_before = Pt(8 if level == 1 else 4)
         pf.space_after = Pt(3)
         self.add_inline(p, text, size=size, bold=True)
@@ -372,6 +374,7 @@ class Builder:
         p = self.doc.add_paragraph(style='標號1')
         p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p.paragraph_format.keep_with_next = True
+        p.paragraph_format.keep_together = True    # 兩行的表名不要被拆到兩欄（85 §5.3）
         self.add_inline(p, text, size=10, bold=True)
         return p
 

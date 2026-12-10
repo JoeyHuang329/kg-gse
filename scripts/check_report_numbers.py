@@ -139,8 +139,8 @@ def report_numbers(text: str) -> list[tuple[int, str, str]]:
             in_refs = True
         if in_refs:
             continue
-        if s.startswith("$$"):
-            if not (s.count("$$") >= 2):
+        if "$$" in s:                                                        # 行間公式；多行 aligned 的結尾是「\end{aligned}$$」
+            if s.count("$$") % 2 == 1:
                 in_math = not in_math
             continue
         if in_math:
