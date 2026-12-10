@@ -311,6 +311,7 @@ class Builder:
         """結束「目前這一節」：目前這一節的欄數＝cols。"""
         p = self.doc.add_paragraph(style='內文1')
         p.paragraph_format.space_after = Pt(0)
+        p.paragraph_format.keep_with_next = True    # 標題後緊接跨欄圖表時，標題不與圖表分頁（86：附錄不再強制換頁）
         r = p.add_run(''); set_run_font(r, size=1)
         p._p.get_or_add_pPr().append(self._sect(cols, start))
 
@@ -348,8 +349,6 @@ class Builder:
         p = self.doc.add_paragraph(style='內文1')
         pf = p.paragraph_format
         pf.keep_with_next = True
-        if level == 1 and text.strip() in ('附錄', 'Appendix'):
-            pf.page_break_before = True            # 附錄從新的一頁開始，標題不會孤懸在參考文獻頁底
         pf.space_before = Pt(8 if level == 1 else 4)
         pf.space_after = Pt(3)
         self.add_inline(p, text, size=size, bold=True)
@@ -438,9 +437,18 @@ class Builder:
         t.alignment = WD_TABLE_ALIGNMENT.CENTER
         self._borders(t)
         total = TEXT_W_CM if wide else COL_W_CM
-        need = [max(text_width_units(r[ci]) if ci < len(r) else 0 for r in rows) + 2 for ci in range(ncol)]
-        need = [min(n, 40) for n in need]
-        widths = [total * n / sum(need) for n in need]
+        if wide:
+            need = [max(text_width_units(r[ci]) if ci < len(r) else 0 for r in rows) + 2 for ci in range(ncol)]
+            need = [min(n, 40) for n in need]
+            widths = [total * n / sum(need) for n in need]
+        else:
+            # 單欄表（7.75 cm）：先保留每欄的儲存格邊界，再依內文寬度分配；表頭允許折成兩行，數字不折行（86 表 9）
+            pad = 0.4
+            body = [max((text_width_units(r[ci]) if ci < len(r) else 0) for r in rows[1:]) if len(rows) > 1 else 0
+                    for ci in range(ncol)]
+            head = [text_width_units(rows[0][ci]) if ci < len(rows[0]) else 0 for ci in range(ncol)]
+            need = [min(max(b, (h + 1) // 2), 40) + 1 for b, h in zip(body, head)]
+            widths = [pad + (total - ncol * pad) * n / sum(need) for n in need]
         size = 8 if not wide else 8.5
         for ri, row in enumerate(rows):
             for ci in range(ncol):
